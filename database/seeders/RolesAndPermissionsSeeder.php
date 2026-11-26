@@ -20,17 +20,22 @@ class RolesAndPermissionsSeeder extends Seeder
         // subjects, curriculum, sections; enroll: enroll/withdraw/change load; grades: encode grades
         // and print report cards; documents: issue transcripts and certificates
         'registrar' => ['view', 'setup', 'enroll', 'grades', 'documents'],
+        // view: employee list and 201 files (no IDs/pay); manage: hire, edit, contracts, pay, IDs, setup;
+        // approve_leave: approve/reject others' leave; attendance: import and edit attendance;
+        // file_own_leave: staff linked to an employee record file their own leave
+        'hr' => ['view', 'manage', 'approve_leave', 'attendance', 'file_own_leave'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */
     public const ROLES = [
         'super_admin' => [],
-        'registrar' => ['students.*', 'registrar.*'],
-        'teacher' => ['students.view', 'registrar.view', 'registrar.grades'],
-        'cashier' => ['students.view', 'registrar.view'],
-        'accountant' => ['students.view', 'registrar.view'],
-        'hr_officer' => [],
-        'payroll_officer' => [],
+        'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave'],
+        'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave'],
+        'teacher' => ['students.view', 'registrar.view', 'registrar.grades', 'hr.file_own_leave'],
+        'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave'],
+        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave'],
+        'hr_officer' => ['hr.*'],
+        'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave'],
     ];
 
     public function run(): void

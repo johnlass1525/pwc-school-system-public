@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Modules\HR\Filament\Resources\Employees\RelationManagers;
+
+use App\Modules\HR\Enums\EmploymentStatus;
+use App\Modules\HR\Enums\PayBasis;
+use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\EmploymentContract;
+use App\Modules\HR\Models\Position;
+use App\Modules\HR\Services\EmployeeService;
+use Filament\Actions\Action;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+
+/** Contract history. Pay rates are visible to HR (hr.manage) only. */
+class ContractsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'contracts';
+
+    protected static ?string $title = 'Contracts';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return (bool) auth()->user()?->can('hr.manage');
+    }
+
+    public function isReadOnly(): bool
+    {
+        return false;
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        // Only end date and notes can be corrected; anything else is a new contract.
+        return $schema->components([
+            DatePicker::make('ends_on')->label('Ends on'),
+            TextInput::make('notes')->maxLength(255),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('position'))
+            ->defaultSort('starts_on', 'desc')
+            ->paginated(false)
+            ->columns([
+                TextColumn::make('starts_on')->date(),
+                TextColumn::make('ends_on')->date()->placeholder('Open-ended'),
+                TextColumn::make('position.title')->label('Position')->placeholder('-'),
+                TextColumn::make('employment_status')->label('Status')->badge(),
+                TextColumn::make('pay_basis'),
+                TextColumn::make('rate')->money('PHP'),
+                TextColumn::make('notes')->placeholder('-')->limit(40),
+            ])
+            ->headerActions([
+                Action::make('newContract')
+                    ->label('New contract')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->modalDescription('For renewal, regularization, promotion or a pay change. The previous contract is closed the day before this one starts.')
+                    ->schema([
+                        Select::make('position_id')->label('Position')
+                            ->options(fn () => Position::query()->orderBy('title')->pluck('title', 'id'))
+                            ->default(fn () => $this->getOwnerRecord()->position_id)->required(),
+                        Select::make('employment_status')->label('Status')->required()
+                            ->options(collect(EmploymentStatus::active())->mapWithKeys(fn ($s) => [$s->value => $s->getLabel()])),
+                        DatePicker::make('starts_on')->required()->default(now()),
+                        DatePicker::make('ends_on')->helperText('Leave empty if open-ended.'),
+                        Select::make('pay_basis')->options(PayBasis::class)->required()
+                            ->default(fn () => $this->getOwnerRecord()->currentContract?->pay_basis?->value ?? PayBasis::Monthly->value),
+                        TextInput::make('rate')->numeric()->minValue(0)->prefix('₱')->required(),
+                        TextInput::make('notes')->maxLength(255)->placeholder('e.g. Regularization, salary adjustment'),
+                    ])
+                    ->action(function (array $data, Action $action) {
+                        /** @var Employee $employee */
+                        $employee = $this->getOwnerRecord();
+                        try {
+                            app(EmployeeService::class)->addContract($employee, $data);
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Contract not saved')->body(collect($e->errors())->flatten()->first())->send();
+                            $action->halt();
+                        }
+                        Notification::make()->success()->title('Contract added')->send();
+                    }),
+            ])
+            ->recordActions([
+                EditAction::make()->label('Correct'),
+            ]);
+    }
+}
