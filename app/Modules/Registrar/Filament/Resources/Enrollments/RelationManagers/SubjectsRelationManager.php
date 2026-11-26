@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers;
 
 use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Subject;
@@ -12,6 +13,7 @@ use App\Modules\Registrar\Services\GradingService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\IconColumn;
@@ -74,12 +76,16 @@ class SubjectsRelationManager extends RelationManager
             ->values()
             ->all();
 
+        $usesTerms = SubjectTerm::appliesTo($department, $this->enrollment()->term->type);
+
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'grades']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'grades'])->orderByRaw('coalesce(term, 0)')->orderBy('id'))
             ->paginated(false)
             ->columns([
                 TextColumn::make('subject.code')->label('Code'),
                 TextColumn::make('subject.name')->label('Subject')->wrap(),
+                TextColumn::make('term')->label('Term')->badge()->color('warning')->placeholder('Whole sem')
+                    ->visible($usesTerms),
                 TextColumn::make('subject.units')->label('Units')->visible($department->usesPointScale()),
                 ...$periodColumns,
                 TextColumn::make('final_grade')->label('Final grade')->alignCenter()->numeric($decimals)->weight('bold')->placeholder('-'),
@@ -116,6 +122,12 @@ class SubjectsRelationManager extends RelationManager
                             ->visible(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
                             ->required(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
                             ->helperText(fn (Get $get) => ($u = $this->unmetFor($get('subject_id'))) ? "Not yet passed: {$u}. The reason is saved to the audit log." : null),
+                        ToggleButtons::make('term')
+                            ->label('Term')
+                            ->options(SubjectTerm::class)
+                            ->inline()
+                            ->visible($usesTerms)
+                            ->helperText('Leave unselected to use the term set in the curriculum (or whole semester).'),
                     ])
                     ->action(function (array $data, Action $action) {
                         try {
@@ -123,6 +135,7 @@ class SubjectsRelationManager extends RelationManager
                                 $this->enrollment(),
                                 Subject::query()->findOrFail($data['subject_id']),
                                 $data['prerequisite_override'] ?? null,
+                                $data['term'] ?? null,
                             );
                         } catch (ValidationException $e) {
                             Notification::make()->danger()->title('Subject not added')->body(collect($e->errors())->flatten()->first())->send();
@@ -131,6 +144,19 @@ class SubjectsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                Action::make('setTerm')
+                    ->label('Set term')
+                    ->color('gray')
+                    ->visible(fn () => $usesTerms && auth()->user()->can('update', $this->enrollment()))
+                    ->fillForm(fn (EnrollmentSubject $record) => ['term' => $record->term?->value])
+                    ->schema([
+                        ToggleButtons::make('term')->label('Term')->options(SubjectTerm::class)->inline()
+                            ->helperText('Leave unselected if the subject runs the whole semester.'),
+                    ])
+                    ->action(fn (EnrollmentSubject $record, array $data) => app(EnrollmentService::class)->setTerm(
+                        $record,
+                        ($data['term'] ?? null) instanceof SubjectTerm ? $data['term'] : SubjectTerm::tryFrom((int) ($data['term'] ?? 0)),
+                    )),
                 // Elective slot (e.g. "GE Elective 1"): replace it with the option the student chose.
                 Action::make('chooseElective')
                     ->label('Choose elective')

@@ -41,6 +41,7 @@
                     <tr>
                         <th rowspan="2" style="text-align:left; width: 120px;">Subject code</th>
                         <th rowspan="2" style="text-align:left;">Subject title</th>
+                        @if ($p['showTerm'])<th rowspan="2" style="text-align:center; width: 80px;">Term</th>@endif
                         <th colspan="2" style="text-align:center;">Hours</th>
                         <th colspan="2" style="text-align:center;">Units</th>
                         <th rowspan="2" class="pre">Pre-requisite</th>
@@ -54,6 +55,7 @@
                         <tr>
                             <td>{{ $s['code'] }}</td>
                             <td>{{ $s['name'] }}</td>
+                            @if ($p['showTerm'])<td style="text-align:center;">{{ $s['term'] }}</td>@endif
                             <td class="num">{{ $n($s['lec_hours']) }}</td>
                             <td class="num">{{ $n($s['lab_hours']) }}</td>
                             <td class="num">{{ $n($s['lec_units']) }}</td>
@@ -64,6 +66,7 @@
                     <tr class="total">
                         <td></td>
                         <td style="text-align:right;">TOTAL</td>
+                        @if ($p['showTerm'])<td></td>@endif
                         <td class="num">{{ $n($term['totals']['lec_hours']) }}</td>
                         <td class="num">{{ $n($term['totals']['lab_hours']) }}</td>
                         <td class="num">{{ $n($term['totals']['lec_units']) }}</td>

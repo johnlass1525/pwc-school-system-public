@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Services;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\Enrollment;
@@ -75,7 +76,7 @@ class EnrollmentService
 
                         return;
                     }
-                    $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id]);
+                    $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id], ['term' => $row->term]);
                 });
 
             if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
@@ -114,8 +115,16 @@ class EnrollmentService
      *
      * @throws ValidationException
      */
-    public function addSubject(Enrollment $enrollment, Subject $subject, ?string $overrideReason = null): void
+    public function addSubject(Enrollment $enrollment, Subject $subject, ?string $overrideReason = null, SubjectTerm|int|null $term = null): void
     {
+        $term = $term instanceof SubjectTerm ? $term : SubjectTerm::tryFrom((int) $term);
+        // Default term: as placed in the student's curriculum (college 1st/2nd semester only).
+        if (SubjectTerm::appliesTo($enrollment->gradeLevel->department, $enrollment->term->type)) {
+            $term ??= $this->prerequisites->curriculumLine($enrollment->curriculum, $subject)?->term;
+        } else {
+            $term = null;
+        }
+
         if ($enrollment->subjects()->where('subject_id', $subject->id)->exists()) {
             throw ValidationException::withMessages(['subject_id' => "{$subject->code} is already in this enrollment."]);
         }
@@ -131,8 +140,21 @@ class EnrollmentService
 
         $enrollment->subjects()->create([
             'subject_id' => $subject->id,
+            'term' => $term,
             'prerequisite_override' => $unmet->isNotEmpty() ? $overrideReason : null,
         ]);
+    }
+
+    /** Move a subject on the load to the 1st or 2nd Term (null = whole semester). Audited. */
+    public function setTerm(EnrollmentSubject $line, ?SubjectTerm $term): EnrollmentSubject
+    {
+        if ($term && ! SubjectTerm::appliesTo($line->enrollment->gradeLevel->department, $line->enrollment->term->type)) {
+            throw ValidationException::withMessages(['term' => 'Terms apply to college 1st and 2nd semester subjects only.']);
+        }
+
+        $line->update(['term' => $term]);
+
+        return $line;
     }
 
     /**

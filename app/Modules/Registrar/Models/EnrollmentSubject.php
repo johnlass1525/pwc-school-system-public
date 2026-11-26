@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Models;
 
 use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Enums\SubjectTerm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,13 +14,14 @@ class EnrollmentSubject extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['enrollment_id', 'subject_id', 'final_grade', 'remark', 'prerequisite_override'];
+    protected $fillable = ['enrollment_id', 'subject_id', 'term', 'final_grade', 'remark', 'prerequisite_override'];
 
     protected function casts(): array
     {
         return [
             'final_grade' => 'decimal:2',
             'remark' => SubjectRemark::class,
+            'term' => SubjectTerm::class,
         ];
     }
 

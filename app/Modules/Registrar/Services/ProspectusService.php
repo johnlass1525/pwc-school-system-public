@@ -48,6 +48,7 @@ class ProspectusService
             'total_lec_units' => $allTerms->sum(fn ($t) => $t['totals']['lec_units']),
             'total_lab_units' => $allTerms->sum(fn ($t) => $t['totals']['lab_units']),
             'total_subjects' => $rows->count(),
+            'showTerm' => $rows->contains(fn (CurriculumSubject $r) => $r->term !== null),
             // ":ELECTIVE SUBJECT LIST:" — slot title => "CODE(Title) , CODE(Title)"
             'electives' => $rows->filter(fn (CurriculumSubject $r) => $r->options->isNotEmpty())
                 ->mapWithKeys(fn (CurriculumSubject $r) => [
@@ -66,6 +67,7 @@ class ProspectusService
             'id' => $r->id,
             'order' => $r->sort_order,
             'code' => $r->subject->code,
+            'term' => $r->term?->getLabel(),
             'name' => $r->subject->name,
             'group' => $r->subject->subject_group,
             'lec_hours' => (float) $r->subject->lec_hours,

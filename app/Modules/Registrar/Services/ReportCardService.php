@@ -28,6 +28,7 @@ class ReportCardService
             'grades' => collect($periods)->map(fn ($label, $period) => $s->gradeFor($period)?->grade)->all(),
             'final' => $s->final_grade,
             'remark' => $s->remark?->getLabel(),
+            'term' => $s->term?->getLabel(),
         ])->values();
 
         $average = $this->average($enrollment->subjects, $department->usesPointScale());
@@ -39,6 +40,7 @@ class ReportCardService
             'periods' => $periods,
             'rows' => $rows,
             'usesPoints' => $department->usesPointScale(),
+            'showTerm' => $enrollment->subjects->contains(fn (EnrollmentSubject $s) => $s->term !== null),
             'average' => $average,
             'averageLabel' => $department->usesPointScale() ? 'General Weighted Average' : 'General Average',
             'descriptor' => ($average !== null && ! $department->usesPointScale()) ? $this->grading->descriptor($average) : null,

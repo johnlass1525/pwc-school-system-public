@@ -27,7 +27,7 @@ class CurriculumService
             ]);
 
             $source->subjects()->with(['prerequisites', 'options'])->get()->each(function (CurriculumSubject $row) use ($copy) {
-                $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'subject_id', 'sort_order']));
+                $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'term', 'subject_id', 'sort_order']));
                 $new->prerequisites()->sync($row->prerequisites->pluck('id'));
                 $new->options()->sync($row->options->pluck('id'));
             });

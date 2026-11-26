@@ -36,6 +36,7 @@
         <thead>
             <tr>
                 <th style="text-align: left;">{{ $card['usesPoints'] ? 'Subject' : 'Learning Areas' }}</th>
+                @if ($card['showTerm'])<th class="c" style="width: 55px;">Term</th>@endif
                 @if ($card['usesPoints'])<th class="c" style="width: 40px;">Units</th>@endif
                 @foreach ($card['periods'] as $label)
                     <th class="c" style="width: 58px;">{{ $label }}</th>
@@ -48,6 +49,7 @@
             @foreach ($card['rows'] as $row)
                 <tr>
                     <td>{{ $row['name'] }} <span class="muted">({{ $row['code'] }})</span></td>
+                    @if ($card['showTerm'])<td class="c">{{ $row['term'] ?? '' }}</td>@endif
                     @if ($card['usesPoints'])<td class="c">{{ number_format($row['units'], 1) }}</td>@endif
                     @foreach ($card['periods'] as $period => $label)
                         <td class="c">{{ $fmt($row['grades'][$period]) }}</td>
@@ -57,7 +59,7 @@
                 </tr>
             @endforeach
             <tr>
-                <td class="r b" colspan="{{ count($card['periods']) + ($card['usesPoints'] ? 2 : 1) }}">{{ $card['averageLabel'] }}</td>
+                <td class="r b" colspan="{{ count($card['periods']) + ($card['usesPoints'] ? 2 : 1) + ($card['showTerm'] ? 1 : 0) }}">{{ $card['averageLabel'] }}</td>
                 <td class="c b">{{ $card['average'] === null ? '' : number_format($card['average'], $decimals) }}</td>
                 <td class="c">{{ $card['descriptor'] }}</td>
             </tr>

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Policies\SetupPolicy;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -19,11 +20,11 @@ use Illuminate\Support\Facades\DB;
 #[UsePolicy(SetupPolicy::class)]
 class CurriculumSubject extends Model
 {
-    protected $fillable = ['curriculum_id', 'grade_level_id', 'term_type', 'subject_id', 'sort_order'];
+    protected $fillable = ['curriculum_id', 'grade_level_id', 'term_type', 'term', 'subject_id', 'sort_order'];
 
     protected function casts(): array
     {
-        return ['term_type' => TermType::class];
+        return ['term_type' => TermType::class, 'term' => SubjectTerm::class];
     }
 
     /** Removing a subject from a curriculum also removes it as a prerequisite of the curriculum's other subjects. */

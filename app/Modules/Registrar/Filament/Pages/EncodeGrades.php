@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Filament\Pages;
 
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Section;
@@ -67,10 +68,10 @@ class EncodeGrades extends Page
             ->statePath('data')
             ->components([
                 SchemaSection::make()
-                    ->columns(4)
+                    ->columns(5)
                     ->schema([
                         Select::make('term_id')
-                            ->label('Term')
+                            ->label('School year / semester')
                             ->options(fn () => EnrollmentResource::termOptions())
                             ->required()
                             ->live()
@@ -82,9 +83,17 @@ class EncodeGrades extends Page
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn () => $this->resetFrom('section_id')),
+                        // College: 1st or 2nd Term of the semester (subjects run in one of them).
+                        Select::make('subject_term')
+                            ->label('Term')
+                            ->options(SubjectTerm::class)
+                            ->placeholder('Both terms')
+                            ->visible(fn (Get $get) => $this->usesSubjectTerms($get('term_id'), $get('section_id')))
+                            ->live()
+                            ->afterStateUpdated(fn () => $this->resetFrom('subject_term')),
                         Select::make('subject_id')
                             ->label('Subject')
-                            ->options(fn (Get $get) => $this->subjectOptions($get('term_id'), $get('section_id')))
+                            ->options(fn (Get $get) => $this->subjectOptions($get('term_id'), $get('section_id'), $get('subject_term')))
                             ->searchable()
                             ->required()
                             ->live()
@@ -222,7 +231,7 @@ class EncodeGrades extends Page
 
     private function resetFrom(string $field): void
     {
-        $order = ['term_id', 'section_id', 'subject_id', 'period'];
+        $order = ['term_id', 'section_id', 'subject_term', 'subject_id', 'period'];
         foreach (array_slice($order, array_search($field, $order, true) + 1) as $later) {
             $this->data[$later] = null;
         }
@@ -246,18 +255,29 @@ class EncodeGrades extends Page
             ->mapWithKeys(fn (Section $s) => [$s->id => $s->label]);
     }
 
+    private function usesSubjectTerms(mixed $termId, mixed $sectionId): bool
+    {
+        $term = $termId ? Term::find($termId) : null;
+        $section = $sectionId ? Section::with('gradeLevel')->find($sectionId) : null;
+
+        return $term && $section && SubjectTerm::appliesTo($section->gradeLevel->department, $term->type);
+    }
+
     /** @return Collection<int, string> */
-    private function subjectOptions(?string $termId, ?string $sectionId): Collection
+    private function subjectOptions(?string $termId, ?string $sectionId, mixed $subjectTerm = null): Collection
     {
         if (! $termId || ! $sectionId) {
             return collect();
         }
+
+        $subjectTerm = $subjectTerm instanceof SubjectTerm ? $subjectTerm->value : $subjectTerm;
 
         return Subject::query()
             ->whereIn('id', EnrollmentSubject::query()
                 ->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
                 ->where('enrollments.term_id', $termId)
                 ->where('enrollments.section_id', $sectionId)
+                ->when(filled($subjectTerm), fn ($q) => $q->where('enrollment_subjects.term', $subjectTerm))
                 ->select('enrollment_subjects.subject_id'))
             ->orderBy('code')
             ->get()

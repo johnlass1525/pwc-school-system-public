@@ -2,6 +2,8 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers;
 
+use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\EditCurriculum;
 use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
@@ -16,6 +18,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
@@ -77,6 +80,12 @@ class CurriculumSubjectsRelationManager extends RelationManager
             ->all();
     }
 
+    /** College curricula split semesters into 1st and 2nd Term. */
+    private function usesTerms(): bool
+    {
+        return $this->curriculum()->program->department === Department::College;
+    }
+
     private function filterValue(string $filter): ?string
     {
         return $this->getTableFilterState($filter)['value'] ?? null;
@@ -94,11 +103,20 @@ class CurriculumSubjectsRelationManager extends RelationManager
                 ->required()
                 ->live(),
             Select::make('term_type')
-                ->label('Term')
+                ->label('Semester')
                 ->options(fn () => $this->termOptions())
                 ->default(fn () => $this->filterValue('term_type') ?? TermType::FirstSemester->value)
                 ->required()
                 ->live(),
+            // College: the half of the semester the subject runs in.
+            ToggleButtons::make('term')
+                ->label('Term')
+                ->options(SubjectTerm::class)
+                ->inline()
+                ->default(fn () => $this->filterValue('term'))
+                ->visible(fn (Get $get) => SubjectTerm::appliesTo($department, $get('term_type')?->value ?? $get('term_type')))
+                ->dehydrateStateUsing(fn ($state, Get $get) => SubjectTerm::appliesTo($department, $get('term_type')?->value ?? $get('term_type')) ? $state : null)
+                ->helperText('Leave unselected if the subject runs the whole semester.'),
             Select::make('subject_id')
                 ->label('Subject')
                 ->options(fn () => Subject::query()->where('department', $department)->where('is_active', true)->orderBy('code')->get()
@@ -210,6 +228,8 @@ class CurriculumSubjectsRelationManager extends RelationManager
                 TextColumn::make('subject.code')->label('Sub code')->weight('bold')
                     ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('subject', fn ($q) => $q->where('code', 'like', "{$search}%"))),
                 TextColumn::make('subject.name')->label('Sub name')->wrap(),
+                TextColumn::make('term')->label('Term')->badge()->color('warning')->placeholder('-')
+                    ->visible(fn () => $this->usesTerms()),
                 TextColumn::make('subject.subject_group')->label('Sub group')->placeholder('-')->wrap(),
                 TextColumn::make('lec_lab_hours')->label('Lec/Lab hour')->state($hours),
                 TextColumn::make('lec_lab_units')->label('Lec/Lab unit')->state($units),
@@ -219,11 +239,13 @@ class CurriculumSubjectsRelationManager extends RelationManager
             ->filters([
                 SelectFilter::make('grade_level_id')->label('Year')->options(fn () => $this->yearOptions())
                     ->default(fn () => array_key_first($this->yearOptions())),
-                SelectFilter::make('term_type')->label('Term')->options(fn () => $this->termOptions())
+                SelectFilter::make('term_type')->label('Semester')->options(fn () => $this->termOptions())
                     ->default(TermType::FirstSemester->value),
+                SelectFilter::make('term')->label('Term')->options(SubjectTerm::class)->placeholder('Both terms')
+                    ->visible(fn () => $this->usesTerms()),
             ], layout: FiltersLayout::AboveContent)
-            ->filtersFormColumns(2)
-            ->deferFilters(false) // switching Year / Term updates the list right away
+            ->filtersFormColumns(3)
+            ->deferFilters(false) // switching Year / Semester / Term updates the list right away
             ->headerActions([
                 CreateAction::make()->label('Add subject')->createAnother(true),
             ])
