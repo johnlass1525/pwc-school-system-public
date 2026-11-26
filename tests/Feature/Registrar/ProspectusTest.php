@@ -71,6 +71,48 @@ class ProspectusTest extends RegistrarTestCase
         $this->assertSame(3.0, (float) Subject::query()->where('code', 'ITCC 001')->value('units'), 'Total units = lec + lab');
     }
 
+    public function test_bsit_evening_2021_prospectus_totals_match_the_printed_one(): void
+    {
+        $this->seed([BsitRegularCurriculum2021Seeder::class, \Database\Seeders\BsitEveningCurriculum2021Seeder::class]);
+        $curriculum = Curriculum::query()->where('code', 'BSIT-EVE-2021')->sole();
+
+        $this->assertSame('BSIT Evening Curriculum 2021-2022', $curriculum->name);
+        $this->assertSame('BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY (EVENING PROGRAM)', $curriculum->program_title);
+        $this->assertSame(2, Curriculum::query()->where('program_id', $curriculum->program_id)->count(), 'Regular and Evening side by side');
+
+        $p = app(ProspectusService::class)->build($curriculum);
+        $this->assertSame('COLLEGE EVENING', $p['department_line']);
+        $this->assertSame(['First Year', 'Second Year', 'Third Year', 'Fourth Year', 'Fifth Year'], array_column($p['years'], 'label'));
+
+        // Every term total as printed on COURSES CURRICULUM EVENING.pdf: [lec hrs, lab hrs, lec units, lab units, units].
+        $printed = [
+            [[288, 18, 16, 1, 17], [288, 18, 16, 1, 17], [198, 72, 11, 4, 15]],
+            [[270, 36, 15, 2, 17], [288, 18, 16, 1, 17], [108, 0, 6, 0, 6]],
+            [[144, 72, 8, 4, 12], [144, 72, 8, 4, 12], [108, 0, 6, 0, 6]],
+            [[216, 54, 12, 3, 15], [216, 54, 12, 3, 15], [90, 18, 5, 1, 6]],
+            [[144, 72, 8, 4, 12], [108, 108, 6, 6, 12]],
+        ];
+        foreach ($printed as $y => $terms) {
+            $this->assertCount(count($terms), $p['years'][$y]['terms'], $p['years'][$y]['label']);
+            foreach ($terms as $t => [$lecH, $labH, $lecU, $labU, $units]) {
+                $this->assertEquals(
+                    ['lec_hours' => $lecH, 'lab_hours' => $labH, 'lec_units' => $lecU, 'lab_units' => $labU, 'units' => $units],
+                    $p['years'][$y]['terms'][$t]['totals'],
+                    "{$p['years'][$y]['label']} {$p['years'][$y]['terms'][$t]['label']}",
+                );
+            }
+        }
+
+        $this->assertEquals([179, 145, 34], [$p['total_units'], $p['total_lec_units'], $p['total_lab_units']]);
+        $this->assertSame(60, $curriculum->subjects()->count());
+        $this->assertSame(['GE Elective 1', 'GE Elective 2'], array_keys($p['electives']));
+
+        // Same subjects are shared with the Regular curriculum (one subject record per code).
+        $this->assertSame(1, Subject::query()->where('code', 'ITCC 003')->count());
+        $summer = collect($p['years'][0]['terms'][2]['subjects'])->firstWhere('code', 'ITCC 003');
+        $this->assertSame('ITCC 002', $summer['prerequisites']);
+    }
+
     public function test_prospectus_page_and_pdf(): void
     {
         $this->seed(BsitRegularCurriculum2021Seeder::class);

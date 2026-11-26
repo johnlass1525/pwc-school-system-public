@@ -63,6 +63,13 @@ class Curriculum extends Model implements AuditableContract
         });
     }
 
+    /** Course title as printed: "BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY (EVENING PROGRAM)". */
+    protected function programTitle(): Attribute
+    {
+        return Attribute::get(fn () => mb_strtoupper($this->program->name)
+            .($this->class_schedule === ClassSchedule::Evening ? ' (EVENING PROGRAM)' : ''));
+    }
+
     /** "2021 - 2022" as written on the prospectus. */
     protected function curriculumYear(): Attribute
     {

@@ -14,7 +14,7 @@
 
     <table class="info" style="margin-bottom: 6px;">
         <tr>
-            <td>Course: <span class="b">{{ mb_strtoupper($c->program->name) }}</span></td>
+            <td>Course: <span class="b">{{ $c->program_title }}</span></td>
             <td>Major: <span class="b">{{ $c->major ? mb_strtoupper($c->major) : '' }}</span></td>
         </tr>
         <tr>
@@ -75,7 +75,7 @@
     @endforeach
 
     <p class="c b" style="margin-top: 10px;">
-        Total academic units for course {{ mb_strtoupper($c->program->name) }}:
+        Total academic units for course {{ $c->program_title }}:
         <u>{{ $n($total_units) }} ,Lecture Unit = {{ $n($total_lec_units) }}, Lab Unit={{ $n($total_lab_units) }}</u>
     </p>
 

@@ -25,7 +25,7 @@
 
     <div style="text-align:center; font-weight:700; letter-spacing:.05em; margin-bottom:.5rem;">{{ $p['department_line'] }}</div>
     <div class="pros-head">
-        <div>Course: <b>{{ mb_strtoupper($c->program->name) }}</b></div>
+        <div>Course: <b>{{ $c->program_title }}</b></div>
         <div>Major: <b>{{ $c->major ? mb_strtoupper($c->major) : '' }}</b></div>
         <div>Curriculum Year : <b>{{ $c->curriculum_year ?? '-' }}</b></div>
         <div>{{ $c->reference ? "Reference: {$c->reference}" : '' }}</div>
@@ -80,7 +80,7 @@
 
     @if ($p['total_subjects'])
         <div class="academic" style="margin-top: 1rem; font-size: .85rem;">
-            Total academic units for course {{ mb_strtoupper($c->program->name) }}:
+            Total academic units for course {{ $c->program_title }}:
             <u>{{ $n($p['total_units']) }}, Lecture Unit = {{ $n($p['total_lec_units']) }}, Lab Unit = {{ $n($p['total_lab_units']) }}</u>
         </div>
     @endif
