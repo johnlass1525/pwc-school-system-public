@@ -17,9 +17,11 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **grade_levels**: seeded Nursery to College 4th year (`GradeLevelSeeder`)
 - **programs**: SHS strands and college degree programs
 - **subjects**: per department; units for college
-- **curriculum_subjects**: grade level + term type + optional program → subject. Rows without a program are core subjects for every program.
+- **curricula** (Senior High strands and College programs): versioned prospectus per program: code (BSED-2018), name, effective school year, CHED/DepEd reference (e.g. CMO No. 75 s. 2017), open-to-new-students flag. Audited.
+- **curriculum_subjects**: a subject at a year level + semester. With `curriculum_id`: part of a SHS/College curriculum. Without: the subject list of a Nursery to Grade 10 grade level.
+- **students.program_id / students.curriculum_id**: the course/strand and the curriculum version the student follows (the curriculum decides the course).
 - **sections**: per school year and grade level (optionally program), adviser, capacity
-- **enrollments**: student + term (unique), grade level, program, section, status (enrolled / withdrawn / completed), soft deletes, audited
+- **enrollments**: student + term (unique), grade level, program, curriculum used, section, status (enrolled / withdrawn / completed), soft deletes, audited
 - **enrollment_subjects**: the student's load; final_grade, remark (passed / failed / INC / DRP), audited
 - **grades**: one per enrollment subject per period; encoded_by, change_reason, audited
 
@@ -29,6 +31,9 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - SHS and College need a program from the same department.
 - The section must be in the same school year and grade level (and program, if the section has one). Capacity is enforced with a row lock.
 - On enrollment the subject load is copied from the curriculum. Subjects can be added later. A dropped subject stays on the record as **DRP**.
+  - Nursery to Grade 10: the grade level's subject list.
+  - Senior High / College: the curriculum's subjects for that year level and semester. The curriculum used is, in order: the one picked on the enroll form, the student's own curriculum (same program), or the program's newest curriculum that is open to new students. Enrolling in a different program (shifting) updates the student's course and curriculum (audited).
+- **Curriculum versions**: when CHED/DepEd issues a new curriculum, open the current one and use **Duplicate as new curriculum**, then change the subjects. Turn off "Open to new students" on the old one; students already on it keep it until they finish.
 - **Grades**: percentage 60-100. College grades must be one of 1.00, 1.25 … 3.00, 5.00.
 - **Final grade** = average of all periods, computed once every period has a grade. Percentage finals are rounded to a whole number; passing is 75. College finals are rounded to the nearest step of the point scale, ties going to the better grade; anything worse than 3.00 becomes 5.00 (failed).
 - **Changing a recorded grade requires a reason.** The old value, new value, reason and user go to the audit log.
@@ -48,7 +53,8 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - **Registrar → Enrollments**: list (filter by school year, term, grade level, status), enroll form (student search, term, grade level, strand/program, section with seats left), enrollment record (subjects & grades table, add/drop subject, mark INC, change section, withdraw)
 - **Registrar → Sections & class lists**: sections with headcount/capacity; class list (boys first, then alphabetical)
 - **Registrar → Encode grades**: pick term, section, subject and period, then type grades for the whole class and save
-- **Registrar setup**: School years (+ terms, set current), Grade levels & curriculum, Programs & strands, Subjects
+- **Registrar setup**: School years (+ terms, set current), Grade levels & subjects (Nursery to Grade 10), Programs & strands, **Curricula** (prospectus by year level and semester, units per term, duplicate as new version), Subjects
+- **Students → Register / Edit**: Course / strand and Curriculum (defaults to the newest open curriculum)
 - **Student profile**: Enrollment history tab with an Enroll button; the student list has a grade level filter for the current school year
 
 ## Documents (part 2)
@@ -68,6 +74,8 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - Certificate wording is standard boilerplate; edit the Blade templates to match the school's official wording.
 
 ## Not done yet
+- Prerequisites between curriculum subjects (and blocking enrollment when a prerequisite isn't passed).
+- Printable prospectus / checklist of a student's curriculum with subjects taken and remaining.
 - Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.
 - Signatory names come from `.env`; per-department signatories (e.g. college dean vs. basic ed principal) need settings.
 - Honors (with honors / with high honors) on report cards.

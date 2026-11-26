@@ -8,6 +8,7 @@ use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ListEnrollments;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ViewEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers\SubjectsRelationManager;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -81,6 +82,8 @@ class EnrollmentResource extends Resource
                                 ->get()
                                 ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                             ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::fillProgramFromStudent($get, $set))
                             ->helperText('Search by student no. or name. Register new students under Students first.'),
                     ]),
 
@@ -102,9 +105,9 @@ class EnrollmentResource extends Resource
                             ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id'))
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function (Set $set) {
-                                $set('program_id', null);
+                            ->afterStateUpdated(function (Get $get, Set $set) {
                                 $set('section_id', null);
+                                self::fillProgramFromStudent($get, $set);
                             }),
                         Select::make('program_id')
                             ->label(fn (Get $get) => self::level($get)?->department === Department::SeniorHigh ? 'Strand' : 'Program')
@@ -116,13 +119,64 @@ class EnrollmentResource extends Resource
                             ->visible(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
                             ->required(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
                             ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
+                            ->afterStateUpdated(function (Get $get, Set $set) {
+                                $set('section_id', null);
+                                $set('curriculum_id', self::defaultCurriculumId($get));
+                            }),
+                        Select::make('curriculum_id')
+                            ->label('Curriculum')
+                            ->options(fn (Get $get) => $get('program_id')
+                                ? Curriculum::query()->where('program_id', $get('program_id'))
+                                    ->where(fn (Builder $q) => $q->where('is_active', true)->orWhere('id', self::student($get)?->curriculum_id))
+                                    ->orderByDesc('effective_school_year')->get()
+                                    ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
+                                : [])
+                            ->visible(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
+                            ->required(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
+                            ->helperText(fn (Get $get) => ($s = self::student($get))?->curriculum_id && (int) $get('curriculum_id') !== (int) $s->curriculum_id
+                                ? "Changes the student's curriculum (currently {$s->curriculum?->name})."
+                                : "Subjects are loaded from this curriculum for the year level and semester."),
                         Select::make('section_id')
                             ->label('Section')
                             ->placeholder('Assign later')
                             ->options(fn (Get $get) => self::sectionOptions($get)),
                     ]),
             ]);
+    }
+
+    private static function student(Get $get): ?Student
+    {
+        return $get('student_id') ? Student::with('curriculum')->find($get('student_id')) : null;
+    }
+
+    /** The student's own curriculum if it's for the chosen program, else the program's newest one. */
+    private static function defaultCurriculumId(Get $get): ?int
+    {
+        if (! $get('program_id')) {
+            return null;
+        }
+
+        $student = self::student($get);
+        if ($student?->curriculum_id && (int) $student->program_id === (int) $get('program_id')) {
+            return $student->curriculum_id;
+        }
+
+        return Curriculum::latestFor((int) $get('program_id'))?->id;
+    }
+
+    /** Pre-fill program and curriculum from the student's record when they fit the chosen grade level. */
+    public static function fillProgramFromStudent(Get $get, Set $set): void
+    {
+        $student = self::student($get);
+        $level = self::level($get);
+
+        if ($student?->program_id && $level && $student->program?->department === $level->department) {
+            $set('program_id', $student->program_id);
+        } elseif ($level && ! $level->department->requiresProgram()) {
+            $set('program_id', null);
+        }
+
+        $set('curriculum_id', self::defaultCurriculumId($get));
     }
 
     private static function level(Get $get): ?GradeLevel
@@ -162,8 +216,10 @@ class EnrollmentResource extends Resource
                 TextEntry::make('gradeLevel.name')->label('Grade level'),
                 TextEntry::make('program.code')->label('Program / strand')->placeholder('-'),
                 TextEntry::make('section.name')->label('Section')->placeholder('Not assigned'),
+                TextEntry::make('curriculum.label')->label('Curriculum')->placeholder('-')->columnSpan(2)
+                    ->visible(fn (Enrollment $record) => $record->curriculum_id !== null),
                 TextEntry::make('enrolled_at')->label('Enrolled')->dateTime('M j, Y g:i A'),
-                TextEntry::make('remarks')->placeholder('-')->columnSpan(3),
+                TextEntry::make('remarks')->placeholder('-'),
             ]);
     }
 

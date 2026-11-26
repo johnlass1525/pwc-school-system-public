@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -41,19 +42,34 @@ class RegistrarDemoSeeder extends Seeder
         $grade11 = GradeLevel::query()->where('code', 'G11')->firstOrFail();
         $college1 = GradeLevel::query()->where('code', 'COL1')->firstOrFail();
 
-        $this->curriculum($grade7, null, TermType::FullYear, Department::JuniorHigh, [
+        $this->subjects($grade7, null, TermType::FullYear, Department::JuniorHigh, [
             ['FIL7', 'Filipino 7'], ['ENG7', 'English 7'], ['MATH7', 'Mathematics 7'], ['SCI7', 'Science 7'],
             ['AP7', 'Araling Panlipunan 7'], ['ESP7', 'Edukasyon sa Pagpapakatao 7'], ['MAPEH7', 'MAPEH 7'], ['TLE7', 'TLE 7'],
         ]);
-        $this->curriculum($grade11, null, TermType::FirstSemester, Department::SeniorHigh, [
-            ['OC11', 'Oral Communication'], ['KPWKP', 'Komunikasyon at Pananaliksik'], ['GMATH', 'General Mathematics'],
+
+        $stemCurriculum = Curriculum::query()->create([
+            'program_id' => $stem->id, 'code' => 'STEM-2016', 'name' => 'STEM Strand Curriculum 2016',
+            'effective_school_year' => '2016-2017', 'reference' => 'DepEd Order No. 21 s. 2019',
         ]);
-        $this->curriculum($grade11, $stem, TermType::FirstSemester, Department::SeniorHigh, [
+        $this->subjects($grade11, $stemCurriculum, TermType::FirstSemester, Department::SeniorHigh, [
+            ['OC11', 'Oral Communication'], ['KPWKP', 'Komunikasyon at Pananaliksik'], ['GMATH', 'General Mathematics'],
             ['PRECAL', 'Pre-Calculus'], ['GBIO1', 'General Biology 1'],
         ]);
-        $this->curriculum($college1, $bsed, TermType::FirstSemester, Department::College, [
+        $this->subjects($grade11, $stemCurriculum, TermType::SecondSemester, Department::SeniorHigh, [
+            ['RW11', 'Reading and Writing'], ['STATS', 'Statistics and Probability'], ['BASCAL', 'Basic Calculus'],
+        ]);
+
+        $bsedCurriculum = Curriculum::query()->create([
+            'program_id' => $bsed->id, 'code' => 'BSED-2018', 'name' => 'BSEd Curriculum 2018',
+            'effective_school_year' => '2018-2019', 'reference' => 'CMO No. 75 s. 2017',
+        ]);
+        $this->subjects($college1, $bsedCurriculum, TermType::FirstSemester, Department::College, [
             ['GE1', 'Understanding the Self', 3], ['GE4', 'Mathematics in the Modern World', 3],
             ['EDUC101', 'The Child and Adolescent Learner', 3], ['PE1', 'Physical Education 1', 2],
+        ]);
+        $this->subjects($college1, $bsedCurriculum, TermType::SecondSemester, Department::College, [
+            ['GE2', 'Readings in Philippine History', 3], ['GE5', 'Purposive Communication', 3],
+            ['EDUC102', 'The Teaching Profession', 3], ['PE2', 'Physical Education 2', 2],
         ]);
 
         $rizal = Section::query()->create(['school_year_id' => $year->id, 'grade_level_id' => $grade7->id, 'name' => 'Rizal', 'adviser_name' => 'Ms. Santos', 'capacity' => 40]);
@@ -75,7 +91,7 @@ class RegistrarDemoSeeder extends Seeder
     }
 
     /** @param  array<int, array{0: string, 1: string, 2?: int}>  $subjects */
-    private function curriculum(GradeLevel $level, ?Program $program, TermType $term, Department $department, array $subjects): void
+    private function subjects(GradeLevel $level, ?Curriculum $curriculum, TermType $term, Department $department, array $subjects): void
     {
         foreach ($subjects as $order => $row) {
             $subject = Subject::query()->firstOrCreate(
@@ -83,8 +99,8 @@ class RegistrarDemoSeeder extends Seeder
                 ['name' => $row[1], 'department' => $department, 'units' => $row[2] ?? 0],
             );
             CurriculumSubject::query()->create([
+                'curriculum_id' => $curriculum?->id,
                 'grade_level_id' => $level->id,
-                'program_id' => $program?->id,
                 'term_type' => $term,
                 'subject_id' => $subject->id,
                 'sort_order' => $order,

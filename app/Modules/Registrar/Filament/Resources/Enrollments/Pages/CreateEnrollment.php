@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Resources\Enrollments\Pages;
 
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Section;
@@ -36,6 +37,7 @@ class CreateEnrollment extends CreateRecord
                 GradeLevel::query()->findOrFail($data['grade_level_id']),
                 isset($data['program_id']) ? Program::query()->find($data['program_id']) : null,
                 isset($data['section_id']) ? Section::query()->find($data['section_id']) : null,
+                isset($data['curriculum_id']) ? Curriculum::query()->find($data['curriculum_id']) : null,
             );
         } catch (ValidationException $e) {
             // Show the service's rule errors under the matching form fields.

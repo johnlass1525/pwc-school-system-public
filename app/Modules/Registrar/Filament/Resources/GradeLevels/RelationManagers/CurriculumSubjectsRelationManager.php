@@ -2,10 +2,8 @@
 
 namespace App\Modules\Registrar\Filament\Resources\GradeLevels\RelationManagers;
 
-use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\GradeLevel;
-use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Subject;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -15,18 +13,24 @@ use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 /**
- * The subjects a grade level takes. Enrollment copies these onto the student's load.
- * For Senior High / College, rows without a program apply to every program (core subjects).
+ * Subjects of a Nursery to Grade 10 grade level. Enrollment copies these onto the student's load.
+ * Senior High and College use versioned curricula instead (Registrar setup → Curricula).
  */
 class CurriculumSubjectsRelationManager extends RelationManager
 {
     protected static string $relationship = 'curriculumSubjects';
 
-    protected static ?string $title = 'Curriculum';
+    protected static ?string $title = 'Subjects';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        /** @var GradeLevel $ownerRecord */
+        return ! $ownerRecord->department->requiresProgram();
+    }
 
     private function level(): GradeLevel
     {
@@ -40,18 +44,6 @@ class CurriculumSubjectsRelationManager extends RelationManager
         return $schema
             ->columns(2)
             ->components([
-                Select::make('term_type')
-                    ->label('Term')
-                    ->options(collect(TermType::cases())
-                        ->filter(fn (TermType $t) => $department->acceptsTerm($t))
-                        ->mapWithKeys(fn (TermType $t) => [$t->value => $t->getLabel()]))
-                    ->default($department->enrollsPerSemester() ? TermType::FirstSemester->value : TermType::FullYear->value)
-                    ->required(),
-                Select::make('program_id')
-                    ->label($department === Department::SeniorHigh ? 'Strand' : 'Program')
-                    ->placeholder('All (core subject)')
-                    ->options(Program::query()->where('department', $department)->where('is_active', true)->pluck('code', 'id'))
-                    ->visible($department->requiresProgram()),
                 Select::make('subject_id')
                     ->label('Subject')
                     ->options(Subject::query()->where('department', $department)->where('is_active', true)
@@ -65,19 +57,16 @@ class CurriculumSubjectsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'program']))
+            ->modifyQueryUsing(fn ($query) => $query->whereNull('curriculum_id')->with('subject'))
             ->defaultSort('sort_order')
-            ->defaultGroup(Group::make('term_type')->getTitleFromRecordUsing(fn ($record) => $record->term_type->getLabel()))
             ->paginated(false)
             ->columns([
                 TextColumn::make('subject.code')->label('Code'),
                 TextColumn::make('subject.name')->label('Subject'),
-                TextColumn::make('subject.units')->label('Units')->visible($this->level()->department->requiresProgram()),
-                TextColumn::make('program.code')->label('Program')->placeholder('All')
-                    ->visible($this->level()->department->requiresProgram()),
             ])
             ->headerActions([
-                CreateAction::make()->label('Add subject'),
+                CreateAction::make()->label('Add subject')
+                    ->mutateDataUsing(fn (array $data) => [...$data, 'term_type' => TermType::FullYear->value]),
             ])
             ->recordActions([
                 EditAction::make(),

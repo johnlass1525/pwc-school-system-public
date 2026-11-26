@@ -19,7 +19,7 @@ class Enrollment extends Model implements AuditableContract
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'student_id', 'term_id', 'grade_level_id', 'program_id', 'section_id', 'status', 'enrolled_at', 'remarks',
+        'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'status', 'enrolled_at', 'remarks',
     ];
 
     protected function casts(): array
@@ -48,6 +48,11 @@ class Enrollment extends Model implements AuditableContract
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class)->withTrashed();
+    }
+
+    public function curriculum(): BelongsTo
+    {
+        return $this->belongsTo(Curriculum::class)->withTrashed();
     }
 
     public function section(): BelongsTo

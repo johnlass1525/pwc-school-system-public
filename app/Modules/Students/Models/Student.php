@@ -2,7 +2,9 @@
 
 namespace App\Modules\Students\Models;
 
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\Program;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Policies\StudentPolicy;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -25,7 +28,7 @@ class Student extends Model implements AuditableContract
 
     /** student_no is issued by StudentNumberService, never typed in. */
     protected $fillable = [
-        'lrn', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
+        'lrn', 'program_id', 'curriculum_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
         'address', 'contact_no', 'email', 'photo_path', 'status',
     ];
 
@@ -36,6 +39,18 @@ class Student extends Model implements AuditableContract
             'sex' => Sex::class,
             'status' => StudentStatus::class,
         ];
+    }
+
+    /** Keep course and curriculum consistent: the curriculum decides the course. */
+    protected static function booted(): void
+    {
+        static::saving(function (Student $student) {
+            if ($student->curriculum_id) {
+                $student->program_id = Curriculum::query()->withTrashed()->whereKey($student->curriculum_id)->value('program_id');
+            } elseif (! $student->program_id) {
+                $student->curriculum_id = null;
+            }
+        });
     }
 
     protected static function newFactory(): StudentFactory
@@ -54,6 +69,18 @@ class Student extends Model implements AuditableContract
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    /** Senior High strand or College program (Registrar). */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(Program::class)->withTrashed();
+    }
+
+    /** The curriculum version the student follows (Registrar). */
+    public function curriculum(): BelongsTo
+    {
+        return $this->belongsTo(Curriculum::class)->withTrashed();
     }
 
     /** "Dela Cruz, Juan P. Jr." */

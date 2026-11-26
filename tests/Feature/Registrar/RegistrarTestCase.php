@@ -5,6 +5,7 @@ namespace Tests\Feature\Registrar;
 use App\Models\User;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -66,15 +67,29 @@ abstract class RegistrarTestCase extends TestCase
         ]);
     }
 
-    /** @param  array<int, string>  $codes */
-    protected function curriculum(GradeLevel $level, TermType $term, array $codes, ?Program $program = null): void
+    /**
+     * Add subjects to a grade level (Nursery-Grade 10) or, with a program, to that program's
+     * curriculum (the given one, or a default "<CODE>-TEST" curriculum).
+     *
+     * @param  array<int, string>  $codes
+     */
+    protected function curriculum(GradeLevel $level, TermType $term, array $codes, ?Program $program = null, ?Curriculum $curriculum = null): ?Curriculum
     {
+        if ($program && ! $curriculum) {
+            $curriculum = Curriculum::query()->firstOrCreate(
+                ['code' => "{$program->code}-TEST"],
+                ['program_id' => $program->id, 'name' => "{$program->code} test curriculum", 'effective_school_year' => '2018-2019'],
+            );
+        }
+
         foreach ($codes as $i => $code) {
             $subject = Subject::query()->firstOrCreate(['code' => $code], ['name' => $code, 'department' => $level->department, 'units' => 3]);
             CurriculumSubject::query()->create([
-                'grade_level_id' => $level->id, 'program_id' => $program?->id,
+                'curriculum_id' => $curriculum?->id, 'grade_level_id' => $level->id,
                 'term_type' => $term, 'subject_id' => $subject->id, 'sort_order' => $i,
             ]);
         }
+
+        return $curriculum;
     }
 }

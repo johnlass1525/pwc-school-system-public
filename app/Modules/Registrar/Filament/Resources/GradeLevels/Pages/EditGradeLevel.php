@@ -11,6 +11,8 @@ class EditGradeLevel extends EditRecord
 
     public function getTitle(): string
     {
-        return "{$this->record->name} curriculum";
+        return $this->record->department->requiresProgram()
+            ? $this->record->name
+            : "{$this->record->name} subjects";
     }
 }

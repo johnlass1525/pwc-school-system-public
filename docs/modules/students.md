@@ -3,7 +3,7 @@
 Status: **built** (v1). Code in `app/Modules/Students/`, migrations in `database/migrations/students/`, tests in `tests/Feature/Students/`.
 
 ## Data
-- **students**: student_no (unique, issued by the system), lrn (DepEd LRN, 12 digits, optional, unique), last/first/middle name, suffix, birthdate, sex, address, contact_no, email, photo_path, status, soft deletes
+- **students**: student_no (unique, issued by the system), lrn (DepEd LRN, 12 digits, optional, unique), program_id + curriculum_id (Senior High / College course and curriculum version, see registrar.md), last/first/middle name, suffix, birthdate, sex, address, contact_no, email, photo_path, status, soft deletes
 - **guardians**: last/first/middle name, contact_no, email, address, occupation, soft deletes
 - **guardian_student** (pivot): relationship (mother, father, guardian, grandparent, sibling, other), is_primary. One guardian can be linked to several students (siblings).
 - **student_number_sequences**: one row per year holding the last issued number

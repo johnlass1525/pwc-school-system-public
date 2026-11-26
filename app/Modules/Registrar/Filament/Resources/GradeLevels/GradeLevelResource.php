@@ -24,7 +24,7 @@ class GradeLevelResource extends Resource
 {
     protected static ?string $model = GradeLevel::class;
 
-    protected static ?string $navigationLabel = 'Grade levels & curriculum';
+    protected static ?string $navigationLabel = 'Grade levels & subjects';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
 
@@ -55,10 +55,13 @@ class GradeLevelResource extends Resource
             ->columns([
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('code')->color('gray'),
-                TextColumn::make('curriculum_subjects_count')->counts('curriculumSubjects')->label('Curriculum subjects'),
+                TextColumn::make('curriculum_subjects_count')
+                    ->label('Subjects')
+                    ->counts(['curriculumSubjects' => fn ($query) => $query->whereNull('curriculum_id')])
+                    ->formatStateUsing(fn ($state, GradeLevel $record) => $record->department->requiresProgram() ? 'Per curriculum' : $state),
             ])
             ->recordActions([
-                EditAction::make()->label('Curriculum'),
+                EditAction::make()->label(fn (GradeLevel $record) => $record->department->requiresProgram() ? 'Edit' : 'Subjects'),
             ]);
     }
 

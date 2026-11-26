@@ -19,6 +19,12 @@
             <td><span class="label">Sex</span><br>{{ $student->sex->getLabel() }}</td>
             <td><span class="label">Address</span><br>{{ $student->address ?: '-' }}</td>
         </tr>
+        @if ($student->program)
+            <tr>
+                <td colspan="2"><span class="label">Course</span><br>{{ $student->program->name }} ({{ $student->program->code }})</td>
+                <td><span class="label">Curriculum</span><br>{{ $student->curriculum?->label ?? '-' }}</td>
+            </tr>
+        @endif
     </table>
 
     @forelse ($terms as $t)

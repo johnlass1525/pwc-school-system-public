@@ -41,15 +41,21 @@ class EnrollmentTest extends RegistrarTestCase
         $g11 = $this->level('G11');
         $stem = $this->program('STEM', Department::SeniorHigh);
         $abm = $this->program('ABM', Department::SeniorHigh);
-        $this->curriculum($g11, TermType::FirstSemester, ['ORALCOM', 'GENMATH']);         // core
-        $this->curriculum($g11, TermType::FirstSemester, ['PRECAL'], $stem);             // STEM only
-        $this->curriculum($g11, TermType::FirstSemester, ['BUSMATH'], $abm);             // ABM only
-        $this->curriculum($g11, TermType::SecondSemester, ['STATS']);                    // other semester
+        $this->curriculum($g11, TermType::FirstSemester, ['ORALCOM', 'GENMATH', 'PRECAL'], $stem);
+        $this->curriculum($g11, TermType::SecondSemester, ['STATS'], $stem);             // other semester
+        $this->curriculum($g11, TermType::FirstSemester, ['ORALCOM', 'BUSMATH'], $abm);  // other strand
 
-        $enrollment = $this->service()->enroll(Student::factory()->create(), $this->firstSem, $g11, $stem);
+        $student = Student::factory()->create();
+        $enrollment = $this->service()->enroll($student, $this->firstSem, $g11, $stem);
 
         $codes = $enrollment->subjects()->with('subject')->get()->pluck('subject.code')->sort()->values()->all();
         $this->assertSame(['GENMATH', 'ORALCOM', 'PRECAL'], $codes);
+
+        // First enrollment assigns the strand and its curriculum to the student.
+        $student->refresh();
+        $this->assertSame($stem->id, $student->program_id);
+        $this->assertSame('STEM-TEST', $student->curriculum->code);
+        $this->assertSame($student->curriculum_id, $enrollment->curriculum_id);
     }
 
     public function test_term_must_match_department(): void

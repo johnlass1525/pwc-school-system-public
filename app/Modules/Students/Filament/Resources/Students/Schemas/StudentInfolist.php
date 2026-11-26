@@ -38,6 +38,14 @@ class StudentInfolist
                             ->imageSize(140)
                             ->placeholder('No photo'),
                     ]),
+                Section::make('Course and curriculum')
+                    ->columnSpan(1)
+                    ->visible(fn ($record) => $record->program_id !== null)
+                    ->schema([
+                        TextEntry::make('program.code')->label('Course / strand')
+                            ->formatStateUsing(fn ($record) => "{$record->program->code} - {$record->program->name}"),
+                        TextEntry::make('curriculum.label')->label('Curriculum')->placeholder('-'),
+                    ]),
                 Section::make('Contact')
                     ->columnSpan(2)
                     ->columns(2)

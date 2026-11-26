@@ -2,9 +2,12 @@
 
 namespace App\Modules\Students\Filament\Resources\Students\Schemas;
 
+use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Students\Enums\GuardianRelationship;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
+use App\Modules\Students\Models\Student;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -13,6 +16,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 
 class StudentForm
@@ -69,6 +74,30 @@ class StudentForm
                         TextInput::make('address')->maxLength(255)->columnSpanFull(),
                         TextInput::make('contact_no')->label('Contact no.')->tel()->maxLength(30),
                         TextInput::make('email')->email()->maxLength(255),
+                    ]),
+
+                // Senior High strand / College course and the curriculum version the student follows.
+                Section::make('Course and curriculum')
+                    ->description('For Senior High and College students. Leave empty for Nursery to Grade 10.')
+                    ->columnSpan(1)
+                    ->schema([
+                        Select::make('program_id')
+                            ->label('Course / strand')
+                            ->options(fn () => CurriculumResource::programOptions())
+                            ->searchable()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => $set('curriculum_id', $get('program_id') ? Curriculum::latestFor((int) $get('program_id'))?->id : null)),
+                        Select::make('curriculum_id')
+                            ->label('Curriculum')
+                            ->options(fn (Get $get, ?Student $record) => $get('program_id')
+                                ? Curriculum::query()->where('program_id', $get('program_id'))
+                                    ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $record?->curriculum_id))
+                                    ->orderByDesc('effective_school_year')->get()
+                                    ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
+                                : [])
+                            ->required(fn (Get $get) => filled($get('program_id')))
+                            ->visible(fn (Get $get) => filled($get('program_id')))
+                            ->helperText('Defaults to the newest curriculum open to new students.'),
                     ]),
 
                 // Guardians are entered here only when registering; afterwards use the Guardians tab.

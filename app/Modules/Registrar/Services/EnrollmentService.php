@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Services;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\GradeLevel;
@@ -22,13 +23,18 @@ class EnrollmentService
     /**
      * Enroll a student for a term and load the subjects from the curriculum.
      *
+     * Senior High / College: subjects come from a curriculum version. It is, in order: the one given,
+     * the student's own curriculum (same program), or the program's newest active curriculum.
+     * The student's program/curriculum is updated to match (first enrollment or a program shift).
+     *
      * @throws ValidationException when a business rule is broken (messages keyed by form field)
      */
-    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null): Enrollment
+    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null): Enrollment
     {
         $this->validate($student, $term, $level, $program, $section);
+        $curriculum = $this->resolveCurriculum($student, $level, $program, $curriculum);
 
-        return DB::transaction(function () use ($student, $term, $level, $program, $section) {
+        return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum) {
             if ($section) {
                 // Lock the section so two enrollments can't both take the last seat.
                 Section::query()->whereKey($section->id)->lockForUpdate()->first();
@@ -42,18 +48,45 @@ class EnrollmentService
                 'term_id' => $term->id,
                 'grade_level_id' => $level->id,
                 'program_id' => $program?->id,
+                'curriculum_id' => $curriculum?->id,
                 'section_id' => $section?->id,
                 'status' => EnrollmentStatus::Enrolled,
                 'enrolled_at' => now(),
             ]);
 
             CurriculumSubject::query()
-                ->for($level, $program, $term->type)
+                ->for($level, $term->type, $curriculum)
                 ->get()
                 ->each(fn (CurriculumSubject $row) => $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id]));
 
+            if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
+                $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
+            }
+
             return $enrollment;
         });
+    }
+
+    /** @throws ValidationException */
+    private function resolveCurriculum(Student $student, GradeLevel $level, ?Program $program, ?Curriculum $curriculum): ?Curriculum
+    {
+        if (! $level->department->requiresProgram()) {
+            return null;
+        }
+
+        $curriculum ??= ((int) $student->program_id === $program->id && $student->curriculum_id)
+            ? $student->curriculum
+            : Curriculum::latestFor($program);
+
+        if (! $curriculum) {
+            throw ValidationException::withMessages(['curriculum_id' => "{$program->code} has no curriculum yet. Add one under Registrar setup → Curricula."]);
+        }
+
+        if ((int) $curriculum->program_id !== $program->id) {
+            throw ValidationException::withMessages(['curriculum_id' => "{$curriculum->name} is not a {$program->code} curriculum."]);
+        }
+
+        return $curriculum;
     }
 
     public function addSubject(Enrollment $enrollment, Subject $subject): void
