@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Modules\Registrar\Models;
+
+use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Policies\SetupPolicy;
+use Illuminate\Database\Eloquent\Attributes\UsePolicy;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+#[UsePolicy(SetupPolicy::class)]
+class Program extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = ['code', 'name', 'department', 'is_active'];
+
+    protected function casts(): array
+    {
+        return [
+            'department' => Department::class,
+            'is_active' => 'boolean',
+        ];
+    }
+}

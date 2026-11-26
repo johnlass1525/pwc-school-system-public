@@ -12,7 +12,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(RolesAndPermissionsSeeder::class);
+        $this->call([RolesAndPermissionsSeeder::class, GradeLevelSeeder::class]);
 
         // Demo data for local development only. Change this password after first login.
         if (app()->environment('local')) {
@@ -33,6 +33,8 @@ class DatabaseSeeder extends Seeder
                         ['relationship' => 'mother', 'is_primary' => true],
                     ));
             }
+
+            $this->call(RegistrarDemoSeeder::class);
         }
     }
 }

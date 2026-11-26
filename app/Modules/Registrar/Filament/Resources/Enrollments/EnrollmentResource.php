@@ -1,0 +1,227 @@
+<?php
+
+namespace App\Modules\Registrar\Filament\Resources\Enrollments;
+
+use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
+use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ListEnrollments;
+use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ViewEnrollment;
+use App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers\SubjectsRelationManager;
+use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\SchoolYear;
+use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Term;
+use App\Modules\Students\Enums\StudentStatus;
+use App\Modules\Students\Filament\Resources\Students\StudentResource;
+use App\Modules\Students\Models\Student;
+use BackedEnum;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Select;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section as SchemaSection;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TrashedFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Collection;
+use UnitEnum;
+
+class EnrollmentResource extends Resource
+{
+    protected static ?string $model = Enrollment::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    protected static ?int $navigationSort = 10;
+
+    /** @return Collection<int, string> term id => "2026-2027 1st Semester", newest first */
+    public static function termOptions(): Collection
+    {
+        return Term::query()
+            ->join('school_years', 'school_years.id', '=', 'terms.school_year_id')
+            ->orderByDesc('school_years.starts_on')
+            ->orderBy('terms.id')
+            ->select('terms.*')
+            ->get()
+            ->mapWithKeys(fn (Term $t) => [$t->id => $t->name]);
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(2)
+            ->components([
+                SchemaSection::make('Student')
+                    ->columnSpanFull()
+                    ->schema([
+                        Select::make('student_id')
+                            ->label('Student')
+                            ->required()
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search) => Student::query()
+                                ->where('status', StudentStatus::Active)
+                                ->where(fn (Builder $q) => $q
+                                    ->where('student_no', 'like', "%{$search}%")
+                                    ->orWhere('last_name', 'like', "%{$search}%")
+                                    ->orWhere('first_name', 'like', "%{$search}%"))
+                                ->orderBy('last_name')
+                                ->limit(20)
+                                ->get()
+                                ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
+                            ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
+                            ->helperText('Search by student no. or name. Register new students under Students first.'),
+                    ]),
+
+                SchemaSection::make('Placement')
+                    ->columnSpanFull()
+                    ->columns(2)
+                    ->schema([
+                        Select::make('term_id')
+                            ->label('Term')
+                            ->options(fn () => self::termOptions())
+                            ->default(fn () => Term::query()->where('enrollment_open', true)
+                                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'))
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('section_id', null))
+                            ->helperText('Nursery to Grade 10: Full year. Senior High and College: a semester.'),
+                        Select::make('grade_level_id')
+                            ->label('Grade level')
+                            ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id'))
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('program_id', null);
+                                $set('section_id', null);
+                            }),
+                        Select::make('program_id')
+                            ->label(fn (Get $get) => self::level($get)?->department === Department::SeniorHigh ? 'Strand' : 'Program')
+                            ->options(fn (Get $get) => Program::query()
+                                ->where('department', self::level($get)?->department)
+                                ->where('is_active', true)
+                                ->get()
+                                ->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"]))
+                            ->visible(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
+                            ->required(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
+                        Select::make('section_id')
+                            ->label('Section')
+                            ->placeholder('Assign later')
+                            ->options(fn (Get $get) => self::sectionOptions($get)),
+                    ]),
+            ]);
+    }
+
+    private static function level(Get $get): ?GradeLevel
+    {
+        return $get('grade_level_id') ? GradeLevel::find($get('grade_level_id')) : null;
+    }
+
+    /** @return Collection<int, string> */
+    public static function sectionOptions(Get $get): Collection
+    {
+        $term = $get('term_id') ? Term::find($get('term_id')) : null;
+        if (! $term || ! $get('grade_level_id')) {
+            return collect();
+        }
+
+        return Section::query()
+            ->where('school_year_id', $term->school_year_id)
+            ->where('grade_level_id', $get('grade_level_id'))
+            ->where(fn (Builder $q) => $q->whereNull('program_id')->orWhere('program_id', $get('program_id')))
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->enrolledCount($term)}/{$s->capacity})"]);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(4)
+            ->components([
+                TextEntry::make('student.student_no')
+                    ->label('Student no.')
+                    ->weight('bold')
+                    ->url(fn (Enrollment $record) => StudentResource::getUrl('view', ['record' => $record->student_id])),
+                TextEntry::make('student.full_name')->label('Name')->columnSpan(2),
+                TextEntry::make('status')->badge(),
+                TextEntry::make('term.name')->label('Term'),
+                TextEntry::make('gradeLevel.name')->label('Grade level'),
+                TextEntry::make('program.code')->label('Program / strand')->placeholder('-'),
+                TextEntry::make('section.name')->label('Section')->placeholder('Not assigned'),
+                TextEntry::make('enrolled_at')->label('Enrolled')->dateTime('M j, Y g:i A'),
+                TextEntry::make('remarks')->placeholder('-')->columnSpan(3),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['student', 'term', 'gradeLevel', 'program', 'section']))
+            ->defaultSort('enrolled_at', 'desc')
+            ->columns([
+                TextColumn::make('student.student_no')->label('Student no.')->searchable(),
+                TextColumn::make('student.last_name')
+                    ->label('Name')
+                    ->formatStateUsing(fn (Enrollment $record) => $record->student->full_name)
+                    ->searchable(['last_name', 'first_name']),
+                TextColumn::make('term.name')->label('Term'),
+                TextColumn::make('gradeLevel.name')->label('Grade level'),
+                TextColumn::make('program.code')->label('Program')->placeholder('-'),
+                TextColumn::make('section.name')->label('Section')->placeholder('-'),
+                TextColumn::make('status')->badge(),
+                TextColumn::make('enrolled_at')->label('Enrolled')->date()->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('school_year')
+                    ->label('School year')
+                    ->options(SchoolYear::query()->orderByDesc('starts_on')->pluck('name', 'id'))
+                    ->default(fn () => SchoolYear::current()?->id)
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
+                        fn (Builder $q, $year) => $q->whereHas('term', fn (Builder $t) => $t->where('school_year_id', $year)))),
+                SelectFilter::make('term_id')->label('Term')->options(fn () => self::termOptions()),
+                SelectFilter::make('grade_level_id')
+                    ->label('Grade level')
+                    ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')),
+                SelectFilter::make('status')->options(EnrollmentStatus::class),
+                TrashedFilter::make(),
+            ])
+            ->recordActions([
+                ViewAction::make(),
+            ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            SubjectsRelationManager::class,
+        ];
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListEnrollments::route('/'),
+            'create' => CreateEnrollment::route('/create'),
+            'view' => ViewEnrollment::route('/{record}'),
+        ];
+    }
+
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        return parent::getRecordRouteBindingEloquentQuery()->withoutGlobalScopes([SoftDeletingScope::class]);
+    }
+}

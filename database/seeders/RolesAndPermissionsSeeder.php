@@ -16,14 +16,18 @@ class RolesAndPermissionsSeeder extends Seeder
     /** @var array<string, array<int, string>> */
     public const PERMISSIONS = [
         'students' => ['view', 'create', 'update', 'delete'],
+        // view: see enrollments, sections, setup; setup: school years, grade levels, programs,
+        // subjects, curriculum, sections; enroll: enroll/withdraw/change load; grades: encode grades
+        'registrar' => ['view', 'setup', 'enroll', 'grades'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */
     public const ROLES = [
         'super_admin' => [],
-        'registrar' => ['students.*'],
-        'cashier' => ['students.view'],
-        'accountant' => ['students.view'],
+        'registrar' => ['students.*', 'registrar.*'],
+        'teacher' => ['students.view', 'registrar.view', 'registrar.grades'],
+        'cashier' => ['students.view', 'registrar.view'],
+        'accountant' => ['students.view', 'registrar.view'],
         'hr_officer' => [],
         'payroll_officer' => [],
     ];

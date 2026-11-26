@@ -32,7 +32,7 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Blue,
             ])
-            ->navigationGroups(['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Settings'])
+            ->navigationGroups(['Students', 'Registrar', 'Registrar setup', 'HR', 'Payroll', 'Accounting', 'Settings'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

@@ -1,0 +1,288 @@
+<?php
+
+namespace App\Modules\Registrar\Filament\Pages;
+
+use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
+use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\Term;
+use App\Modules\Registrar\Services\GradingService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section as SchemaSection;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use UnitEnum;
+
+/**
+ * Encode one grading period for one subject of one section, the whole class at once.
+ */
+class EncodeGrades extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    protected static ?int $navigationSort = 30;
+
+    protected static ?string $title = 'Encode grades';
+
+    /** @var array<string, mixed> */
+    public ?array $data = [];
+
+    /** @var array<int, array{student: string, original: ?float}> enrollment_subject_id => row */
+    public array $rows = [];
+
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('registrar.grades');
+    }
+
+    public function mount(): void
+    {
+        $this->form->fill([
+            'term_id' => Term::query()->where('enrollment_open', true)
+                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'),
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->components([
+                SchemaSection::make()
+                    ->columns(4)
+                    ->schema([
+                        Select::make('term_id')
+                            ->label('Term')
+                            ->options(fn () => EnrollmentResource::termOptions())
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn () => $this->resetFrom('term_id')),
+                        Select::make('section_id')
+                            ->label('Section')
+                            ->options(fn (Get $get) => $this->sectionOptions($get('term_id')))
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn () => $this->resetFrom('section_id')),
+                        Select::make('subject_id')
+                            ->label('Subject')
+                            ->options(fn (Get $get) => $this->subjectOptions($get('term_id'), $get('section_id')))
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn () => $this->loadRows()),
+                        Select::make('period')
+                            ->label('Grading period')
+                            ->options(fn (Get $get) => $this->periodOptions($get('section_id')))
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn () => $this->loadRows()),
+                    ]),
+
+                SchemaSection::make('Grades')
+                    ->description(fn () => $this->scaleHint())
+                    ->visible(fn () => $this->rows !== [])
+                    // A closure, so the inputs follow $this->rows after loadRows() in the same request.
+                    ->schema(fn () => [
+                        Grid::make(['default' => 1, 'md' => 2, 'xl' => 3])->schema(
+                            collect($this->rows)->map(fn (array $row, int $id) => TextInput::make("grades.{$id}")
+                                ->label($row['student'])
+                                ->numeric()
+                                ->step($this->usesPoints() ? 0.25 : 1)
+                                ->hint($row['original'] !== null ? 'recorded' : null)
+                                ->hintColor('gray'))
+                                ->values()
+                                ->all()
+                        ),
+                        TextInput::make('change_reason')
+                            ->label('Reason for changing recorded grades')
+                            ->helperText('Required only if you change a grade that was already recorded. Saved to the audit log.')
+                            ->maxLength(255),
+                    ]),
+            ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Form::make([EmbeddedSchema::make('form')])
+                ->id('form')
+                ->livewireSubmitHandler('save')
+                ->footer([
+                    Actions::make([
+                        Action::make('save')
+                            ->label('Save grades')
+                            ->submit('save')
+                            ->visible(fn () => $this->rows !== []),
+                    ]),
+                ]),
+        ]);
+    }
+
+    public function save(GradingService $grading): void
+    {
+        $state = $this->form->getState();
+        $grades = $state['grades'] ?? [];
+
+        $changed = collect($this->rows)
+            ->map(fn (array $row, int $id) => ['id' => $id, 'new' => $grades[$id] ?? null, 'original' => $row['original']])
+            ->filter(fn (array $r) => filled($r['new']) && ($r['original'] === null || (float) $r['new'] !== $r['original']));
+
+        if ($changed->isEmpty()) {
+            Notification::make()->title('No grades to save')->warning()->send();
+
+            return;
+        }
+
+        $reason = trim((string) ($state['change_reason'] ?? ''));
+        if ($reason === '' && $changed->contains(fn (array $r) => $r['original'] !== null)) {
+            throw ValidationException::withMessages(['data.change_reason' => 'A reason is required to change grades that were already recorded.']);
+        }
+
+        DB::transaction(function () use ($changed, $grading, $state, $reason) {
+            $subjects = EnrollmentSubject::query()->with(['enrollment.gradeLevel', 'subject', 'grades'])
+                ->findMany($changed->pluck('id'))->keyBy('id');
+
+            foreach ($changed as $row) {
+                try {
+                    $grading->encode($subjects[$row['id']], $state['period'], $row['new'], auth()->user(), $reason ?: null);
+                } catch (ValidationException $e) {
+                    throw ValidationException::withMessages(["data.grades.{$row['id']}" => collect($e->errors())->flatten()->first()]);
+                }
+            }
+        });
+
+        Notification::make()->success()->title("Saved {$changed->count()} grade(s)")->send();
+        $this->loadRows();
+    }
+
+    public function loadRows(): void
+    {
+        $this->rows = [];
+        $termId = $this->data['term_id'] ?? null;
+        $sectionId = $this->data['section_id'] ?? null;
+        $subjectId = $this->data['subject_id'] ?? null;
+        $period = $this->data['period'] ?? null;
+
+        if (! $termId || ! $sectionId || ! $subjectId || ! $period) {
+            return;
+        }
+
+        $subjects = EnrollmentSubject::query()
+            ->select('enrollment_subjects.*')
+            ->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
+            ->join('students', 'students.id', '=', 'enrollments.student_id')
+            ->where('enrollments.term_id', $termId)
+            ->where('enrollments.section_id', $sectionId)
+            ->where('enrollments.status', EnrollmentStatus::Enrolled)
+            ->whereNull('enrollments.deleted_at')
+            ->where('enrollment_subjects.subject_id', $subjectId)
+            ->where(fn ($q) => $q->whereNull('enrollment_subjects.remark')->orWhere('enrollment_subjects.remark', '!=', SubjectRemark::Dropped))
+            ->orderByDesc('students.sex')
+            ->orderBy('students.last_name')
+            ->orderBy('students.first_name')
+            ->with(['enrollment.student', 'grades' => fn ($q) => $q->where('period', $period)])
+            ->get();
+
+        $grades = [];
+        foreach ($subjects as $es) {
+            $original = $es->grades->first()?->grade;
+            $this->rows[$es->id] = [
+                'student' => "{$es->enrollment->student->full_name} ({$es->enrollment->student->student_no})",
+                'original' => $original !== null ? (float) $original : null,
+            ];
+            $grades[$es->id] = $original !== null ? (float) $original : null;
+        }
+
+        $this->data['grades'] = $grades;
+        $this->data['change_reason'] = null;
+
+        if ($this->rows === []) {
+            Notification::make()->title('No enrolled students take this subject in this section')->warning()->send();
+        }
+    }
+
+    private function resetFrom(string $field): void
+    {
+        $order = ['term_id', 'section_id', 'subject_id', 'period'];
+        foreach (array_slice($order, array_search($field, $order, true) + 1) as $later) {
+            $this->data[$later] = null;
+        }
+        $this->rows = [];
+    }
+
+    /** @return Collection<int, string> */
+    private function sectionOptions(?string $termId): Collection
+    {
+        $term = $termId ? Term::find($termId) : null;
+        if (! $term) {
+            return collect();
+        }
+
+        return Section::query()
+            ->with('gradeLevel')
+            ->where('school_year_id', $term->school_year_id)
+            ->whereHas('enrollments', fn ($q) => $q->where('term_id', $term->id))
+            ->get()
+            ->sortBy(fn (Section $s) => [$s->gradeLevel->sort_order, $s->name])
+            ->mapWithKeys(fn (Section $s) => [$s->id => $s->label]);
+    }
+
+    /** @return Collection<int, string> */
+    private function subjectOptions(?string $termId, ?string $sectionId): Collection
+    {
+        if (! $termId || ! $sectionId) {
+            return collect();
+        }
+
+        return Subject::query()
+            ->whereIn('id', EnrollmentSubject::query()
+                ->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
+                ->where('enrollments.term_id', $termId)
+                ->where('enrollments.section_id', $sectionId)
+                ->select('enrollment_subjects.subject_id'))
+            ->orderBy('code')
+            ->get()
+            ->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"]);
+    }
+
+    /** @return array<string, string> */
+    private function periodOptions(?string $sectionId): array
+    {
+        $section = $sectionId ? Section::with('gradeLevel')->find($sectionId) : null;
+
+        return $section ? app(GradingService::class)->periods($section->gradeLevel->department) : [];
+    }
+
+    private function usesPoints(): bool
+    {
+        $section = ($id = $this->data['section_id'] ?? null) ? Section::with('gradeLevel')->find($id) : null;
+
+        return (bool) $section?->gradeLevel->department->usesPointScale();
+    }
+
+    private function scaleHint(): string
+    {
+        return $this->usesPoints()
+            ? 'College scale: 1.00 (highest) to 3.00 (passing), 5.00 failed, in steps of 0.25.'
+            : 'Percentage: '.config('grading.percentage_min').' to 100, passing '.config('grading.departments.elementary.passing').'.';
+    }
+}

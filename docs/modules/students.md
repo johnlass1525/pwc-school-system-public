@@ -14,7 +14,7 @@ Status: **built** (v1). Code in `app/Modules/Students/`, migrations in `database
 - **One primary guardian** per student (the default contact). Setting a new primary clears the old one (`StudentService::setPrimaryGuardian`).
 - **No hard deletes:** delete = soft delete (restorable). Force delete is disabled in the policy.
 - **Audit:** Student and Guardian changes are recorded in the `audits` table (owen-it/laravel-auditing), including who made the change.
-- **Grade level** is not stored on the student. It comes from the student's enrollment once the Registrar module exists; the "filter by grade level" on the student list will be added then.
+- **Grade level** is not stored on the student. It comes from the student's enrollment (Registrar). The student list has a "Grade level (current school year)" filter, and the profile has an Enrollment history tab.
 
 ## Permissions
 `students.view`, `students.create`, `students.update`, `students.delete`.

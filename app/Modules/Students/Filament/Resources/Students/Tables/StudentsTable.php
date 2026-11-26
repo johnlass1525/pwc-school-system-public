@@ -2,6 +2,8 @@
 
 namespace App\Modules\Students\Filament\Resources\Students\Tables;
 
+use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use Filament\Actions\BulkActionGroup;
@@ -14,6 +16,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class StudentsTable
 {
@@ -63,6 +66,15 @@ class StudentsTable
                     ->multiple(),
                 SelectFilter::make('sex')
                     ->options(Sex::class),
+                // Grade level comes from the student's enrollment in the current school year.
+                SelectFilter::make('grade_level')
+                    ->label('Grade level (current school year)')
+                    ->options(fn () => GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id'))
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
+                        fn (Builder $q, $levelId) => $q->whereHas('enrollments', fn (Builder $e) => $e
+                            ->where('grade_level_id', $levelId)
+                            ->where('status', EnrollmentStatus::Enrolled)
+                            ->whereHas('term.schoolYear', fn (Builder $y) => $y->where('is_current', true))))),
                 TrashedFilter::make(),
             ])
             ->recordActions([
