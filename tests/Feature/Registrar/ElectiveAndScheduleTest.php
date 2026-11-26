@@ -50,6 +50,32 @@ class ElectiveAndScheduleTest extends RegistrarTestCase
         $this->assertSame('BSIT-EVE-2021', Curriculum::latestFor($bsit, ClassSchedule::Evening)->code);
     }
 
+    public function test_student_form_picks_class_then_shows_only_curriculum_years(): void
+    {
+        $this->actingAs($this->userWithRole('registrar'));
+        $bsit = $this->program('BSIT', Department::College);
+        $regular21 = Curriculum::query()->create(['program_id' => $bsit->id, 'code' => 'BSIT-2021', 'name' => 'BSIT Curriculum 2021-2022', 'effective_school_year' => '2021-2022']);
+        $regular25 = Curriculum::query()->create(['program_id' => $bsit->id, 'code' => 'BSIT-2025', 'name' => 'BSIT Curriculum 2025-2026', 'effective_school_year' => '2025-2026']);
+        $evening21 = Curriculum::query()->create(['program_id' => $bsit->id, 'class_schedule' => 'evening', 'code' => 'BSIT-EVE-2021', 'name' => 'BSIT Evening Curriculum 2021-2022', 'effective_school_year' => '2021-2022']);
+
+        $form = Livewire::test(\App\Modules\Students\Filament\Resources\Students\Pages\CreateStudent::class)
+            ->fillForm(['last_name' => 'Cruz', 'first_name' => 'Lea', 'sex' => 'female', 'program_id' => $bsit->id])
+            ->assertSchemaStateSet(['class_schedule' => ClassSchedule::Regular, 'curriculum_id' => $regular25->id])
+            ->assertSee('2025-2026')
+            ->assertDontSee('BSIT Curriculum 2025-2026');
+
+        // Evening narrows the list to evening curricula and picks the newest one.
+        $form->fillForm(['class_schedule' => 'evening'])
+            ->assertSchemaStateSet(['curriculum_id' => $evening21->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $student = Student::query()->sole();
+        $this->assertSame($evening21->id, $student->curriculum_id);
+        $this->assertSame($bsit->id, $student->program_id);
+        $this->assertNotNull($regular21->id);
+    }
+
     public function test_evening_curricula_can_use_fifth_year(): void
     {
         $this->assertSame('5th Year College', GradeLevel::query()->where('code', 'COL5')->value('name'));

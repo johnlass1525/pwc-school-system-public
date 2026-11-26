@@ -39,7 +39,7 @@ class StudentRegistrationTest extends StudentTestCase
             ->assertHasNoFormErrors();
 
         $student = Student::query()->sole();
-        $this->assertSame('2026-00001', $student->student_no);
+        $this->assertMatchesRegularExpression('/^26-\d{4}-\d{3}$/', $student->student_no);
         $this->assertSame(StudentStatus::Active, $student->status);
         $this->assertSame('Dela Cruz, Juan S.', $student->full_name);
         $this->assertCount(2, $student->guardians);

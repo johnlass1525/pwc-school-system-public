@@ -2,6 +2,7 @@
 
 namespace App\Modules\Students\Filament\Resources\Students\Schemas;
 
+use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Students\Enums\GuardianRelationship;
@@ -14,6 +15,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -22,6 +24,48 @@ use Filament\Schemas\Schema;
 
 class StudentForm
 {
+    private static function schedule(Get $get): ClassSchedule
+    {
+        $state = $get('class_schedule');
+
+        return $state instanceof ClassSchedule ? $state : (ClassSchedule::tryFrom((string) $state) ?? ClassSchedule::Regular);
+    }
+
+    /** Only courses that actually have Evening curricula show the Regular / Evening choice. */
+    private static function programHasEvening(mixed $programId): bool
+    {
+        return filled($programId)
+            && Curriculum::query()->where('program_id', $programId)->where('class_schedule', ClassSchedule::Evening)->exists();
+    }
+
+    /**
+     * Curriculum dropdown: just the curriculum year ("2025-2026"), plus the major when the course has majors.
+     *
+     * @return array<int, string>
+     */
+    private static function curriculumYearOptions(Get $get, ?Student $record): array
+    {
+        if (! $get('program_id')) {
+            return [];
+        }
+
+        return Curriculum::query()
+            ->where('program_id', $get('program_id'))
+            ->when(self::programHasEvening($get('program_id')), fn ($q) => $q->where('class_schedule', self::schedule($get)))
+            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $record?->curriculum_id))
+            ->orderByDesc('effective_school_year')
+            ->get()
+            ->mapWithKeys(fn (Curriculum $c) => [
+                $c->id => ($c->effective_school_year ?? $c->name).($c->major ? " (major in {$c->major})" : ''),
+            ])
+            ->all();
+    }
+
+    private static function pickDefaultCurriculum(Get $get, Set $set): void
+    {
+        $set('curriculum_id', $get('program_id') ? Curriculum::latestFor((int) $get('program_id'), self::schedule($get))?->id : null);
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -86,15 +130,22 @@ class StudentForm
                             ->options(fn () => CurriculumResource::programOptions())
                             ->searchable()
                             ->live()
-                            ->afterStateUpdated(fn (Get $get, Set $set) => $set('curriculum_id', $get('program_id') ? Curriculum::latestFor((int) $get('program_id'))?->id : null)),
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::pickDefaultCurriculum($get, $set)),
+                        // Regular or Evening set of the course; only used to narrow the curriculum list.
+                        ToggleButtons::make('class_schedule')
+                            ->label('Class')
+                            ->options(ClassSchedule::class)
+                            ->default(ClassSchedule::Regular->value)
+                            ->inline()
+                            ->dehydrated(false)
+                            ->afterStateHydrated(fn (ToggleButtons $component, ?Student $record) => $record?->curriculum
+                                ? $component->state($record->curriculum->class_schedule->value) : null)
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::pickDefaultCurriculum($get, $set))
+                            ->visible(fn (Get $get) => self::programHasEvening($get('program_id'))),
                         Select::make('curriculum_id')
-                            ->label('Curriculum')
-                            ->options(fn (Get $get, ?Student $record) => $get('program_id')
-                                ? Curriculum::query()->where('program_id', $get('program_id'))
-                                    ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $record?->curriculum_id))
-                                    ->orderByDesc('effective_school_year')->get()
-                                    ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
-                                : [])
+                            ->label('Curriculum year')
+                            ->options(fn (Get $get, ?Student $record) => self::curriculumYearOptions($get, $record))
                             ->required(fn (Get $get) => filled($get('program_id')))
                             ->visible(fn (Get $get) => filled($get('program_id')))
                             ->helperText('Defaults to the newest curriculum open to new students.'),
