@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Resources\Enrollments\Pages;
 
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -41,6 +42,10 @@ class CreateEnrollment extends CreateRecord
                 isset($data['program_id']) ? Program::query()->find($data['program_id']) : null,
                 isset($data['section_id']) ? Section::query()->find($data['section_id']) : null,
                 isset($data['curriculum_id']) ? Curriculum::query()->find($data['curriculum_id']) : null,
+                // Irregular: only the ticked subjects; Block: the full curriculum load.
+                (($data['load_type'] ?? null) instanceof LoadType ? $data['load_type'] : LoadType::tryFrom((string) ($data['load_type'] ?? ''))) === LoadType::Irregular
+                    ? array_values((array) ($data['subject_ids'] ?? []))
+                    : null,
             );
         } catch (ValidationException $e) {
             // Show the service's rule errors under the matching form fields.

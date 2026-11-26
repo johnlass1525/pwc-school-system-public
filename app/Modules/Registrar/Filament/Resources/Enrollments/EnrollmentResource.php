@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ListEnrollments;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ViewEnrollment;
@@ -15,12 +16,16 @@ use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
+use App\Modules\Registrar\Services\EnrollmentService;
+use App\Modules\Registrar\Services\ProspectusService;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Students\Models\Student;
 use BackedEnum;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section as SchemaSection;
@@ -135,13 +140,88 @@ class EnrollmentResource extends Resource
                             ->required(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
                             ->helperText(fn (Get $get) => ($s = self::student($get))?->curriculum_id && (int) $get('curriculum_id') !== (int) $s->curriculum_id
                                 ? "Changes the student's curriculum (currently {$s->curriculum?->name})."
-                                : "Subjects are loaded from this curriculum for the year level and semester."),
+                                : "Subjects are loaded from this curriculum for the year level and semester.")
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshChosenSubjects($get, $set)),
                         Select::make('section_id')
                             ->label('Section')
                             ->placeholder('Assign later')
                             ->options(fn (Get $get) => self::sectionOptions($get)),
                     ]),
+
+                // Senior High / College: whole block load, or pick the subjects (irregular students).
+                SchemaSection::make('Subjects')
+                    ->columnSpanFull()
+                    ->visible(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
+                    ->schema([
+                        ToggleButtons::make('load_type')
+                            ->label('Load')
+                            ->options(LoadType::class)
+                            ->default(LoadType::Block->value)
+                            ->inline()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshChosenSubjects($get, $set))
+                            ->helperText(fn (Get $get) => self::isIrregular($get)
+                                ? 'Tick the subjects the student will take. Back subjects from other year levels are listed too; subjects whose prerequisites are not yet passed cannot be ticked.'
+                                : 'All subjects of the year level and semester in the curriculum are enrolled.'),
+                        CheckboxList::make('subject_ids')
+                            ->label('Subjects to enroll')
+                            ->options(fn (Get $get) => self::offer($get)->mapWithKeys(fn ($o) => [
+                                $o['line']->subject_id => "{$o['line']->subject->code} - {$o['line']->subject->name} · ".number_format((float) $o['line']->subject->units, 1).' units',
+                            ])->all())
+                            ->descriptions(fn (Get $get) => self::offer($get)->mapWithKeys(fn ($o) => [
+                                $o['line']->subject_id => trim(ProspectusService::yearLabel($o['line']->gradeLevel)
+                                    .($o['line']->term ? " · {$o['line']->term->getLabel()}" : '')
+                                    .($o['unmet'] ? " · needs {$o['unmet']}" : '')),
+                            ])->all())
+                            ->disableOptionWhen(fn (string $value, Get $get) => (self::offer($get)->firstWhere(fn ($o) => (string) $o['line']->subject_id === $value)['unmet'] ?? '') !== '')
+                            ->bulkToggleable()
+                            ->columns(2)
+                            ->visible(fn (Get $get) => self::isIrregular($get))
+                            ->required(fn (Get $get) => self::isIrregular($get))
+                            ->live()
+                            ->helperText(fn (Get $get) => 'Total: '.number_format(
+                                self::offer($get)->whereIn('line.subject_id', array_map('intval', (array) $get('subject_ids')))->sum(fn ($o) => (float) $o['line']->subject->units), 1
+                            ).' units'),
+                    ]),
             ]);
+    }
+
+    private static function isIrregular(Get $get): bool
+    {
+        $state = $get('load_type');
+
+        return ($state instanceof LoadType ? $state : LoadType::tryFrom((string) $state)) === LoadType::Irregular;
+    }
+
+    /** Subjects the student may choose this semester (see EnrollmentService::offerableSubjects). */
+    private static function offer(Get $get): Collection
+    {
+        $student = self::student($get);
+        $term = $get('term_id') ? Term::find($get('term_id')) : null;
+        $curriculum = $get('curriculum_id') ? Curriculum::find($get('curriculum_id')) : null;
+
+        if (! $student || ! $term || ! $curriculum) {
+            return collect();
+        }
+
+        // Computed once per request for the same choices (the form asks several times).
+        $key = implode('|', [$student->id, $term->id, $curriculum->id, $get('grade_level_id')]);
+
+        return self::$offerCache[$key] ??= app(EnrollmentService::class)
+            ->offerableSubjects($student, $curriculum, $term, self::level($get));
+    }
+
+    /** @var array<string, Collection> */
+    private static array $offerCache = [];
+
+    /** Irregular: pre-tick the student's own year-level subjects that can be taken. */
+    private static function refreshChosenSubjects(Get $get, Set $set): void
+    {
+        $set('subject_ids', self::isIrregular($get)
+            ? self::offer($get)->filter(fn ($o) => $o['own_level'] && $o['unmet'] === '')->map(fn ($o) => (string) $o['line']->subject_id)->values()->all()
+            : []);
     }
 
     private static function student(Get $get): ?Student
@@ -216,6 +296,8 @@ class EnrollmentResource extends Resource
                 TextEntry::make('gradeLevel.name')->label('Grade level'),
                 TextEntry::make('program.code')->label('Program / strand')->placeholder('-'),
                 TextEntry::make('section.name')->label('Section')->placeholder('Not assigned'),
+                TextEntry::make('load_type')->label('Load')->badge()
+                    ->visible(fn (Enrollment $record) => $record->curriculum_id !== null),
                 TextEntry::make('curriculum.label')->label('Curriculum')->placeholder('-')->columnSpan(2)
                     ->visible(fn (Enrollment $record) => $record->curriculum_id !== null),
                 TextEntry::make('enrolled_at')->label('Enrolled')->dateTime('M j, Y g:i A'),
@@ -238,6 +320,9 @@ class EnrollmentResource extends Resource
                 TextColumn::make('gradeLevel.name')->label('Grade level'),
                 TextColumn::make('program.code')->label('Program')->placeholder('-'),
                 TextColumn::make('section.name')->label('Section')->placeholder('-'),
+                TextColumn::make('load_type')->label('Load')->badge()
+                    ->formatStateUsing(fn (LoadType $state, Enrollment $record) => $record->curriculum_id ? $state->getLabel() : '-')
+                    ->toggleable(),
                 TextColumn::make('status')->badge(),
                 TextColumn::make('enrolled_at')->label('Enrolled')->date()->sortable(),
             ])
@@ -253,6 +338,7 @@ class EnrollmentResource extends Resource
                     ->label('Grade level')
                     ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')),
                 SelectFilter::make('status')->options(EnrollmentStatus::class),
+                SelectFilter::make('load_type')->label('Load')->options(LoadType::class),
                 TrashedFilter::make(),
             ])
             ->recordActions([

@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Services;
 
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Models\Curriculum;
@@ -17,6 +18,7 @@ use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -34,12 +36,22 @@ class EnrollmentService
      * the student's own curriculum (same program), or the program's newest active curriculum.
      * The student's program/curriculum is updated to match (first enrollment or a program shift).
      *
+     * Block section (no $subjectIds): all curriculum subjects of the year level and semester.
+     * Irregular ($subjectIds given, SHS/College): exactly the chosen subjects; each must be in the
+     * student's curriculum for this semester, not yet passed, with prerequisites met.
+     *
+     * @param  array<int, int|string>|null  $subjectIds
+     *
      * @throws ValidationException when a business rule is broken (messages keyed by form field)
      */
-    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null): Enrollment
+    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null, ?array $subjectIds = null): Enrollment
     {
         $this->validate($student, $term, $level, $program, $section);
         $curriculum = $this->resolveCurriculum($student, $level, $program, $curriculum);
+
+        if ($subjectIds !== null) {
+            return $this->enrollIrregular($student, $term, $level, $program, $section, $curriculum, $subjectIds);
+        }
 
         return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum) {
             if ($section) {
@@ -57,6 +69,7 @@ class EnrollmentService
                 'program_id' => $program?->id,
                 'curriculum_id' => $curriculum?->id,
                 'section_id' => $section?->id,
+                'load_type' => LoadType::Block,
                 'status' => EnrollmentStatus::Enrolled,
                 'enrolled_at' => now(),
             ]);
@@ -81,6 +94,91 @@ class EnrollmentService
 
             if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
+            }
+
+            return $enrollment;
+        });
+    }
+
+    /**
+     * Subjects an irregular student may choose this semester: the curriculum's subjects for this
+     * semester type across all year levels, minus those already passed. Each row says whether
+     * prerequisites are met and whether it belongs to the student's own year level.
+     *
+     * @return Collection<int, array{line: CurriculumSubject, unmet: string, own_level: bool}>
+     */
+    public function offerableSubjects(Student $student, Curriculum $curriculum, Term $term, ?GradeLevel $level = null): Collection
+    {
+        $passed = $this->prerequisites->passedSubjectIds($student);
+
+        return $curriculum->subjects()
+            ->with(['subject', 'gradeLevel', 'prerequisites'])
+            ->where('term_type', $term->type)
+            ->get()
+            ->reject(fn (CurriculumSubject $line) => $passed->contains($line->subject_id))
+            ->sortBy(fn (CurriculumSubject $line) => [$line->termRank(), $line->sort_order, $line->id])
+            ->map(fn (CurriculumSubject $line) => [
+                'line' => $line,
+                'unmet' => PrerequisiteService::codes($this->prerequisites->unmet($student, $line, $passed)),
+                'own_level' => $level !== null && $line->grade_level_id === $level->id,
+            ])
+            ->values();
+    }
+
+    /** @param  array<int, int|string>  $subjectIds */
+    private function enrollIrregular(Student $student, Term $term, GradeLevel $level, ?Program $program, ?Section $section, ?Curriculum $curriculum, array $subjectIds): Enrollment
+    {
+        if (! $curriculum) {
+            throw ValidationException::withMessages(['load_type' => 'Choosing subjects is for Senior High and College students.']);
+        }
+
+        $subjectIds = array_values(array_unique(array_map('intval', $subjectIds)));
+        if ($subjectIds === []) {
+            throw ValidationException::withMessages(['subject_ids' => 'Choose at least one subject.']);
+        }
+
+        $offer = $this->offerableSubjects($student, $curriculum, $term, $level)->keyBy(fn ($o) => $o['line']->subject_id);
+        $problems = [];
+        foreach ($subjectIds as $id) {
+            if (! $offer->has($id)) {
+                $code = Subject::query()->whereKey($id)->value('code') ?? "#{$id}";
+                $problems[] = "{$code} is not offered this semester in the student's curriculum (or was already passed)";
+            } elseif ($offer[$id]['unmet'] !== '') {
+                $problems[] = "{$offer[$id]['line']->subject->code} needs {$offer[$id]['unmet']}";
+            }
+        }
+        if ($problems) {
+            throw ValidationException::withMessages(['subject_ids' => implode('; ', $problems).'.']);
+        }
+
+        return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum, $subjectIds, $offer) {
+            if ($section) {
+                Section::query()->whereKey($section->id)->lockForUpdate()->first();
+                if ($section->enrolledCount($term) >= $section->capacity) {
+                    throw ValidationException::withMessages(['section_id' => "Section {$section->name} is full ({$section->capacity} students)."]);
+                }
+            }
+
+            $enrollment = Enrollment::query()->create([
+                'student_id' => $student->id,
+                'term_id' => $term->id,
+                'grade_level_id' => $level->id,
+                'program_id' => $program?->id,
+                'curriculum_id' => $curriculum->id,
+                'section_id' => $section?->id,
+                'load_type' => LoadType::Irregular,
+                'status' => EnrollmentStatus::Enrolled,
+                'enrolled_at' => now(),
+            ]);
+
+            foreach ($subjectIds as $id) {
+                $enrollment->subjects()->create(['subject_id' => $id, 'term' => $offer[$id]['line']->term]);
+            }
+
+            $this->skipped = [];
+
+            if ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id) {
+                $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]);
             }
 
             return $enrollment;

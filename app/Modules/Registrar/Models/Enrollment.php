@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Models;
 
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Policies\EnrollmentPolicy;
 use App\Modules\Students\Models\Student;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -19,13 +20,14 @@ class Enrollment extends Model implements AuditableContract
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'status', 'enrolled_at', 'remarks',
+        'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'load_type', 'status', 'enrolled_at', 'remarks',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => EnrollmentStatus::class,
+            'load_type' => LoadType::class,
             'enrolled_at' => 'datetime',
         ];
     }
