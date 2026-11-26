@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use App\Modules\Accounts\Services\AccountService;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -10,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Module folders under app/Modules and database/migrations/<module>.
      */
-    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting'];
+    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Accounts'];
 
     public function register(): void
     {
@@ -32,5 +36,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Super admins pass every policy check.
         Gate::before(fn ($user) => $user->hasRole('super_admin') ? true : null);
+
+        // Shown as "Last sign-in" on User accounts.
+        Event::listen(Login::class, function (Login $event) {
+            if ($event->user instanceof User) {
+                app(AccountService::class)->recordLogin($event->user);
+            }
+        });
     }
 }

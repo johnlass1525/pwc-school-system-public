@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Modules\Accounts\Services;
+
+use App\Models\User;
+use App\Modules\HR\Models\Employee;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
+
+/**
+ * Staff login accounts: create, edit, roles, password reset, deactivate.
+ * Role changes and password resets are written to the audit log.
+ */
+class AccountService
+{
+    /** @var array<string, string> role => what it can do (shown on the account form) */
+    public const ROLE_DESCRIPTIONS = [
+        'super_admin' => 'Everything, including user accounts',
+        'school_head' => 'View students, registrar and HR; approve leave',
+        'registrar' => 'Students, enrollment, grades, curricula, class programs, documents',
+        'teacher' => 'View students and classes; encode grades',
+        'cashier' => 'View students and enrollments',
+        'accountant' => 'View students and enrollments',
+        'hr_officer' => 'Employees, contracts, leave, attendance, HR setup',
+        'payroll_officer' => 'View employees; import attendance',
+    ];
+
+    /** @return array<string, string> role name => label for the role checkboxes the actor may assign */
+    public function assignableRoles(User $actor): array
+    {
+        return Role::query()->orderBy('id')->pluck('name')
+            ->reject(fn (string $name) => $name === 'super_admin' && ! $actor->hasRole('super_admin'))
+            ->mapWithKeys(fn (string $name) => [$name => self::roleLabel($name)])
+            ->all();
+    }
+
+    /** "hr_officer" => "HR Officer" */
+    public static function roleLabel(string $name): string
+    {
+        return str($name)->replace('_', ' ')->title()->replaceMatches('/^Hr\b/', 'HR')->value();
+    }
+
+    /**
+     * @param  array{username: string, name: string, email?: ?string, password: string, is_active?: bool}  $data
+     * @param  array<int, string>  $roles
+     */
+    public function create(User $actor, array $data, array $roles, ?int $employeeId = null): User
+    {
+        $this->checkRoles($actor, $roles, null);
+
+        return DB::transaction(function () use ($data, $roles, $employeeId) {
+            $user = User::query()->create([
+                'username' => trim($data['username']),
+                'name' => $data['name'],
+                'email' => ($data['email'] ?? null) ?: null,
+                'password' => $data['password'],
+                'is_active' => $data['is_active'] ?? true,
+            ]);
+
+            $user->auditSync('roles', Role::query()->whereIn('name', $roles)->pluck('id')->all());
+            $this->linkEmployee($user, $employeeId);
+
+            return $user;
+        });
+    }
+
+    /**
+     * @param  array{username: string, name: string, email?: ?string, is_active?: bool}  $data
+     * @param  array<int, string>  $roles
+     */
+    public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null): User
+    {
+        $this->checkRoles($actor, $roles, $user);
+        if (array_key_exists('is_active', $data) && ! $data['is_active']) {
+            $this->checkCanDeactivate($actor, $user, 'is_active');
+        }
+
+        return DB::transaction(function () use ($user, $data, $roles, $employeeId) {
+            $user->fill([
+                'username' => trim($data['username']),
+                'name' => $data['name'],
+                'email' => ($data['email'] ?? null) ?: null,
+                ...(array_key_exists('is_active', $data) ? ['is_active' => (bool) $data['is_active']] : []),
+            ])->save();
+
+            $ids = Role::query()->whereIn('name', $roles)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $current = $user->roles()->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            if ($ids !== $current) {
+                $user->auditSync('roles', $ids);
+                $user->unsetRelation('roles');
+            }
+
+            $this->linkEmployee($user, $employeeId);
+
+            return $user->refresh();
+        });
+    }
+
+    /** Set a new password (the user can change it later on their profile). Logged without the password. */
+    public function resetPassword(User $user, string $password): void
+    {
+        $user->auditEvent = 'password_reset';
+        $user->isCustomEvent = true;
+        $user->auditCustomOld = [];
+        $user->auditCustomNew = ['password' => 'changed'];
+
+        $user->forceFill(['password' => $password, 'remember_token' => null])->saveQuietly();
+        event(new \OwenIt\Auditing\Events\AuditCustom($user));
+
+        $user->isCustomEvent = false;
+        $user->auditEvent = null;
+    }
+
+    public function setActive(User $actor, User $user, bool $active): void
+    {
+        if (! $active) {
+            $this->checkCanDeactivate($actor, $user, 'user');
+        }
+
+        $user->forceFill(['is_active' => $active, ...($active ? [] : ['remember_token' => null])])->save();
+    }
+
+    /** Record the last sign-in time without an audit entry. */
+    public function recordLogin(User $user): void
+    {
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
+    }
+
+    /** @param  array<int, string>  $roles */
+    private function checkRoles(User $actor, array $roles, ?User $user): void
+    {
+        if ($roles === []) {
+            throw ValidationException::withMessages(['roles' => 'Choose at least one role; an account without a role cannot sign in.']);
+        }
+
+        $unknown = array_diff($roles, Role::query()->pluck('name')->all());
+        if ($unknown !== []) {
+            throw ValidationException::withMessages(['roles' => 'Unknown role: '.implode(', ', $unknown).'.']);
+        }
+
+        $hadSuper = $user?->hasRole('super_admin') ?? false;
+        $wantsSuper = in_array('super_admin', $roles, true);
+        if ($hadSuper !== $wantsSuper && ! $actor->hasRole('super_admin')) {
+            throw ValidationException::withMessages(['roles' => 'Only a super admin can give or remove the Super Admin role.']);
+        }
+
+        if ($user && $hadSuper && ! $wantsSuper) {
+            if ($user->is($actor)) {
+                throw ValidationException::withMessages(['roles' => 'You cannot remove your own Super Admin role.']);
+            }
+            $this->checkNotLastSuperAdmin($user, 'roles');
+        }
+    }
+
+    private function checkCanDeactivate(User $actor, User $user, string $field): void
+    {
+        if ($user->is($actor)) {
+            throw ValidationException::withMessages([$field => 'You cannot deactivate your own account.']);
+        }
+        if ($user->hasRole('super_admin')) {
+            $this->checkNotLastSuperAdmin($user, $field);
+        }
+    }
+
+    private function checkNotLastSuperAdmin(User $user, string $field): void
+    {
+        $others = User::role('super_admin')->where('users.id', '!=', $user->id)->where('is_active', true)->exists();
+        if (! $others) {
+            throw ValidationException::withMessages([$field => 'This is the only active super admin account.']);
+        }
+    }
+
+    /** Link the account to an HR employee record (one account per employee). */
+    private function linkEmployee(User $user, ?int $employeeId): void
+    {
+        $current = $user->employee()->first();
+        if ($current?->id === $employeeId) {
+            return;
+        }
+
+        if ($employeeId) {
+            $employee = Employee::query()->findOrFail($employeeId);
+            if ($employee->user_id && $employee->user_id !== $user->id) {
+                throw ValidationException::withMessages(['employee_id' => "{$employee->full_name} already has a login account."]);
+            }
+        }
+
+        $current?->forceFill(['user_id' => null])->save();
+        if (isset($employee)) {
+            $employee->forceFill(['user_id' => $user->id])->save();
+        }
+        $user->unsetRelation('employee');
+    }
+}

@@ -24,6 +24,9 @@ class RolesAndPermissionsSeeder extends Seeder
         // approve_leave: approve/reject others' leave; attendance: import and edit attendance;
         // file_own_leave: staff linked to an employee record file their own leave
         'hr' => ['view', 'manage', 'approve_leave', 'attendance', 'file_own_leave'],
+        // manage: create login accounts, set roles, reset passwords, deactivate
+        // (no role has it by default; super admins always can)
+        'accounts' => ['manage'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */

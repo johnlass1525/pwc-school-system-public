@@ -113,7 +113,7 @@ class EmployeeResource extends Resource
                             ->searchable()
                             ->options(fn (?Employee $record) => User::query()
                                 ->where(fn ($q) => $q->whereDoesntHave('employee')->when($record?->user_id, fn ($q, $id) => $q->orWhere('id', $id)))
-                                ->orderBy('name')->get()->mapWithKeys(fn (User $u) => [$u->id => "{$u->name} ({$u->email})"]))
+                                ->orderBy('name')->get()->mapWithKeys(fn (User $u) => [$u->id => "{$u->name} ({$u->username})"]))
                             ->helperText('Lets this employee file their own leave.'),
                     ]),
 
