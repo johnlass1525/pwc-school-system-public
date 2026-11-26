@@ -23,7 +23,7 @@ $env:Path = "C:\server\php;" + $env:Path
 4. Fill in the `SCHOOL_*` lines in `.env` (address, registrar, principal) and put the school logo at `public/images/school-logo.png`; these print on report cards, transcripts and certificates.
 5. `php artisan serve`, then open http://127.0.0.1:8000/admin
 
-For real users: `php artisan make:filament-user`, then give them a role (super_admin, school_head, registrar, teacher, cashier, accountant, hr_officer, payroll_officer). To let staff file their own leave, link their login on their employee record (HR → Employees → Edit → Login account).
+Staff sign in with a **username** and password. Create users with `php artisan pwc:create-user` (asks for username, name, optional email, role and password). Roles: super_admin, school_head, registrar, teacher, cashier, accountant, hr_officer, payroll_officer. Users change their own username and password under Profile (top-right menu). To let staff file their own leave, link their login on their employee record (HR → Employees → Edit → Login account).
 
 ## Tests
 Tests run on in-memory SQLite. `pdo_sqlite` is not enabled in `C:\server\php\php.ini`. Either uncomment `extension=pdo_sqlite` there (then `php artisan test` works), or run phpunit directly with the extension loaded:

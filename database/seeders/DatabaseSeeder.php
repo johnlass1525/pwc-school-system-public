@@ -17,8 +17,8 @@ class DatabaseSeeder extends Seeder
         // Demo data for local development only. Change this password after first login.
         if (app()->environment('local')) {
             $admin = User::query()->firstOrCreate(
-                ['email' => 'admin@pwc.test'],
-                ['name' => 'System Administrator', 'password' => 'password'],
+                ['username' => 'admin'],
+                ['name' => 'System Administrator', 'email' => 'admin@pwc.test', 'password' => 'password'],
             );
             $admin->assignRole('super_admin');
 
