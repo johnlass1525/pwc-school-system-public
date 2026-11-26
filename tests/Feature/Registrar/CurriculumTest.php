@@ -6,7 +6,8 @@ use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\ViewCurriculum;
-use App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers\ProspectusRelationManager;
+use App\Modules\Registrar\Filament\Resources\Curricula\Pages\EditCurriculum;
+use App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers\CurriculumSubjectsRelationManager as BuilderRelationManager;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
 use App\Modules\Registrar\Filament\Resources\GradeLevels\GradeLevelResource;
 use App\Modules\Registrar\Filament\Resources\GradeLevels\Pages\EditGradeLevel;
@@ -107,10 +108,12 @@ class CurriculumTest extends RegistrarTestCase
         [, $old] = $this->bsedVersions();
 
         Livewire::test(ViewCurriculum::class, ['record' => $old->getRouteKey()])
-            ->callAction('duplicate', data: ['code' => 'BSED-2026', 'name' => 'BSEd 2026', 'effective_school_year' => '2026-2027', 'reference' => 'CMO 2026', 'close_old' => true])
+            ->callAction('duplicate', data: ['year_from' => 2026, 'year_to' => 2027, 'reference' => 'CMO 2026', 'close_old' => true])
             ->assertHasNoActionErrors();
 
         $copy = Curriculum::query()->where('code', 'BSED-2026')->sole();
+        $this->assertSame('BSEd Curriculum 2026-2027', $copy->name);
+        $this->assertSame('2026-2027', $copy->effective_school_year);
         $this->assertSame($old->program_id, $copy->program_id);
         $this->assertSame(
             $old->subjects()->pluck('subject_id')->sort()->values()->all(),
@@ -126,16 +129,18 @@ class CurriculumTest extends RegistrarTestCase
         $curriculum = Curriculum::query()->create(['program_id' => $bsed->id, 'code' => 'BSED-X', 'name' => 'BSEd X']);
         $ge1 = Subject::query()->create(['code' => 'GE1', 'name' => 'Understanding the Self', 'department' => Department::College, 'units' => 3]);
 
-        $rm = Livewire::test(ProspectusRelationManager::class, ['ownerRecord' => $curriculum, 'pageClass' => ViewCurriculum::class]);
+        $rm = Livewire::test(BuilderRelationManager::class, ['ownerRecord' => $curriculum, 'pageClass' => EditCurriculum::class]);
         $rm->callTableAction('create', data: ['grade_level_id' => $this->level('COL1')->id, 'term_type' => 'first_semester', 'subject_id' => $ge1->id])
             ->assertHasNoTableActionErrors();
         $rm->callTableAction('create', data: ['grade_level_id' => $this->level('COL2')->id, 'term_type' => 'first_semester', 'subject_id' => $ge1->id])
             ->assertHasTableActionErrors(['subject_id' => 'unique']);
 
         $this->assertSame(1, $curriculum->subjects()->count());
-        $rm->assertSee('Understanding the Self')->assertSee('1st Year College · 1st Semester');
-        $this->get(CurriculumResource::getUrl('view', ['record' => $curriculum]))->assertOk()->assertSee('BSEd X');
-        $this->get(CurriculumResource::getUrl('index'))->assertOk()->assertSee('BSED-X');
+        $rm->assertSee('Understanding the Self')->assertSee('First Year · First Semester')->assertSee('3.0/0.0');
+        $this->get(CurriculumResource::getUrl('view', ['record' => $curriculum]))->assertOk()->assertSee('BSEd X')
+            ->assertSee('First Year')->assertSee('TOTAL ACADEMIC UNIT(S): 3.0');
+        $this->get(CurriculumResource::getUrl('edit', ['record' => $curriculum]))->assertOk();
+        $this->get(CurriculumResource::getUrl('index'))->assertOk()->assertSee('BSEd');
     }
 
     public function test_register_college_student_with_course_and_curriculum(): void

@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Services;
 use App\Models\User;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Section;
@@ -79,6 +80,11 @@ class DocumentService
     public function reportCardPdf(Enrollment $enrollment): DomPdf
     {
         return $this->pdf('registrar::pdf.report-cards', ['cards' => [$this->reportCards->build($enrollment)]]);
+    }
+
+    public function prospectusPdf(Curriculum $curriculum): DomPdf
+    {
+        return $this->pdf('registrar::pdf.prospectus', app(ProspectusService::class)->build($curriculum));
     }
 
     public function checklistPdf(Student $student): DomPdf

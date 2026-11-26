@@ -9,9 +9,16 @@ class CreateCurriculum extends CreateRecord
 {
     protected static string $resource = CurriculumResource::class;
 
-    /** Go straight to the prospectus to add subjects. */
+    protected static ?string $title = 'New curriculum';
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return CurriculumResource::prepareForSave($data);
+    }
+
+    /** Go straight to the builder to add subjects. */
     protected function getRedirectUrl(): string
     {
-        return $this->getResource()::getUrl('view', ['record' => $this->record]);
+        return $this->getResource()::getUrl('edit', ['record' => $this->record]);
     }
 }

@@ -16,8 +16,8 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **school_years** (one is current), **terms** (full_year, first_semester, second_semester, summer; enrollment_open flag). A new school year automatically gets all four terms.
 - **grade_levels**: seeded Nursery to College 4th year (`GradeLevelSeeder`)
 - **programs**: SHS strands and college degree programs
-- **subjects**: per department; units for college
-- **curricula** (Senior High strands and College programs): versioned prospectus per program: code (BSED-2018), name, effective school year, CHED/DepEd reference (e.g. CMO No. 75 s. 2017), open-to-new-students flag. Audited.
+- **subjects**: per department; code, title, **subject group** (e.g. Basic ITE Core Courses, General Education Courses, PE, NSTP), **lecture/lab hours** and **lecture/lab units**. `units` = lec + lab units (used for GWA, units earned, transcripts). Hours are pre-filled from units (`config/curriculum.php`: 18 hours per unit).
+- **curricula** (Senior High strands and College programs): identified by **course + major + curriculum year (from-to)**, e.g. BSIT · 2021-2022; code and name are filled automatically (BSIT-2021, "BSIT Curriculum 2021-2022"); one curriculum per course/major/year. Also: CHED/DepEd reference (e.g. CMO No. 75 s. 2017), open-to-new-students flag. Audited.
 - **curriculum_subject_prerequisites**: subjects that must be passed before a curriculum subject (only subjects from earlier terms of the same curriculum).
 - **enrollment_subjects.prerequisite_override**: reason a subject was loaded although its prerequisite wasn't passed.
 - **curriculum_subjects**: a subject at a year level + semester. With `curriculum_id`: part of a SHS/College curriculum. Without: the subject list of a Nursery to Grade 10 grade level.
@@ -57,7 +57,10 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - **Registrar → Enrollments**: list (filter by school year, term, grade level, status), enroll form (student search, term, grade level, strand/program, section with seats left), enrollment record (subjects & grades table, add/drop subject, mark INC, change section, withdraw)
 - **Registrar → Sections & class lists**: sections with headcount/capacity; class list (boys first, then alphabetical)
 - **Registrar → Encode grades**: pick term, section, subject and period, then type grades for the whole class and save
-- **Registrar setup**: School years (+ terms, set current), Grade levels & subjects (Nursery to Grade 10), Programs & strands, **Curricula** (prospectus by year level and semester, units per term, duplicate as new version), Subjects
+- **Registrar setup**: School years (+ terms, set current), Grade levels & subjects (Nursery to Grade 10), Programs & strands, **Curricula**, Subjects
+- **Curricula → New curriculum**: Course, Major, Curriculum year from-to, reference; shows the course's existing curriculum years
+- **Curricula → Build** (edit page): Year and Term selectors; subjects of that year/term with Order #, Sub code, Sub name, Sub group, Lec/Lab hour, Lec/Lab unit, Pre-requisite; Add subject (also creates a new subject on the spot), edit order inline, filter by subject code
+- **Curricula → Prospectus** (view page): laid out like the printed prospectus: year → First Semester / Second Semester / SUMMER, hours and units lec/lab, pre-requisite, TOTAL row and TOTAL ACADEMIC UNIT(S) per term; **Print prospectus** (PDF); **Duplicate as new curriculum year**
 - **Students → Register / Edit**: Course / strand and Curriculum (defaults to the newest open curriculum)
 - **Student profile**: Enrollment history tab with an Enroll button; the student list has a grade level filter for the current school year
 

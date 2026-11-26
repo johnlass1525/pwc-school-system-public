@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Section;
@@ -31,6 +32,13 @@ class DocumentController extends Controller
 
         return $this->documents->sectionReportCardsPdf($section, $term)
             ->stream(Str::slug("report-cards-{$section->label}-{$term->name}").'.pdf');
+    }
+
+    public function prospectus(Curriculum $curriculum): Response
+    {
+        abort_unless(auth()->user()->can('registrar.view'), 403);
+
+        return $this->documents->prospectusPdf($curriculum)->stream(Str::slug("prospectus-{$curriculum->code}").'.pdf');
     }
 
     /** Curriculum checklist for advising; not logged (it isn't an official record). */

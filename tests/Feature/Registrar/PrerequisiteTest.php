@@ -5,7 +5,8 @@ namespace Tests\Feature\Registrar;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\ViewCurriculum;
-use App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers\ProspectusRelationManager;
+use App\Modules\Registrar\Filament\Resources\Curricula\Pages\EditCurriculum;
+use App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers\CurriculumSubjectsRelationManager as BuilderRelationManager;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ViewEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers\SubjectsRelationManager;
@@ -142,7 +143,7 @@ class PrerequisiteTest extends RegistrarTestCase
         $col2 = $this->level('COL2');
         $educ201 = Subject::query()->create(['code' => 'EDUC201', 'name' => 'Facilitating Learning', 'department' => Department::College, 'units' => 3]);
 
-        $rm = Livewire::test(ProspectusRelationManager::class, ['ownerRecord' => $this->bsed, 'pageClass' => ViewCurriculum::class]);
+        $rm = Livewire::test(BuilderRelationManager::class, ['ownerRecord' => $this->bsed, 'pageClass' => EditCurriculum::class]);
 
         $rm->callTableAction('create', data: [
             'grade_level_id' => $col2->id, 'term_type' => 'first_semester', 'subject_id' => $educ201->id,

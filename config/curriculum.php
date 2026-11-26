@@ -1,0 +1,28 @@
+<?php
+
+/*
+| Curriculum building defaults (Registrar setup → Curricula / Subjects).
+*/
+
+return [
+
+    // Contact hours per unit for the semester, used to pre-fill hours when units are entered.
+    // (e.g. 3 lecture units = 54 hours; 1 lab unit = 18 hours)
+    'hours_per_lec_unit' => 18,
+    'hours_per_lab_unit' => 18,
+
+    // Suggestions for a subject's group; any other text can be typed.
+    'subject_groups' => [
+        'Basic ITE Core Courses',
+        'Professional Courses',
+        'General Education Courses',
+        'GE Electives',
+        'Institutional and Institutional Professional Requirements',
+        'Mandated Courses',
+        'Major Courses',
+        'Electives',
+        'PE',
+        'NSTP',
+        'Practicum / OJT',
+    ],
+];

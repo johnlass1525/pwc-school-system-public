@@ -11,9 +11,16 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Validation\ValidationException;
 
-/** @property Curriculum $record */
+/**
+ * The curriculum as a printed prospectus (year → semester → subjects, hours, units, prerequisites).
+ *
+ * @property Curriculum $record
+ */
 class ViewCurriculum extends ViewRecord
 {
     protected static string $resource = CurriculumResource::class;
@@ -26,31 +33,49 @@ class ViewCurriculum extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('print')
+                ->label('Print prospectus')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->color('gray')
+                ->url(fn () => route('documents.prospectus', $this->record), shouldOpenInNewTab: true),
             Action::make('duplicate')
-                ->label('Duplicate as new curriculum')
+                ->label('Duplicate as new curriculum year')
                 ->icon(Heroicon::OutlinedDocumentDuplicate)
                 ->color('gray')
                 ->authorize('create')
-                ->modalDescription('Copies every subject into a new curriculum, so you only change what the new CHED/DepEd issuance revised. Students on this curriculum stay on it.')
+                ->modalDescription('Copies every subject and prerequisite into a new curriculum year, so you only change what the new CHED/DepEd issuance revised. Students on this curriculum stay on it.')
                 ->fillForm(fn () => [
-                    'code' => '',
-                    'name' => '',
-                    'reference' => '',
+                    'year_from' => now()->year,
+                    'year_to' => now()->year + 1,
                     'close_old' => true,
                 ])
                 ->schema([
-                    TextInput::make('code')->required()->maxLength(30)->unique('curricula', 'code')->placeholder('BSED-2025'),
-                    TextInput::make('name')->required()->maxLength(255)->placeholder('BSEd Curriculum 2025'),
-                    TextInput::make('effective_school_year')->label('Effective school year')->placeholder('2025-2026')->regex('/^\d{4}-\d{4}$/'),
+                    Grid::make(2)->schema([
+                        TextInput::make('year_from')->label('Curriculum year')->numeric()->required()->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, Set $set) => $state ? $set('year_to', (int) $state + 1) : null),
+                        TextInput::make('year_to')->label('to')->numeric()->required()->gt('year_from'),
+                    ]),
                     TextInput::make('reference')->label('CHED / DepEd reference')->maxLength(255),
-                    Toggle::make('close_old')->label("Close {$this->record->code} to new students"),
+                    TextInput::make('code')->maxLength(30)->placeholder('Automatic'),
+                    TextInput::make('name')->maxLength(255)->placeholder('Automatic'),
+                    Toggle::make('close_old')->label("Close {$this->record->curriculum_year} to new students"),
                 ])
-                ->action(function (array $data) {
+                ->action(function (array $data, Action $action) {
+                    try {
+                        $data = CurriculumResource::prepareForSave([
+                            ...$data,
+                            'program_id' => $this->record->program_id,
+                            'major' => $this->record->major,
+                        ]);
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title('Not duplicated')->body(collect($e->errors())->flatten()->first())->send();
+                        $action->halt();
+                    }
                     $copy = app(CurriculumService::class)->duplicate($this->record, $data, (bool) $data['close_old']);
-                    Notification::make()->success()->title("{$copy->code} created with {$copy->subjects()->count()} subjects")->send();
-                    $this->redirect(CurriculumResource::getUrl('view', ['record' => $copy]));
+                    Notification::make()->success()->title("{$copy->name} created with {$copy->subjects()->count()} subjects")->send();
+                    $this->redirect(CurriculumResource::getUrl('edit', ['record' => $copy]));
                 }),
-            EditAction::make(),
+            EditAction::make()->label('Build curriculum')->icon(Heroicon::OutlinedWrenchScrewdriver),
         ];
     }
 }

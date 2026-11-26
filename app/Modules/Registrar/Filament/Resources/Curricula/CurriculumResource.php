@@ -11,11 +11,14 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Infolists\Components\RepeatableEntry;
-use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -26,6 +29,8 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /** Curriculum versions (prospectus) for Senior High strands and College programs. */
@@ -61,114 +66,170 @@ class CurriculumResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
+            ->columns(3)
             ->components([
-                Select::make('program_id')
-                    ->label('Program / strand')
-                    ->options(fn () => self::programOptions())
-                    ->required()
-                    ->searchable()
-                    ->disabledOn('edit'),
-                TextInput::make('code')->required()->maxLength(30)->unique(ignoreRecord: true)->placeholder('BSED-2018'),
-                TextInput::make('name')->required()->maxLength(255)->placeholder('BSEd Curriculum 2018'),
-                TextInput::make('effective_school_year')
-                    ->label('Effective school year')
-                    ->placeholder('2018-2019')
-                    ->regex('/^\d{4}-\d{4}$/')
-                    ->helperText('First school year students were admitted under it.'),
-                TextInput::make('reference')
-                    ->label('CHED / DepEd reference')
-                    ->placeholder('CMO No. 75 s. 2017')
-                    ->maxLength(255),
-                Toggle::make('is_active')
-                    ->label('Open to new students')
-                    ->default(true)
-                    ->inline(false)
-                    ->helperText('Turn off when a newer curriculum replaces it. Students already on it keep it.'),
-                TextInput::make('notes')->maxLength(255)->columnSpanFull(),
+                Section::make()
+                    ->columnSpan(2)
+                    ->columns(2)
+                    ->schema([
+                        Select::make('program_id')
+                            ->label('Course')
+                            ->options(fn () => self::programOptions())
+                            ->required()
+                            ->searchable()
+                            ->live()
+                            ->disabledOn('edit')
+                            ->columnSpanFull(),
+                        TextInput::make('major')
+                            ->label('Major')
+                            ->maxLength(100)
+                            ->placeholder('None')
+                            ->datalist(fn (Get $get) => Curriculum::query()->where('program_id', $get('program_id'))
+                                ->whereNotNull('major')->distinct()->pluck('major')->all())
+                            ->disabledOn('edit')
+                            ->columnSpanFull(),
+                        Grid::make(2)->schema([
+                            TextInput::make('year_from')
+                                ->label('Curriculum year')
+                                ->numeric()->minValue(1990)->maxValue(2100)
+                                ->required()
+                                ->default(now()->year)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn ($state, Set $set) => $state ? $set('year_to', (int) $state + 1) : null),
+                            TextInput::make('year_to')
+                                ->label('to')
+                                ->numeric()->minValue(1990)->maxValue(2100)
+                                ->required()
+                                ->default(now()->year + 1)
+                                ->gt('year_from'),
+                        ])->columnSpanFull(),
+                        TextInput::make('reference')
+                            ->label('CHED / DepEd reference')
+                            ->placeholder('CMO No. 25 s. 2015')
+                            ->maxLength(255),
+                        Toggle::make('is_active')
+                            ->label('Open to new students')
+                            ->default(true)
+                            ->inline(false)
+                            ->helperText('Turn off when a newer curriculum replaces it. Students already on it keep it.'),
+                        TextInput::make('code')->maxLength(30)->unique(ignoreRecord: true)
+                            ->placeholder('Automatic, e.g. BSIT-2021'),
+                        TextInput::make('name')->maxLength(255)
+                            ->placeholder('Automatic, e.g. BSIT Curriculum 2021-2022'),
+                        TextInput::make('notes')->maxLength(255)->columnSpanFull(),
+                    ]),
+                Section::make('Existing curriculum years')
+                    ->columnSpan(1)
+                    ->schema([
+                        Text::make(fn (Get $get) => self::existingYears($get('program_id')))
+                            ->color('gray'),
+                    ]),
             ]);
+    }
+
+    /** "2018 - 2019 · 2021 - 2022 (major in English)" links for the chosen course. */
+    private static function existingYears(mixed $programId): HtmlString|string
+    {
+        if (! $programId) {
+            return 'Choose a course to see its curricula.';
+        }
+
+        $curricula = Curriculum::query()->where('program_id', $programId)->orderBy('effective_school_year')->get();
+        if ($curricula->isEmpty()) {
+            return 'None yet. This will be the first curriculum for this course.';
+        }
+
+        return new HtmlString($curricula->map(fn (Curriculum $c) => sprintf(
+            '<a href="%s" style="text-decoration: underline;">(%s)</a>%s%s',
+            e(self::getUrl('view', ['record' => $c])),
+            e($c->curriculum_year ?? $c->code),
+            $c->major ? ' '.e("major in {$c->major}") : '',
+            $c->is_active ? '' : ' <span style="opacity:.6">closed</span>',
+        ))->implode('<br>'));
+    }
+
+    /**
+     * Turn the form's year_from/year_to into effective_school_year and fill code/name if left empty.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function prepareForSave(array $data, ?Curriculum $record = null): array
+    {
+        $data['effective_school_year'] = "{$data['year_from']}-{$data['year_to']}";
+        unset($data['year_from'], $data['year_to']);
+
+        $program = Program::query()->findOrFail($data['program_id'] ?? $record->program_id);
+        $suggested = Curriculum::suggestCodeAndName($program, $data['major'] ?? $record?->major, $data['effective_school_year']);
+        $data['code'] = filled($data['code'] ?? null) ? $data['code'] : $suggested['code'];
+        $data['name'] = filled($data['name'] ?? null) ? $data['name'] : $suggested['name'];
+
+        $duplicate = Curriculum::query()
+            ->where('program_id', $program->id)
+            ->where('effective_school_year', $data['effective_school_year'])
+            ->where(fn ($q) => filled($data['major'] ?? $record?->major) ? $q->where('major', $data['major'] ?? $record?->major) : $q->whereNull('major'))
+            ->when($record, fn ($q) => $q->whereKeyNot($record->id))
+            ->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'data.year_from' => "{$program->code} already has a curriculum for {$data['effective_school_year']}".(filled($data['major'] ?? null) ? " (major in {$data['major']})" : '').'.',
+            ]);
+        }
+
+        if (Curriculum::query()->where('code', $data['code'])->when($record, fn ($q) => $q->whereKeyNot($record->id))->exists()) {
+            throw ValidationException::withMessages(['data.code' => "Code {$data['code']} is already used; type a different one."]);
+        }
+
+        return $data;
     }
 
     public static function infolist(Schema $schema): Schema
     {
         return $schema
-            ->columns(3)
+            ->columns(4)
             ->components([
-                Section::make()
-                    ->columnSpan(2)
-                    ->columns(3)
-                    ->schema([
-                        TextEntry::make('program.code')->label('Program / strand')
-                            ->formatStateUsing(fn (Curriculum $record) => "{$record->program->code} - {$record->program->name}")
-                            ->columnSpan(2),
-                        TextEntry::make('is_active')->label('Status')->badge()
-                            ->formatStateUsing(fn (bool $state) => $state ? 'Open to new students' : 'Closed')
-                            ->color(fn (bool $state) => $state ? 'success' : 'gray'),
-                        TextEntry::make('code')->weight('bold'),
-                        TextEntry::make('effective_school_year')->label('Effective')->placeholder('-'),
-                        TextEntry::make('reference')->label('CHED / DepEd reference')->placeholder('-'),
-                        TextEntry::make('students_count')->label('Students on it')
-                            ->state(fn (Curriculum $record) => $record->students()->count()),
-                        TextEntry::make('total_units')->label('Total units')
-                            ->state(fn (Curriculum $record) => number_format($record->totalUnits(), 1)),
-                        TextEntry::make('notes')->placeholder('-'),
-                    ]),
-                Section::make('Units per term')
-                    ->columnSpan(1)
-                    ->schema([
-                        RepeatableEntry::make('term_units')
-                            ->hiddenLabel()
-                            ->state(fn (Curriculum $record) => self::unitsPerTerm($record))
-                            ->table([TableColumn::make('Term'), TableColumn::make('Subjects'), TableColumn::make('Units')])
-                            ->schema([TextEntry::make('term'), TextEntry::make('subjects'), TextEntry::make('units')])
-                            ->placeholder('No subjects yet'),
-                    ]),
+                TextEntry::make('code')->weight('bold'),
+                TextEntry::make('is_active')->label('Status')->badge()
+                    ->formatStateUsing(fn (bool $state) => $state ? 'Open to new students' : 'Closed')
+                    ->color(fn (bool $state) => $state ? 'success' : 'gray'),
+                TextEntry::make('students_count')->label('Students on it')
+                    ->state(fn (Curriculum $record) => $record->students()->count()),
+                TextEntry::make('notes')->placeholder('-'),
+                // The prospectus, laid out like the printed one.
+                Section::make()->columnSpanFull()->schema([
+                    View::make('registrar::filament.prospectus'),
+                ]),
             ]);
-    }
-
-    /** @return array<int, array{term: string, subjects: int, units: string}> */
-    public static function unitsPerTerm(Curriculum $curriculum): array
-    {
-        return $curriculum->subjects()
-            ->with(['gradeLevel', 'subject'])
-            ->get()
-            ->sortBy(fn ($row) => [$row->gradeLevel->sort_order, $row->term_type->value === 'summer' ? 9 : $row->term_type->value])
-            ->groupBy(fn ($row) => "{$row->gradeLevel->name} · {$row->term_type->getLabel()}")
-            ->map(fn ($rows, $term) => [
-                'term' => $term,
-                'subjects' => $rows->count(),
-                'units' => number_format($rows->sum(fn ($r) => (float) $r->subject->units), 1),
-            ])
-            ->values()
-            ->all();
     }
 
     public static function table(Table $table): Table
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with('program')->withCount(['subjects', 'students']))
-            ->defaultSort('code')
+            ->defaultSort('effective_school_year', 'desc')
             ->columns([
-                TextColumn::make('program.code')->label('Program')->sortable()->searchable(),
-                TextColumn::make('code')->searchable()->weight('bold'),
-                TextColumn::make('name')->searchable(),
-                TextColumn::make('effective_school_year')->label('Effective')->sortable()->placeholder('-'),
-                TextColumn::make('reference')->label('Reference')->placeholder('-')->toggleable(),
+                TextColumn::make('program.code')->label('Course')->sortable()->searchable()
+                    ->description(fn (Curriculum $record) => $record->program->name),
+                TextColumn::make('major')->placeholder('-'),
+                TextColumn::make('effective_school_year')->label('Curriculum year')->sortable()
+                    ->formatStateUsing(fn (Curriculum $record) => $record->curriculum_year)->placeholder('-'),
+                TextColumn::make('code')->searchable()->toggleable(),
+                TextColumn::make('reference')->label('Reference')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('subjects_count')->label('Subjects'),
                 TextColumn::make('students_count')->label('Students'),
                 IconColumn::make('is_active')->label('Open')->boolean(),
             ])
             ->filters([
-                SelectFilter::make('program_id')->label('Program')->options(fn () => self::programOptions()),
+                SelectFilter::make('program_id')->label('Course')->options(fn () => self::programOptions()),
                 TernaryFilter::make('is_active')->label('Open to new students'),
                 TrashedFilter::make(),
             ])
-            ->recordActions([ViewAction::make()->label('Prospectus'), EditAction::make()]);
+            ->recordActions([ViewAction::make()->label('Prospectus'), EditAction::make()->label('Build')]);
     }
 
     public static function getRelations(): array
     {
-        return [RelationManagers\ProspectusRelationManager::class];
+        return [RelationManagers\CurriculumSubjectsRelationManager::class];
     }
 
     public static function getPages(): array

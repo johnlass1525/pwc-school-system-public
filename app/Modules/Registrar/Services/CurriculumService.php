@@ -20,6 +20,7 @@ class CurriculumService
             $copy = Curriculum::query()->create([
                 ...Arr::only($data, ['code', 'name', 'effective_school_year', 'reference', 'notes']),
                 'program_id' => $source->program_id,
+                'major' => $source->major,
                 'is_active' => true,
                 'notes' => $data['notes'] ?? "Copied from {$source->code}.",
             ]);

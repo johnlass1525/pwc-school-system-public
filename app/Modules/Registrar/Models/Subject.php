@@ -13,14 +13,35 @@ class Subject extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['code', 'name', 'department', 'units', 'is_active'];
+    protected $fillable = [
+        'code', 'name', 'department', 'units', 'lec_hours', 'lab_hours', 'lec_units', 'lab_units', 'subject_group', 'is_active',
+    ];
 
     protected function casts(): array
     {
         return [
             'department' => Department::class,
             'units' => 'decimal:1',
+            'lec_hours' => 'decimal:1',
+            'lab_hours' => 'decimal:1',
+            'lec_units' => 'decimal:1',
+            'lab_units' => 'decimal:1',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** Total units = lecture + laboratory units (used for GWA, units earned, transcripts). */
+    protected static function booted(): void
+    {
+        static::saving(function (Subject $subject) {
+            $split = (float) $subject->lec_units + (float) $subject->lab_units;
+
+            if ($split > 0 || $subject->isDirty(['lec_units', 'lab_units'])) {
+                $subject->units = $split;
+            } elseif ((float) $subject->units > 0) {
+                // Only a total was given: count it as lecture units.
+                $subject->lec_units = $subject->units;
+            }
+        });
     }
 }

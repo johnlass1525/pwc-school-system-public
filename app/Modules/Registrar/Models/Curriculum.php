@@ -25,7 +25,7 @@ class Curriculum extends Model implements AuditableContract
 
     protected $table = 'curricula';
 
-    protected $fillable = ['program_id', 'code', 'name', 'effective_school_year', 'reference', 'notes', 'is_active'];
+    protected $fillable = ['program_id', 'major', 'code', 'name', 'effective_school_year', 'reference', 'notes', 'is_active'];
 
     protected function casts(): array
     {
@@ -51,6 +51,24 @@ class Curriculum extends Model implements AuditableContract
     protected function label(): Attribute
     {
         return Attribute::get(fn () => $this->reference ? "{$this->name} ({$this->reference})" : $this->name);
+    }
+
+    /** "2021 - 2022" as written on the prospectus. */
+    protected function curriculumYear(): Attribute
+    {
+        return Attribute::get(fn () => $this->effective_school_year ? str_replace('-', ' - ', $this->effective_school_year) : null);
+    }
+
+    /** Default code and name, e.g. "BSIT-2021" / "BSIT Curriculum 2021-2022" (with major if any). */
+    public static function suggestCodeAndName(Program $program, ?string $major, ?string $schoolYear): array
+    {
+        $majorCode = $major ? '-'.strtoupper(collect(preg_split('/\s+/', trim($major)))->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) : '';
+        $from = $schoolYear ? explode('-', $schoolYear)[0] : now()->year;
+
+        return [
+            'code' => mb_substr(strtoupper($program->code).$majorCode.'-'.$from, 0, 30),
+            'name' => trim("{$program->code} ".($major ? "major in {$major} " : '').'Curriculum '.($schoolYear ?? $from)),
+        ];
     }
 
     public function scopeActive(Builder $query): Builder
