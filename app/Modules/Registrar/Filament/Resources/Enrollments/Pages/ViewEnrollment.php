@@ -2,12 +2,15 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Enrollments\Pages;
 
+use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Filament\Actions\IssueDocumentAction;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Services\EnrollmentService;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -28,6 +31,20 @@ class ViewEnrollment extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            ActionGroup::make([
+                Action::make('reportCard')
+                    ->label(fn () => $this->record->gradeLevel->department->usesPointScale() ? 'Grade slip' : 'Report card')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->visible(fn () => auth()->user()->can('registrar.grades') || auth()->user()->can('registrar.documents'))
+                    ->url(fn () => route('documents.report-card', $this->record), shouldOpenInNewTab: true),
+                IssueDocumentAction::make(DocumentType::EnrollmentCertificate, fn () => $this->record->student, fn () => $this->record)
+                    ->hidden(fn () => $this->record->status !== EnrollmentStatus::Enrolled),
+            ])
+                ->label('Print')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->button()
+                ->color('gray'),
+
             Action::make('changeSection')
                 ->label('Change section')
                 ->icon(Heroicon::OutlinedArrowsRightLeft)

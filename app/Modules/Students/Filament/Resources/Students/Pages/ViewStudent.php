@@ -3,7 +3,11 @@
 namespace App\Modules\Students\Filament\Resources\Students\Pages;
 
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
+use App\Modules\Registrar\Enums\DocumentType;
+use App\Modules\Registrar\Filament\Actions\IssueDocumentAction;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewStudent extends ViewRecord
@@ -18,6 +22,14 @@ class ViewStudent extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            ActionGroup::make([
+                IssueDocumentAction::make(DocumentType::Transcript, fn () => $this->record),
+                IssueDocumentAction::make(DocumentType::GoodMoral, fn () => $this->record),
+            ])
+                ->label('Print')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->button()
+                ->color('gray'),
             EditAction::make(),
         ];
     }

@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Modules\Registrar\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Registrar\Models\DocumentIssuance;
+use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Term;
+use App\Modules\Registrar\Services\DocumentService;
+use Illuminate\Http\Response;
+use Illuminate\Support\Str;
+
+/** Streams registrar PDFs inline so they open in a browser tab for printing. */
+class DocumentController extends Controller
+{
+    public function __construct(private DocumentService $documents) {}
+
+    public function reportCard(Enrollment $enrollment): Response
+    {
+        abort_unless($this->canPrintReportCards(), 403);
+
+        return $this->documents->reportCardPdf($enrollment)
+            ->stream(Str::slug("report-card-{$enrollment->student->student_no}-{$enrollment->term->name}").'.pdf');
+    }
+
+    public function sectionReportCards(Section $section, Term $term): Response
+    {
+        abort_unless($this->canPrintReportCards(), 403);
+
+        return $this->documents->sectionReportCardsPdf($section, $term)
+            ->stream(Str::slug("report-cards-{$section->label}-{$term->name}").'.pdf');
+    }
+
+    public function issuance(DocumentIssuance $issuance): Response
+    {
+        abort_unless(auth()->user()->can('view', $issuance), 403);
+
+        return $this->documents->issuancePdf($issuance)->stream("{$issuance->control_no}.pdf");
+    }
+
+    private function canPrintReportCards(): bool
+    {
+        $user = auth()->user();
+
+        return $user->can('registrar.grades') || $user->can('registrar.documents');
+    }
+}

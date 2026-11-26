@@ -18,7 +18,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'students' => ['view', 'create', 'update', 'delete'],
         // view: see enrollments, sections, setup; setup: school years, grade levels, programs,
         // subjects, curriculum, sections; enroll: enroll/withdraw/change load; grades: encode grades
-        'registrar' => ['view', 'setup', 'enroll', 'grades'],
+        // and print report cards; documents: issue transcripts and certificates
+        'registrar' => ['view', 'setup', 'enroll', 'grades', 'documents'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */

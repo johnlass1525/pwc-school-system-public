@@ -25,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
             self::MODULES,
         ));
 
+        // Module views: app/Modules/<Module>/Resources/views, used as "<module>::view.name".
+        foreach (self::MODULES as $module) {
+            $this->loadViewsFrom(app_path("Modules/{$module}/Resources/views"), strtolower($module));
+        }
+
         // Super admins pass every policy check.
         Gate::before(fn ($user) => $user->hasRole('super_admin') ? true : null);
     }

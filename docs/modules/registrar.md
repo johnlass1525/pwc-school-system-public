@@ -1,7 +1,7 @@
 # Registrar Module
 
-Status: **part 1 built**: setup, enrollment, grade encoding. **Still to do:** report card, transcript (TOR), certificates (PDF).
-Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`, tests in `tests/Feature/Registrar/`, grading rules in `config/grading.php`.
+Status: **built**: setup, enrollment, grade encoding, report cards, transcripts, certificates, class list export.
+Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`, tests in `tests/Feature/Registrar/`, grading rules in `config/grading.php`, school details for printouts in `config/school.php`, PDF templates in `app/Modules/Registrar/Resources/views/pdf/`.
 
 ## Scope: Nursery to College
 | Department | Grade levels | Enrolls per | Program | Grading periods | Scale |
@@ -51,5 +51,23 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - **Registrar setup**: School years (+ terms, set current), Grade levels & curriculum, Programs & strands, Subjects
 - **Student profile**: Enrollment history tab with an Enroll button; the student list has a grade level filter for the current school year
 
-## Next (part 2)
-Report card (SF9-style) PDF, transcript of records PDF, certificates (enrollment, good moral), DepEd SF1 class list export.
+## Documents (part 2)
+| Document | Where | Who | Logged |
+|---|---|---|---|
+| Report card (basic ed / SHS), grade slip (college) | Enrollment → Print; Section → Print report cards (whole class, one per page) | registrar.grades or registrar.documents | no |
+| Transcript of Records (college) / Learner's Permanent Academic Record (basic ed) | Student → Print | registrar.documents | yes |
+| Certificate of Enrollment | Enrollment → Print (current enrollments only) | registrar.documents | yes |
+| Certificate of Good Moral Character | Student → Print | registrar.documents | yes |
+| Class list (Excel) | Section → Export class list | registrar.view | no |
+
+- Logged documents get a **control number** `TOR|COE|GMC-<year>-<id>` and a row in **Registrar → Issued documents** (purpose, issued by, date) with **Reprint**. The log can't be edited or deleted.
+- PDFs open in a new tab at `/admin/documents/...` (login required). If the browser blocks the pop-up, use the "Open PDF" link in the notification.
+- **Report card**: grades per period, final grade, remarks, general average (whole number, DepEd) with descriptor and the descriptor table. Shows no average until every subject has a final grade.
+- **Transcript**: every enrollment term by term. College terms show units, term GWA, total units earned (passed subjects) and overall GWA (unit-weighted; INC/DRP and ungraded subjects excluded). Ends with "Nothing follows".
+- School name, address, contact, DepEd school ID, registrar and principal names, and paper size come from `.env` (`SCHOOL_*`). The logo is `public/images/school-logo.png` when that file exists.
+- Certificate wording is standard boilerplate; edit the Blade templates to match the school's official wording.
+
+## Not done yet
+- Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.
+- Signatory names come from `.env`; per-department signatories (e.g. college dean vs. basic ed principal) need settings.
+- Honors (with honors / with high honors) on report cards.
