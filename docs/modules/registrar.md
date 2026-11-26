@@ -29,6 +29,8 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **enrollments**: student + term (unique), grade level, program, curriculum used, section, status (enrolled / withdrawn / completed), soft deletes, audited
 - **enrollment_subjects**: the student's load; final_grade, remark (passed / failed / INC / DRP), audited
 - **grades**: one per enrollment subject per period; encoded_by, change_reason, audited
+- **rooms**: room no. (unique), name, building, capacity, type (lec / lab), available flag, soft deletes
+- **class_schedules** (the class program): term + section + subject + Lec or Lab component, college 1st/2nd Term (optional), days (M, T, W, TH, F, SAT, S), time from/to, room (optional), instructor (HR employee, optional), offering type (regular / petitioned / tutorial / special class), requested-subject flag, curriculum used; soft deletes, audited
 
 ## Rules (EnrollmentService, GradingService)
 - Only **active** students can enroll; one enrollment per student per term.
@@ -45,6 +47,7 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **Final grade** = average of all periods, computed once every period has a grade. Percentage finals are rounded to a whole number; passing is 75. College finals are rounded to the nearest step of the point scale, ties going to the better grade; anything worse than 3.00 becomes 5.00 (failed).
 - **Changing a recorded grade requires a reason.** The old value, new value, reason and user go to the audit log.
 - **INC** clears the final grade until it is resolved.
+- **Class schedules (ClassScheduleService)**: at least one day; time to must be later than time from; the section must be in the term's school year. Rejected when, in the same term and on a shared day with overlapping time: the **section** already has a class, the **room** is in use, or the **instructor** already teaches. Back-to-back times don't clash, and a 1st Term and a 2nd Term subject may use the same slot.
 
 ## Decisions to confirm with the school
 - Grading scale and periods are defaults (DepEd-style percentage for basic ed, 1.0-5.0 for college). Change them in `config/grading.php`.
@@ -60,7 +63,9 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - **Registrar → Enrollments**: list (filter by school year, term, grade level, status), enroll form (student search, term, grade level, strand/program, section with seats left), enrollment record (subjects & grades table, add/drop subject, mark INC, change section, withdraw)
 - **Registrar → Sections & class lists**: sections with headcount/capacity; class list (boys first, then alphabetical)
 - **Registrar → Encode grades**: pick term, section, subject and period, then type grades for the whole class and save
-- **Registrar setup**: School years (+ terms, set current), Grade levels & subjects (Nursery to Grade 10), Programs & strands, **Curricula**, Subjects
+- **Registrar → Class programs** (like the old system's section/schedule screen): pick Course, Curriculum year, Year, and the semester ("Class program for school year"), plus Term for college; pick a section or type a new section name (created on Add); pick the subject from that curriculum year/semester (or any subject when **Is requested subject?** is on), Lec or Lab, offering type; tick days, set Time from/to, Room no. and Instructor (optional); **Add schedule**. The table below shows the section's class program (edit / delete). Needs registrar.setup to add; registrar.view to look.
+- **Enrollment record**: the Subjects & grades table shows each subject's schedule in the student's section (e.g. "Lab T-TH 1:00 PM - 4:00 PM · CL-1").
+- **Registrar setup**: Rooms; School years (+ terms, set current), Grade levels & subjects (Nursery to Grade 10), Programs & strands, **Curricula**, Subjects
 - **Curricula → New curriculum**: Course, Major, Curriculum year from-to, reference; shows the course's existing curriculum years
 - **Curricula → Build** (edit page): Year and Term selectors; subjects of that year/term with Order #, Sub code, Sub name, Sub group, Lec/Lab hour, Lec/Lab unit, Pre-requisite; Add subject (also creates a new subject on the spot), edit order inline, filter by subject code
 - **Curricula → Prospectus** (view page): laid out like the printed prospectus: year → First Semester / Second Semester / SUMMER, hours and units lec/lab, pre-requisite, TOTAL row and TOTAL ACADEMIC UNIT(S) per term; **Print prospectus** (PDF); **Duplicate as new curriculum year**
@@ -90,6 +95,7 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - To add another course from its prospectus: copy one of these seeders (they extend `Database\Seeders\Curricula\CurriculumDataSeeder`) and replace the subject list.
 
 ## Not done yet
+- Class programs: no student-side clash check yet for irregular students taking subjects from several sections; no printable class schedule / teacher load PDF yet.
 - Sections and enrollment don't yet distinguish Regular vs Evening sections (the curriculum does).
 - Year-standing requirements (e.g. "3rd year standing"), co-requisites, and subject equivalencies between curricula (shiftees, transferee crediting).
 - Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.

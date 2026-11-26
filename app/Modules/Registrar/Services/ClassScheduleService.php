@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Modules\Registrar\Services;
+
+use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Term;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Creates and checks class schedules. A schedule may not overlap (same semester, a shared day,
+ * overlapping time) another schedule of the same section, room or instructor. College subjects
+ * placed in different terms of the semester (1st vs 2nd Term) never clash.
+ */
+class ClassScheduleService
+{
+    /**
+     * @param  array<string, mixed>  $data  term_id, section_id, subject_id, component, days[], time_from, time_to, room_id?, instructor_id?, ...
+     *
+     * @throws ValidationException
+     */
+    public function save(array $data, ?ClassSchedule $schedule = null): ClassSchedule
+    {
+        $data = $this->normalize($data);
+        $this->validate($data, $schedule);
+
+        $schedule ??= new ClassSchedule;
+        $schedule->fill(Arr::only($data, $schedule->getFillable()))->save(); // audited
+
+        return $schedule;
+    }
+
+    /** Find or create a section by name for the semester's school year ("Select/enter new"). */
+    public function sectionFor(Term $term, GradeLevel $level, ?Program $program, string $name): Section
+    {
+        return Section::query()->firstOrCreate(
+            ['school_year_id' => $term->school_year_id, 'grade_level_id' => $level->id, 'name' => trim($name)],
+            ['program_id' => $program?->id, 'capacity' => 40],
+        );
+    }
+
+    /**
+     * Existing schedules that clash with the given slot, grouped by what they share.
+     *
+     * @return array{section: Collection, room: Collection, instructor: Collection}
+     */
+    public function conflicts(array $data, ?int $exceptId = null): array
+    {
+        $candidates = ClassSchedule::query()
+            ->with(['subject', 'section', 'room', 'instructor'])
+            ->where('term_id', $data['term_id'])
+            ->where('time_from', '<', $data['time_to'])
+            ->where('time_to', '>', $data['time_from'])
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->where(fn ($q) => $q
+                ->where('section_id', $data['section_id'])
+                ->when($data['room_id'] ?? null, fn ($q, $room) => $q->orWhere('room_id', $room))
+                ->when($data['instructor_id'] ?? null, fn ($q, $who) => $q->orWhere('instructor_id', $who)))
+            ->get()
+            ->filter(fn (ClassSchedule $s) => array_intersect($s->days ?? [], $data['days']) !== [])
+            // 1st Term and 2nd Term subjects share the slot without clashing.
+            ->reject(fn (ClassSchedule $s) => $s->subject_term && ($data['subject_term'] ?? null)
+                && $s->subject_term->value !== (int) $data['subject_term']);
+
+        return [
+            'section' => $candidates->where('section_id', (int) $data['section_id'])->values(),
+            'room' => $candidates->filter(fn ($s) => ($data['room_id'] ?? null) && $s->room_id === (int) $data['room_id'])->values(),
+            'instructor' => $candidates->filter(fn ($s) => ($data['instructor_id'] ?? null) && $s->instructor_id === (int) $data['instructor_id'])->values(),
+        ];
+    }
+
+    private function validate(array $data, ?ClassSchedule $schedule): void
+    {
+        $errors = [];
+
+        if ($data['days'] === []) {
+            $errors['days'] = 'Choose at least one day.';
+        }
+        if ($data['time_to'] <= $data['time_from']) {
+            $errors['time_to'] = 'Time to must be later than time from.';
+        }
+
+        $section = Section::query()->find($data['section_id']);
+        $term = Term::query()->find($data['term_id']);
+        if ($section && $term && $section->school_year_id !== $term->school_year_id) {
+            $errors['section_id'] = 'The section belongs to a different school year.';
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $describe = fn (ClassSchedule $s) => "{$s->subject->code} ({$s->component->getLabel()}) {$s->section->name} {$s->schedule_text}";
+        $conflicts = $this->conflicts($data, $schedule?->id);
+
+        foreach (['section' => 'time_from', 'room' => 'room_id', 'instructor' => 'instructor_id'] as $kind => $field) {
+            if ($conflicts[$kind]->isNotEmpty()) {
+                $what = match ($kind) {
+                    'section' => 'The section already has a class then',
+                    'room' => 'The room is already used then',
+                    'instructor' => 'The instructor already teaches then',
+                };
+                $errors[$field] = "{$what}: ".$conflicts[$kind]->map($describe)->implode('; ').'.';
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function normalize(array $data): array
+    {
+        $order = array_keys(ClassSchedule::DAYS);
+        $data['days'] = array_values(array_intersect($order, array_map('strtoupper', (array) ($data['days'] ?? []))));
+        $data['time_from'] = Carbon::parse($data['time_from'])->format('H:i:s');
+        $data['time_to'] = Carbon::parse($data['time_to'])->format('H:i:s');
+
+        foreach (['component', 'subject_term', 'offering_type'] as $enumField) {
+            if (($data[$enumField] ?? null) instanceof \BackedEnum) {
+                $data[$enumField] = $data[$enumField]->value;
+            }
+        }
+        foreach (['room_id', 'instructor_id', 'subject_term', 'curriculum_id'] as $nullable) {
+            $data[$nullable] = filled($data[$nullable] ?? null) ? $data[$nullable] : null;
+        }
+
+        return $data;
+    }
+}

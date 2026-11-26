@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers;
 
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Subject;
@@ -48,6 +49,20 @@ class SubjectsRelationManager extends RelationManager
         return $line?->options->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])->all() ?? [];
     }
 
+    /** @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, ClassSchedule>> subject id => schedules */
+    private function schedules(): \Illuminate\Support\Collection
+    {
+        return $this->scheduleCache ??= ClassSchedule::query()
+            ->with('room')
+            ->where('term_id', $this->enrollment()->term_id)
+            ->where('section_id', $this->enrollment()->section_id)
+            ->orderBy('component')->orderBy('time_from')
+            ->get()
+            ->groupBy('subject_id');
+    }
+
+    private ?\Illuminate\Support\Collection $scheduleCache = null;
+
     /** Unmet prerequisite codes of a subject for this student, or '' if none. */
     private function unmetFor(mixed $subjectId): string
     {
@@ -86,6 +101,15 @@ class SubjectsRelationManager extends RelationManager
                 TextColumn::make('subject.name')->label('Subject')->wrap(),
                 TextColumn::make('term')->label('Term')->badge()->color('warning')->placeholder('Whole sem')
                     ->visible($usesTerms),
+                // Days / time / room of this subject in the student's section (from Class programs).
+                TextColumn::make('schedule')
+                    ->label('Schedule')
+                    ->state(fn (EnrollmentSubject $record) => $this->schedules()->get($record->subject_id)
+                        ?->map(fn (ClassSchedule $s) => trim("{$s->component->getLabel()} {$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->placeholder('-')
+                    ->visible(fn () => $this->enrollment()->section_id !== null),
                 TextColumn::make('subject.units')->label('Units')->visible($department->usesPointScale()),
                 ...$periodColumns,
                 TextColumn::make('final_grade')->label('Final grade')->alignCenter()->numeric($decimals)->weight('bold')->placeholder('-'),
