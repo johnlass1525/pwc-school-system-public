@@ -10,4 +10,5 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('report-card/{enrollment}', [DocumentController::class, 'reportCard'])->name('report-card');
     Route::get('report-cards/{section}/{term}', [DocumentController::class, 'sectionReportCards'])->name('section-report-cards');
     Route::get('issued/{issuance}', [DocumentController::class, 'issuance'])->name('issuance');
+    Route::get('checklist/{student}', [DocumentController::class, 'checklist'])->name('checklist');
 });

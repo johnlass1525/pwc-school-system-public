@@ -13,7 +13,7 @@ class EnrollmentSubject extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['enrollment_id', 'subject_id', 'final_grade', 'remark'];
+    protected $fillable = ['enrollment_id', 'subject_id', 'final_grade', 'remark', 'prerequisite_override'];
 
     protected function casts(): array
     {

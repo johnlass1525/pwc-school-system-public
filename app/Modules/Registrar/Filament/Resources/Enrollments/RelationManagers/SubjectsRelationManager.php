@@ -7,9 +7,15 @@ use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentService;
+use App\Modules\Registrar\Services\PrerequisiteService;
 use App\Modules\Registrar\Services\GradingService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Tables\Columns\IconColumn;
+use Illuminate\Validation\ValidationException;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -30,6 +36,18 @@ class SubjectsRelationManager extends RelationManager
     private function enrollment(): Enrollment
     {
         return $this->getOwnerRecord();
+    }
+
+    /** Unmet prerequisite codes of a subject for this student, or '' if none. */
+    private function unmetFor(mixed $subjectId): string
+    {
+        $subject = $subjectId ? Subject::find($subjectId) : null;
+        if (! $subject) {
+            return '';
+        }
+
+        return PrerequisiteService::codes(app(PrerequisiteService::class)
+            ->unmetForSubject($this->enrollment()->student, $this->enrollment()->curriculum, $subject));
     }
 
     public function table(Table $table): Table
@@ -58,6 +76,12 @@ class SubjectsRelationManager extends RelationManager
                 ...$periodColumns,
                 TextColumn::make('final_grade')->label('Final grade')->alignCenter()->numeric($decimals)->weight('bold')->placeholder('-'),
                 TextColumn::make('remark')->badge()->placeholder('-'),
+                IconColumn::make('prerequisite_override')
+                    ->label('Override')
+                    ->icon(fn ($state) => $state ? Heroicon::OutlinedExclamationTriangle : null)
+                    ->color('warning')
+                    ->tooltip(fn (EnrollmentSubject $record) => $record->prerequisite_override ? "Prerequisite overridden: {$record->prerequisite_override}" : null)
+                    ->visible(fn () => $this->enrollment()->subjects()->whereNotNull('prerequisite_override')->exists()),
             ])
             ->headerActions([
                 Action::make('addSubject')
@@ -69,6 +93,7 @@ class SubjectsRelationManager extends RelationManager
                             ->label('Subject')
                             ->searchable()
                             ->required()
+                            ->live()
                             ->options(fn () => Subject::query()
                                 ->where('department', $department)
                                 ->where('is_active', true)
@@ -76,9 +101,26 @@ class SubjectsRelationManager extends RelationManager
                                 ->orderBy('code')
                                 ->get()
                                 ->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])),
+                        TextInput::make('prerequisite_override')
+                            ->label('Reason for overriding prerequisites')
+                            ->placeholder('e.g. credited from previous school, petitioned subject')
+                            ->maxLength(255)
+                            ->visible(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
+                            ->required(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
+                            ->helperText(fn (Get $get) => ($u = $this->unmetFor($get('subject_id'))) ? "Not yet passed: {$u}. The reason is saved to the audit log." : null),
                     ])
-                    ->action(fn (array $data) => app(EnrollmentService::class)
-                        ->addSubject($this->enrollment(), Subject::query()->findOrFail($data['subject_id']))),
+                    ->action(function (array $data, Action $action) {
+                        try {
+                            app(EnrollmentService::class)->addSubject(
+                                $this->enrollment(),
+                                Subject::query()->findOrFail($data['subject_id']),
+                                $data['prerequisite_override'] ?? null,
+                            );
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Subject not added')->body(collect($e->errors())->flatten()->first())->send();
+                            $action->halt();
+                        }
+                    }),
             ])
             ->recordActions([
                 Action::make('markIncomplete')

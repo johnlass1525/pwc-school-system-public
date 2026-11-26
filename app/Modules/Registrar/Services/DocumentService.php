@@ -81,6 +81,11 @@ class DocumentService
         return $this->pdf('registrar::pdf.report-cards', ['cards' => [$this->reportCards->build($enrollment)]]);
     }
 
+    public function checklistPdf(Student $student): DomPdf
+    {
+        return $this->pdf('registrar::pdf.checklist', app(ChecklistService::class)->build($student));
+    }
+
     /** All report cards of a section for one term, one card per page. */
     public function sectionReportCardsPdf(Section $section, Term $term): DomPdf
     {

@@ -5,6 +5,7 @@ namespace App\Modules\Students\Filament\Resources\Students\Pages;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Filament\Actions\IssueDocumentAction;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
@@ -22,6 +23,12 @@ class ViewStudent extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('checklist')
+                ->label('Curriculum checklist')
+                ->icon(Heroicon::OutlinedClipboardDocumentList)
+                ->color('gray')
+                ->visible(fn () => $this->record->curriculum_id !== null && auth()->user()->can('registrar.view'))
+                ->url(fn () => StudentResource::getUrl('checklist', ['record' => $this->record])),
             ActionGroup::make([
                 IssueDocumentAction::make(DocumentType::Transcript, fn () => $this->record),
                 IssueDocumentAction::make(DocumentType::GoodMoral, fn () => $this->record),

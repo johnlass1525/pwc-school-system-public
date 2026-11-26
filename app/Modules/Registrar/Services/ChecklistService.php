@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Modules\Registrar\Services;
+
+use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\CurriculumSubject;
+use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Students\Models\Student;
+use Illuminate\Support\Collection;
+
+/**
+ * Curriculum checklist (student evaluation): every subject of the student's curriculum with
+ * what the student has done in it, units earned vs. required, and subjects taken outside it.
+ */
+class ChecklistService
+{
+    public const PASSED = 'Passed';
+
+    public const IN_PROGRESS = 'Enrolled';
+
+    public const FAILED = 'Failed';
+
+    public const INCOMPLETE = 'INC';
+
+    public const NOT_TAKEN = 'Not taken';
+
+    public function __construct(private PrerequisiteService $prerequisites) {}
+
+    /** @return array<string, mixed> */
+    public function build(Student $student, ?Curriculum $curriculum = null): array
+    {
+        $curriculum ??= $student->curriculum;
+        $student->loadMissing(['program', 'curriculum']);
+
+        // Every subject the student has taken, latest attempt last.
+        $taken = EnrollmentSubject::query()
+            ->with(['subject', 'enrollment.term.schoolYear'])
+            ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id))
+            ->get()
+            ->sortBy(fn (EnrollmentSubject $s) => [$s->enrollment->term->schoolYear->starts_on->timestamp, $s->enrollment->term_id])
+            ->toBase()
+            ->groupBy('subject_id');
+
+        $passed = $this->prerequisites->passedSubjectIds($student);
+
+        $rows = $curriculum
+            ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
+            : collect();
+
+        $terms = $rows
+            ->groupBy(fn (CurriculumSubject $r) => "{$r->gradeLevel->name} · {$r->term_type->getLabel()}")
+            ->map(fn (Collection $group, string $label) => [
+                'label' => $label,
+                'units' => $group->sum(fn ($r) => (float) $r->subject->units),
+                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, $taken->get($r->subject_id), $passed, $student))->values()->all(),
+            ])
+            ->values();
+
+        $all = $terms->flatMap(fn ($t) => $t['rows']);
+        $curriculumSubjectIds = $rows->pluck('subject_id');
+
+        $others = $taken->except($curriculumSubjectIds->all())
+            ->map(fn (Collection $attempts) => $this->attemptSummary($attempts))
+            ->filter(fn ($row) => $row['status'] !== null)
+            ->values();
+
+        return [
+            'student' => $student,
+            'curriculum' => $curriculum,
+            // College grades print as 1.50 / 2.00; Senior High percentages as whole numbers.
+            'gradeDecimals' => $curriculum?->program->department->usesPointScale() ? 2 : 0,
+            'terms' => $terms->all(),
+            'others' => $others->all(),
+            'totals' => [
+                'units_required' => $all->sum('units'),
+                'units_earned' => $all->where('status', self::PASSED)->sum('units'),
+                'units_in_progress' => $all->where('status', self::IN_PROGRESS)->sum('units'),
+                'subjects' => $all->count(),
+                'passed' => $all->where('status', self::PASSED)->count(),
+                'remaining' => $all->whereNotIn('status', [self::PASSED])->count(),
+            ],
+        ];
+    }
+
+    /** @param  Collection<int, EnrollmentSubject>|null  $attempts */
+    private function row(CurriculumSubject $r, ?Collection $attempts, Collection $passed, Student $student): array
+    {
+        $summary = $attempts ? $this->attemptSummary($attempts) : null;
+        $unmet = $this->prerequisites->unmet($student, $r, $passed);
+
+        return [
+            'code' => $r->subject->code,
+            'name' => $r->subject->name,
+            'units' => (float) $r->subject->units,
+            'prerequisites' => PrerequisiteService::codes($r->prerequisites),
+            'status' => $summary['status'] ?? self::NOT_TAKEN,
+            'grade' => $summary['grade'] ?? null,
+            'term' => $summary['term'] ?? null,
+            'attempts' => $summary['attempts'] ?? 0,
+            // Only matters for subjects still to be taken.
+            'unmet' => ($summary['status'] ?? self::NOT_TAKEN) === self::PASSED ? '' : PrerequisiteService::codes($unmet),
+        ];
+    }
+
+    /**
+     * Best outcome over all attempts: passed beats in progress beats INC beats failed.
+     * Dropped attempts and withdrawn enrollments are ignored.
+     *
+     * @param  Collection<int, EnrollmentSubject>  $attempts
+     */
+    private function attemptSummary(Collection $attempts): array
+    {
+        $counted = $attempts->reject(fn (EnrollmentSubject $s) => $s->remark === SubjectRemark::Dropped
+            || $s->enrollment->status === EnrollmentStatus::Withdrawn);
+
+        $pick = fn (callable $test) => $counted->filter($test)->last();
+
+        $best = $pick(fn ($s) => $s->remark === SubjectRemark::Passed)
+            ?? $pick(fn ($s) => $s->remark === null && $s->enrollment->status === EnrollmentStatus::Enrolled)
+            ?? $pick(fn ($s) => $s->remark === SubjectRemark::Incomplete)
+            ?? $pick(fn ($s) => $s->remark === SubjectRemark::Failed);
+
+        $status = match (true) {
+            $best === null => null,
+            $best->remark === SubjectRemark::Passed => self::PASSED,
+            $best->remark === SubjectRemark::Incomplete => self::INCOMPLETE,
+            $best->remark === SubjectRemark::Failed => self::FAILED,
+            default => self::IN_PROGRESS,
+        };
+
+        $first = $attempts->first();
+
+        return [
+            'code' => $first->subject->code,
+            'name' => $first->subject->name,
+            'units' => (float) $first->subject->units,
+            'status' => $status,
+            'grade' => $best?->final_grade,
+            'term' => $best?->enrollment->term->name,
+            'attempts' => $counted->count(),
+        ];
+    }
+
+    public static function color(string $status): string
+    {
+        return match ($status) {
+            self::PASSED => 'success',
+            self::IN_PROGRESS => 'info',
+            self::INCOMPLETE => 'warning',
+            self::FAILED => 'danger',
+            default => 'gray',
+        };
+    }
+}

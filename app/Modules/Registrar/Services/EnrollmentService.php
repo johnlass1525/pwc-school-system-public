@@ -20,6 +20,11 @@ use Illuminate\Validation\ValidationException;
 
 class EnrollmentService
 {
+    /** @var array<string, string> subjects left out of the last enroll() for unmet prerequisites */
+    private array $skipped = [];
+
+    public function __construct(private PrerequisiteService $prerequisites) {}
+
     /**
      * Enroll a student for a term and load the subjects from the curriculum.
      *
@@ -54,10 +59,23 @@ class EnrollmentService
                 'enrolled_at' => now(),
             ]);
 
+            // Load the term's subjects; leave out those whose prerequisites aren't passed yet.
+            $this->skipped = [];
+            $passed = $curriculum ? $this->prerequisites->passedSubjectIds($student) : collect();
+
             CurriculumSubject::query()
                 ->for($level, $term->type, $curriculum)
+                ->with(['subject', 'prerequisites'])
                 ->get()
-                ->each(fn (CurriculumSubject $row) => $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id]));
+                ->each(function (CurriculumSubject $row) use ($enrollment, $student, $passed) {
+                    $unmet = $this->prerequisites->unmet($student, $row, $passed);
+                    if ($unmet->isNotEmpty()) {
+                        $this->skipped[$row->subject->code] = PrerequisiteService::codes($unmet);
+
+                        return;
+                    }
+                    $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id]);
+                });
 
             if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
@@ -89,13 +107,37 @@ class EnrollmentService
         return $curriculum;
     }
 
-    public function addSubject(Enrollment $enrollment, Subject $subject): void
+    /**
+     * Add a subject to an enrollment. If the student's curriculum lists prerequisites the student
+     * hasn't passed, a reason for overriding them is required (kept on the record and audited).
+     *
+     * @throws ValidationException
+     */
+    public function addSubject(Enrollment $enrollment, Subject $subject, ?string $overrideReason = null): void
     {
         if ($enrollment->subjects()->where('subject_id', $subject->id)->exists()) {
             throw ValidationException::withMessages(['subject_id' => "{$subject->code} is already in this enrollment."]);
         }
 
-        $enrollment->subjects()->create(['subject_id' => $subject->id]);
+        $unmet = $this->prerequisites->unmetForSubject($enrollment->student, $enrollment->curriculum, $subject);
+        $overrideReason = blank($overrideReason) ? null : trim($overrideReason);
+
+        if ($unmet->isNotEmpty() && ! $overrideReason) {
+            throw ValidationException::withMessages([
+                'prerequisite_override' => "{$subject->code} requires ".PrerequisiteService::codes($unmet).', not yet passed. Give a reason to override.',
+            ]);
+        }
+
+        $enrollment->subjects()->create([
+            'subject_id' => $subject->id,
+            'prerequisite_override' => $unmet->isNotEmpty() ? $overrideReason : null,
+        ]);
+    }
+
+    /** @return array<string, string> subject code => unmet prerequisite codes */
+    public function skippedSubjects(): array
+    {
+        return $this->skipped;
     }
 
     /** Dropped subjects stay on record with a DRP remark; they are not deleted. */

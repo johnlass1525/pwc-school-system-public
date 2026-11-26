@@ -14,6 +14,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Database\Eloquent\Builder;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group;
@@ -45,14 +46,16 @@ class ProspectusRelationManager extends RelationManager
             Select::make('grade_level_id')
                 ->label('Year level')
                 ->options(GradeLevel::query()->where('department', $department)->orderBy('sort_order')->pluck('name', 'id'))
-                ->required(),
+                ->required()
+                ->live(),
             Select::make('term_type')
                 ->label('Semester')
                 ->options(collect(TermType::cases())
                     ->filter(fn (TermType $t) => $department->acceptsTerm($t))
                     ->mapWithKeys(fn (TermType $t) => [$t->value => $t->getLabel()]))
                 ->default(TermType::FirstSemester->value)
-                ->required(),
+                ->required()
+                ->live(),
             Select::make('subject_id')
                 ->label('Subject')
                 ->options(Subject::query()->where('department', $department)->where('is_active', true)->orderBy('code')->get()
@@ -62,18 +65,52 @@ class ProspectusRelationManager extends RelationManager
                 ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('curriculum_id', $this->curriculum()->id))
                 ->validationMessages(['unique' => 'This subject is already in the curriculum.'])
                 ->helperText('Missing a subject? Add it under Registrar setup → Subjects.'),
+            Select::make('prerequisites')
+                ->label('Prerequisites')
+                ->multiple()
+                ->relationship(
+                    'prerequisites',
+                    'code',
+                    modifyQueryUsing: fn (Builder $query, Get $get) => $query->whereIn('subjects.id', $this->earlierSubjectIds($get)),
+                )
+                ->getOptionLabelFromRecordUsing(fn (Subject $record) => "{$record->code} - {$record->name}")
+                ->preload()
+                ->rule(fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get) {
+                    $invalid = array_diff((array) $value, $this->earlierSubjectIds($get));
+                    if ($invalid !== []) {
+                        $codes = Subject::query()->whereIn('id', $invalid)->pluck('code')->implode(', ');
+                        $fail("{$codes} is not in an earlier term of this curriculum, so it can't be a prerequisite.");
+                    }
+                })
+                ->helperText('Subjects the student must pass first. Only subjects from earlier terms of this curriculum are listed.')
+                ->columnSpanFull(),
             TextInput::make('sort_order')->numeric()->default(0),
         ]);
     }
 
+    /** Subject ids placed in terms before the year level / semester chosen in the form. */
+    private function earlierSubjectIds(Get $get): array
+    {
+        $level = $get('grade_level_id') ? GradeLevel::find($get('grade_level_id')) : null;
+        $term = TermType::tryFrom((string) ($get('term_type')?->value ?? $get('term_type')));
+        if (! $level || ! $term) {
+            return [];
+        }
+
+        $rank = (new CurriculumSubject(['term_type' => $term]))->setRelation('gradeLevel', $level)->termRank();
+
+        return $this->curriculum()->subjects()->with('gradeLevel')->get()
+            ->filter(fn (CurriculumSubject $row) => $row->termRank() < $rank)
+            ->pluck('subject_id')
+            ->all();
+    }
+
     public function table(Table $table): Table
     {
-        $termOrder = fn (CurriculumSubject $row) => $row->gradeLevel->sort_order * 10 + match ($row->term_type) {
-            TermType::FirstSemester => 1, TermType::SecondSemester => 2, TermType::Summer => 3, default => 0,
-        };
+        $termOrder = fn (CurriculumSubject $row) => $row->termRank();
 
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel'])
+            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel', 'prerequisites'])
                 ->join('grade_levels', 'grade_levels.id', '=', 'curriculum_subjects.grade_level_id')
                 ->select('curriculum_subjects.*')
                 ->orderBy('grade_levels.sort_order')
@@ -93,6 +130,7 @@ class ProspectusRelationManager extends RelationManager
                 TextColumn::make('subject.code')->label('Code')->weight('bold'),
                 TextColumn::make('subject.name')->label('Descriptive title')->wrap(),
                 TextColumn::make('subject.units')->label('Units')->numeric(1),
+                TextColumn::make('prerequisites.code')->label('Prerequisites')->badge()->color('gray')->placeholder('None'),
             ])
             ->headerActions([CreateAction::make()->label('Add subject')])
             ->recordActions([EditAction::make(), DeleteAction::make()->label('Remove')])

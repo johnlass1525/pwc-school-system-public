@@ -3,6 +3,7 @@
 namespace App\Modules\Students\Filament\Resources\Students;
 
 use App\Modules\Registrar\Filament\RelationManagers\StudentEnrollmentsRelationManager;
+use App\Modules\Registrar\Filament\StudentPages\StudentChecklist;
 use App\Modules\Students\Filament\Resources\Students\Pages\CreateStudent;
 use App\Modules\Students\Filament\Resources\Students\Pages\EditStudent;
 use App\Modules\Students\Filament\Resources\Students\Pages\ListStudents;
@@ -64,6 +65,7 @@ class StudentResource extends Resource
             'create' => CreateStudent::route('/create'),
             'view' => ViewStudent::route('/{record}'),
             'edit' => EditStudent::route('/{record}/edit'),
+            'checklist' => StudentChecklist::route('/{record}/checklist'),
         ];
     }
 

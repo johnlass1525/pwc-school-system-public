@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One subject in a curriculum, at a year level and semester.
@@ -24,6 +26,19 @@ class CurriculumSubject extends Model
         return ['term_type' => TermType::class];
     }
 
+    /** Removing a subject from a curriculum also removes it as a prerequisite of the curriculum's other subjects. */
+    protected static function booted(): void
+    {
+        static::deleting(function (CurriculumSubject $row) {
+            if ($row->curriculum_id) {
+                DB::table('curriculum_subject_prerequisites')
+                    ->where('subject_id', $row->subject_id)
+                    ->whereIn('curriculum_subject_id', static::query()->where('curriculum_id', $row->curriculum_id)->select('id'))
+                    ->delete();
+            }
+        });
+    }
+
     public function curriculum(): BelongsTo
     {
         return $this->belongsTo(Curriculum::class);
@@ -37,6 +52,20 @@ class CurriculumSubject extends Model
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class)->withTrashed();
+    }
+
+    /** Subjects that must be passed before this one can be taken. */
+    public function prerequisites(): BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'curriculum_subject_prerequisites')->withTimestamps();
+    }
+
+    /** Sort key for "earlier term" comparisons: year level, then 1st sem, 2nd sem, summer. */
+    public function termRank(): int
+    {
+        return $this->gradeLevel->sort_order * 10 + match ($this->term_type) {
+            TermType::FirstSemester => 1, TermType::SecondSemester => 2, TermType::Summer => 3, default => 0,
+        };
     }
 
     /** Subjects for a year level and term type, from a curriculum version (SHS/College) or the grade level list. */

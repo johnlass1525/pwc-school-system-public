@@ -24,9 +24,10 @@ class CurriculumService
                 'notes' => $data['notes'] ?? "Copied from {$source->code}.",
             ]);
 
-            $source->subjects()->get()->each(fn (CurriculumSubject $row) => $copy->subjects()->create(
-                $row->only(['grade_level_id', 'term_type', 'subject_id', 'sort_order'])
-            ));
+            $source->subjects()->with('prerequisites')->get()->each(function (CurriculumSubject $row) use ($copy) {
+                $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'subject_id', 'sort_order']));
+                $new->prerequisites()->sync($row->prerequisites->pluck('id'));
+            });
 
             if ($closeSource) {
                 $source->update(['is_active' => false]);

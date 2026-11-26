@@ -10,6 +10,7 @@ use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Students\Models\Student;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
@@ -30,8 +31,10 @@ class CreateEnrollment extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        $service = app(EnrollmentService::class);
+
         try {
-            return app(EnrollmentService::class)->enroll(
+            $enrollment = $service->enroll(
                 Student::query()->findOrFail($data['student_id']),
                 Term::query()->findOrFail($data['term_id']),
                 GradeLevel::query()->findOrFail($data['grade_level_id']),
@@ -45,11 +48,26 @@ class CreateEnrollment extends CreateRecord
                 collect($e->errors())->mapWithKeys(fn ($messages, $field) => ["data.{$field}" => $messages])->all()
             );
         }
+
+        $this->skipped = $service->skippedSubjects();
+
+        return $enrollment;
     }
 
-    protected function getCreatedNotificationTitle(): ?string
+    /** @var array<string, string> subjects left out for unmet prerequisites */
+    public array $skipped = [];
+
+    protected function getCreatedNotification(): ?Notification
     {
-        return 'Student enrolled';
+        if ($this->skipped === []) {
+            return Notification::make()->success()->title('Student enrolled');
+        }
+
+        $lines = collect($this->skipped)->map(fn ($needs, $code) => "{$code} (needs {$needs})")->implode(', ');
+
+        return Notification::make()->warning()->persistent()
+            ->title('Student enrolled; some subjects were left out')
+            ->body("Prerequisites not yet passed: {$lines}. Use Add subject with an override reason if the student may take them.");
     }
 
     protected function getRedirectUrl(): string

@@ -71,6 +71,9 @@ class RegistrarDemoSeeder extends Seeder
             ['GE2', 'Readings in Philippine History', 3], ['GE5', 'Purposive Communication', 3],
             ['EDUC102', 'The Teaching Profession', 3], ['PE2', 'Physical Education 2', 2],
         ]);
+        $this->prerequisite($bsedCurriculum, 'EDUC102', 'EDUC101');
+        $this->prerequisite($bsedCurriculum, 'PE2', 'PE1');
+        $this->prerequisite($stemCurriculum, 'BASCAL', 'PRECAL');
 
         $rizal = Section::query()->create(['school_year_id' => $year->id, 'grade_level_id' => $grade7->id, 'name' => 'Rizal', 'adviser_name' => 'Ms. Santos', 'capacity' => 40]);
         $einstein = Section::query()->create(['school_year_id' => $year->id, 'grade_level_id' => $grade11->id, 'program_id' => $stem->id, 'name' => 'STEM-A', 'capacity' => 40]);
@@ -88,6 +91,12 @@ class RegistrarDemoSeeder extends Seeder
                 default => $service->enroll($student, $sem1, $college1, $bsed, $bsed1),
             };
         }
+    }
+
+    private function prerequisite(Curriculum $curriculum, string $code, string $requires): void
+    {
+        $curriculum->subjects()->whereHas('subject', fn ($q) => $q->where('code', $code))->firstOrFail()
+            ->prerequisites()->attach(Subject::query()->where('code', $requires)->value('id'));
     }
 
     /** @param  array<int, array{0: string, 1: string, 2?: int}>  $subjects */

@@ -8,6 +8,7 @@ use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\DocumentService;
+use App\Modules\Students\Models\Student;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 
@@ -30,6 +31,15 @@ class DocumentController extends Controller
 
         return $this->documents->sectionReportCardsPdf($section, $term)
             ->stream(Str::slug("report-cards-{$section->label}-{$term->name}").'.pdf');
+    }
+
+    /** Curriculum checklist for advising; not logged (it isn't an official record). */
+    public function checklist(Student $student): Response
+    {
+        abort_unless(auth()->user()->can('registrar.view'), 403);
+        abort_unless($student->curriculum_id !== null, 404);
+
+        return $this->documents->checklistPdf($student)->stream(Str::slug("checklist-{$student->student_no}").'.pdf');
     }
 
     public function issuance(DocumentIssuance $issuance): Response
