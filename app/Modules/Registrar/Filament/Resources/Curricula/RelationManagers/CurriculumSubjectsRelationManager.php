@@ -134,6 +134,21 @@ class CurriculumSubjectsRelationManager extends RelationManager
                     }
                 })
                 ->helperText('Only subjects from earlier terms are listed.'),
+            Select::make('options')
+                ->label('Elective options')
+                ->multiple()
+                ->relationship(
+                    'options',
+                    'code',
+                    modifyQueryUsing: fn (Builder $query, Get $get) => $query->where('department', $department)->whereKeyNot($get('subject_id') ?? 0),
+                )
+                ->getOptionLabelFromRecordUsing(fn (Subject $record) => "{$record->code} - {$record->name}")
+                ->searchable()
+                ->preload()
+                ->createOptionForm(SubjectResource::subjectFields($department))
+                ->createOptionUsing(fn (array $data) => Subject::query()->create([...$data, 'department' => $department, 'is_active' => true])->getKey())
+                ->helperText('For an elective slot (e.g. GE Elective 1): the subjects a student may take in its place. Leave empty for regular subjects.')
+                ->columnSpanFull(),
         ]);
     }
 
@@ -172,7 +187,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
             ->heading(fn () => 'CURRICULUM CREATED FOR CY ('.($c->curriculum_year ?? '-').
                 (($y = $this->filterValue('grade_level_id')) ? ', '.mb_strtoupper($this->yearOptions()[$y] ?? '') : '').
                 (($t = $this->filterValue('term_type')) ? ', '.mb_strtoupper($this->termOptions()[$t] ?? '') : '').')')
-            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel', 'prerequisites'])
+            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel', 'prerequisites', 'options'])
                 ->join('grade_levels', 'grade_levels.id', '=', 'curriculum_subjects.grade_level_id')
                 ->select('curriculum_subjects.*')
                 ->orderBy('grade_levels.sort_order')
@@ -199,6 +214,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
                 TextColumn::make('lec_lab_hours')->label('Lec/Lab hour')->state($hours),
                 TextColumn::make('lec_lab_units')->label('Lec/Lab unit')->state($units),
                 TextColumn::make('prerequisites.code')->label('Pre-requisite')->badge()->color('gray')->placeholder('-'),
+                TextColumn::make('options.code')->label('Elective options')->badge()->color('info')->placeholder('-')->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('grade_level_id')->label('Year')->options(fn () => $this->yearOptions())

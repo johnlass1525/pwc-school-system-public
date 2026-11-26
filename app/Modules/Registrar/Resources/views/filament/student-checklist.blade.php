@@ -70,6 +70,9 @@
                                 <td style="font-weight:600">{{ $row['code'] }}</td>
                                 <td>
                                     {{ $row['name'] }}
+                                    @if ($row['taken_as'] ?? null)
+                                        <div class="ck-muted">Taken as {{ $row['taken_as'] }}</div>
+                                    @endif
                                     @if ($row['unmet'] && $row['status'] !== ChecklistService::IN_PROGRESS)
                                         <div class="ck-warn">Can't take yet: needs {{ $row['unmet'] }}</div>
                                     @endif

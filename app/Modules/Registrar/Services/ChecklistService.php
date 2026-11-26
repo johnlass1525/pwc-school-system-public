@@ -46,20 +46,26 @@ class ChecklistService
         $passed = $this->prerequisites->passedSubjectIds($student);
 
         $rows = $curriculum
-            ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
+            ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites', 'options'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
             : collect();
+
+        // Attempts of the subject itself plus, for an elective slot, of any of its options.
+        $attemptsFor = fn (CurriculumSubject $r) => collect([$r->subject_id, ...$r->options->pluck('id')])
+            ->flatMap(fn ($id) => $taken->get($id, collect()))
+            ->sortBy(fn (EnrollmentSubject $s) => [$s->enrollment->term->schoolYear->starts_on->timestamp, $s->enrollment->term_id])
+            ->values();
 
         $terms = $rows
             ->groupBy(fn (CurriculumSubject $r) => "{$r->gradeLevel->name} · {$r->term_type->getLabel()}")
             ->map(fn (Collection $group, string $label) => [
                 'label' => $label,
                 'units' => $group->sum(fn ($r) => (float) $r->subject->units),
-                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, $taken->get($r->subject_id), $passed, $student))->values()->all(),
+                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, ($a = $attemptsFor($r))->isEmpty() ? null : $a, $passed, $student))->values()->all(),
             ])
             ->values();
 
         $all = $terms->flatMap(fn ($t) => $t['rows']);
-        $curriculumSubjectIds = $rows->pluck('subject_id');
+        $curriculumSubjectIds = $rows->pluck('subject_id')->merge($rows->flatMap(fn ($r) => $r->options->pluck('id')));
 
         $others = $taken->except($curriculumSubjectIds->all())
             ->map(fn (Collection $attempts) => $this->attemptSummary($attempts))
@@ -94,11 +100,13 @@ class ChecklistService
             'code' => $r->subject->code,
             'name' => $r->subject->name,
             'units' => (float) $r->subject->units,
-            'prerequisites' => PrerequisiteService::codes($r->prerequisites),
+            'prerequisites' => $r->prerequisiteCodes(),
             'status' => $summary['status'] ?? self::NOT_TAKEN,
             'grade' => $summary['grade'] ?? null,
             'term' => $summary['term'] ?? null,
             'attempts' => $summary['attempts'] ?? 0,
+            // For an elective slot: the option actually taken, e.g. "GEEL 001 Gender and Society".
+            'taken_as' => ($summary && $summary['code'] !== $r->subject->code) ? "{$summary['code']} {$summary['name']}" : null,
             // Only matters for subjects still to be taken.
             'unmet' => ($summary['status'] ?? self::NOT_TAKEN) === self::PASSED ? '' : PrerequisiteService::codes($unmet),
         ];
@@ -130,12 +138,12 @@ class ChecklistService
             default => self::IN_PROGRESS,
         };
 
-        $first = $attempts->first();
+        $shown = $best ?? $attempts->first();
 
         return [
-            'code' => $first->subject->code,
-            'name' => $first->subject->name,
-            'units' => (float) $first->subject->units,
+            'code' => $shown->subject->code,
+            'name' => $shown->subject->name,
+            'units' => (float) $shown->subject->units,
             'status' => $status,
             'grade' => $best?->final_grade,
             'term' => $best?->enrollment->term->name,

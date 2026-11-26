@@ -57,7 +57,23 @@ class CurriculumSubject extends Model
     /** Subjects that must be passed before this one can be taken. */
     public function prerequisites(): BelongsToMany
     {
-        return $this->belongsToMany(Subject::class, 'curriculum_subject_prerequisites')->withTimestamps();
+        return $this->belongsToMany(Subject::class, 'curriculum_subject_prerequisites')
+            ->withPivot('id') // pivot id = order entered; see prerequisiteCodes()
+            ->withTimestamps();
+    }
+
+    /** Subjects that may be taken in place of this one (options of an elective slot). */
+    public function options(): BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'curriculum_subject_options')
+            ->withPivot('id')
+            ->withTimestamps();
+    }
+
+    /** "GEPE 002, GEPE 001": prerequisite codes in the order they were entered. */
+    public function prerequisiteCodes(): string
+    {
+        return $this->prerequisites->sortBy('pivot.id')->pluck('code')->implode(', ');
     }
 
     /** Sort key for "earlier term" comparisons: year level, then 1st sem, 2nd sem, summer. */

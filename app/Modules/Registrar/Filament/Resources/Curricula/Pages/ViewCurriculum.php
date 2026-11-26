@@ -66,6 +66,7 @@ class ViewCurriculum extends ViewRecord
                             ...$data,
                             'program_id' => $this->record->program_id,
                             'major' => $this->record->major,
+                            'class_schedule' => $this->record->class_schedule->value,
                         ]);
                     } catch (ValidationException $e) {
                         Notification::make()->danger()->title('Not duplicated')->body(collect($e->errors())->flatten()->first())->send();

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Curricula;
 
+use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Program;
@@ -11,6 +12,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -86,8 +88,15 @@ class CurriculumResource extends Resource
                             ->placeholder('None')
                             ->datalist(fn (Get $get) => Curriculum::query()->where('program_id', $get('program_id'))
                                 ->whereNotNull('major')->distinct()->pluck('major')->all())
+                            ->disabledOn('edit'),
+                        ToggleButtons::make('class_schedule')
+                            ->label('Class')
+                            ->options(ClassSchedule::class)
+                            ->default(ClassSchedule::Regular->value)
+                            ->inline()
+                            ->required()
                             ->disabledOn('edit')
-                            ->columnSpanFull(),
+                            ->helperText('Regular runs up to 4th year; Evening up to 5th year.'),
                         Grid::make(2)->schema([
                             TextInput::make('year_from')
                                 ->label('Curriculum year')
@@ -140,9 +149,10 @@ class CurriculumResource extends Resource
         }
 
         return new HtmlString($curricula->map(fn (Curriculum $c) => sprintf(
-            '<a href="%s" style="text-decoration: underline;">(%s)</a>%s%s',
+            '<a href="%s" style="text-decoration: underline;">(%s)</a> %s%s%s',
             e(self::getUrl('view', ['record' => $c])),
             e($c->curriculum_year ?? $c->code),
+            e($c->class_schedule->getLabel()),
             $c->major ? ' '.e("major in {$c->major}") : '',
             $c->is_active ? '' : ' <span style="opacity:.6">closed</span>',
         ))->implode('<br>'));
@@ -160,19 +170,24 @@ class CurriculumResource extends Resource
         unset($data['year_from'], $data['year_to']);
 
         $program = Program::query()->findOrFail($data['program_id'] ?? $record->program_id);
-        $suggested = Curriculum::suggestCodeAndName($program, $data['major'] ?? $record?->major, $data['effective_school_year']);
+        $major = $data['major'] ?? $record?->major;
+        $schedule = ClassSchedule::tryFrom((string) (($data['class_schedule'] ?? null) instanceof ClassSchedule ? $data['class_schedule']->value : ($data['class_schedule'] ?? '')))
+            ?? $record?->class_schedule ?? ClassSchedule::Regular;
+
+        $suggested = Curriculum::suggestCodeAndName($program, $major, $data['effective_school_year'], $schedule);
         $data['code'] = filled($data['code'] ?? null) ? $data['code'] : $suggested['code'];
         $data['name'] = filled($data['name'] ?? null) ? $data['name'] : $suggested['name'];
 
         $duplicate = Curriculum::query()
             ->where('program_id', $program->id)
+            ->where('class_schedule', $schedule)
             ->where('effective_school_year', $data['effective_school_year'])
-            ->where(fn ($q) => filled($data['major'] ?? $record?->major) ? $q->where('major', $data['major'] ?? $record?->major) : $q->whereNull('major'))
+            ->where(fn ($q) => filled($major) ? $q->where('major', $major) : $q->whereNull('major'))
             ->when($record, fn ($q) => $q->whereKeyNot($record->id))
             ->exists();
         if ($duplicate) {
             throw ValidationException::withMessages([
-                'data.year_from' => "{$program->code} already has a curriculum for {$data['effective_school_year']}".(filled($data['major'] ?? null) ? " (major in {$data['major']})" : '').'.',
+                'data.year_from' => "{$program->code} already has a {$schedule->getLabel()} curriculum for {$data['effective_school_year']}".(filled($major) ? " (major in {$major})" : '').'.',
             ]);
         }
 
@@ -211,6 +226,8 @@ class CurriculumResource extends Resource
                 TextColumn::make('program.code')->label('Course')->sortable()->searchable()
                     ->description(fn (Curriculum $record) => $record->program->name),
                 TextColumn::make('major')->placeholder('-'),
+                TextColumn::make('class_schedule')->label('Class')->badge()
+                    ->color(fn (ClassSchedule $state) => $state === ClassSchedule::Evening ? 'warning' : 'gray'),
                 TextColumn::make('effective_school_year')->label('Curriculum year')->sortable()
                     ->formatStateUsing(fn (Curriculum $record) => $record->curriculum_year)->placeholder('-'),
                 TextColumn::make('code')->searchable()->toggleable(),
@@ -221,6 +238,7 @@ class CurriculumResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('program_id')->label('Course')->options(fn () => self::programOptions()),
+                SelectFilter::make('class_schedule')->label('Class')->options(ClassSchedule::class),
                 TernaryFilter::make('is_active')->label('Open to new students'),
                 TrashedFilter::make(),
             ])

@@ -23,6 +23,7 @@
         .pros .empty { opacity: .6; padding: 1rem 0; }
     </style>
 
+    <div style="text-align:center; font-weight:700; letter-spacing:.05em; margin-bottom:.5rem;">{{ $p['department_line'] }}</div>
     <div class="pros-head">
         <div>Course: <b>{{ mb_strtoupper($c->program->name) }}</b></div>
         <div>Major: <b>{{ $c->major ? mb_strtoupper($c->major) : '' }}</b></div>
@@ -79,7 +80,20 @@
 
     @if ($p['total_subjects'])
         <div class="academic" style="margin-top: 1rem; font-size: .85rem;">
-            {{ $p['total_subjects'] }} SUBJECTS &middot; TOTAL UNITS IN THE CURRICULUM: {{ $n($p['total_units']) }}
+            Total academic units for course {{ mb_strtoupper($c->program->name) }}:
+            <u>{{ $n($p['total_units']) }}, Lecture Unit = {{ $n($p['total_lec_units']) }}, Lab Unit = {{ $n($p['total_lab_units']) }}</u>
         </div>
+    @endif
+
+    @if ($p['electives'])
+        <div class="academic" style="margin-top: 1rem;">:ELECTIVE SUBJECT LIST:</div>
+        <table>
+            @foreach ($p['electives'] as $slot => $options)
+                <tr>
+                    <td style="width: 160px; text-align: right; font-weight: 700; vertical-align: top;">{{ $slot }}</td>
+                    <td>{{ $options }}</td>
+                </tr>
+            @endforeach
+        </table>
     @endif
 </div>

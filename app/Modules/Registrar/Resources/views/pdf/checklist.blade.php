@@ -41,7 +41,7 @@
                 @foreach ($term['rows'] as $row)
                     <tr>
                         <td>{{ $row['code'] }}</td>
-                        <td>{{ $row['name'] }}</td>
+                        <td>{{ $row['name'] }}@if ($row['taken_as'] ?? null)<br><span class="muted">taken as {{ $row['taken_as'] }}</span>@endif</td>
                         <td class="c">{{ $fmtUnits($row['units']) }}</td>
                         <td>{{ $row['prerequisites'] }}</td>
                         <td class="c b">{{ $fmtGrade($row['grade']) }}</td>

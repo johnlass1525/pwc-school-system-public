@@ -17,7 +17,8 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **grade_levels**: seeded Nursery to College 4th year (`GradeLevelSeeder`)
 - **programs**: SHS strands and college degree programs
 - **subjects**: per department; code, title, **subject group** (e.g. Basic ITE Core Courses, General Education Courses, PE, NSTP), **lecture/lab hours** and **lecture/lab units**. `units` = lec + lab units (used for GWA, units earned, transcripts). Hours are pre-filled from units (`config/curriculum.php`: 18 hours per unit).
-- **curricula** (Senior High strands and College programs): identified by **course + major + curriculum year (from-to)**, e.g. BSIT · 2021-2022; code and name are filled automatically (BSIT-2021, "BSIT Curriculum 2021-2022"); one curriculum per course/major/year. Also: CHED/DepEd reference (e.g. CMO No. 75 s. 2017), open-to-new-students flag. Audited.
+- **curricula** (Senior High strands and College programs): identified by **course + major + class (Regular / Evening) + curriculum year (from-to)**, e.g. BSIT · Regular · 2021-2022. Regular runs to 4th year, Evening to 5th year (grade level 5th Year College); code and name are filled automatically (BSIT-2021, "BSIT Curriculum 2021-2022"); one curriculum per course/major/year. Also: CHED/DepEd reference (e.g. CMO No. 75 s. 2017), open-to-new-students flag. Audited.
+- **curriculum_subject_options**: for an elective slot (e.g. GEEL 001A "GE Elective 1"), the subjects a student may take in its place. Passing an option counts as passing the slot (checklist, prerequisites). On an enrollment, **Choose elective** swaps the slot for the chosen option (before grades are encoded). The prospectus prints them as the ":ELECTIVE SUBJECT LIST:".
 - **curriculum_subject_prerequisites**: subjects that must be passed before a curriculum subject (only subjects from earlier terms of the same curriculum).
 - **enrollment_subjects.prerequisite_override**: reason a subject was loaded although its prerequisite wasn't passed.
 - **curriculum_subjects**: a subject at a year level + semester. With `curriculum_id`: part of a SHS/College curriculum. Without: the subject list of a Nursery to Grade 10 grade level.
@@ -80,7 +81,11 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - School name, address, contact, DepEd school ID, registrar and principal names, and paper size come from `.env` (`SCHOOL_*`). The logo is `public/images/school-logo.png` when that file exists.
 - Certificate wording is standard boilerplate; edit the Blade templates to match the school's official wording.
 
+## Loaded curricula
+- **BSIT Regular 2021-2022** (all 4 years, 60 subjects, 179 units) from the school's prospectus: `php artisan db:seed --class=BsitRegularCurriculum2021Seeder` (safe to re-run). Subject groups were set from the code prefix; adjust under Subjects if needed.
+
 ## Not done yet
+- Sections and enrollment don't yet distinguish Regular vs Evening sections (the curriculum does).
 - Year-standing requirements (e.g. "3rd year standing"), co-requisites, and subject equivalencies between curricula (shiftees, transferee crediting).
 - Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.
 - Signatory names come from `.env`; per-department signatories (e.g. college dean vs. basic ed principal) need settings.

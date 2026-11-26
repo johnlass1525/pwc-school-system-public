@@ -25,7 +25,8 @@ class GradeLevelSeeder extends Seeder
             $levels[] = ["G{$g}", "Grade {$g}", $department];
         }
 
-        foreach (['1st', '2nd', '3rd', '4th'] as $i => $year) {
+        // 5th year is for evening-class curricula.
+        foreach (['1st', '2nd', '3rd', '4th', '5th'] as $i => $year) {
             $levels[] = ['COL'.($i + 1), "{$year} Year College", Department::College];
         }
 

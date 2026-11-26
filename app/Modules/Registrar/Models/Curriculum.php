@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Policies\SetupPolicy;
 use App\Modules\Students\Models\Student;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -25,11 +26,16 @@ class Curriculum extends Model implements AuditableContract
 
     protected $table = 'curricula';
 
-    protected $fillable = ['program_id', 'major', 'code', 'name', 'effective_school_year', 'reference', 'notes', 'is_active'];
+    protected $fillable = ['program_id', 'major', 'class_schedule', 'code', 'name', 'effective_school_year', 'reference', 'notes', 'is_active'];
+
+    protected $attributes = ['class_schedule' => 'regular'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+            'class_schedule' => ClassSchedule::class,
+        ];
     }
 
     public function program(): BelongsTo
@@ -47,10 +53,14 @@ class Curriculum extends Model implements AuditableContract
         return $this->hasMany(Student::class);
     }
 
-    /** "BSEd Curriculum 2018 (CMO No. 75 s. 2017)" */
+    /** "BSIT Curriculum 2021-2022 · Regular (CMO No. 25 s. 2015)" */
     protected function label(): Attribute
     {
-        return Attribute::get(fn () => $this->reference ? "{$this->name} ({$this->reference})" : $this->name);
+        return Attribute::get(function () {
+            $label = "{$this->name} · {$this->class_schedule->getLabel()}";
+
+            return $this->reference ? "{$label} ({$this->reference})" : $label;
+        });
     }
 
     /** "2021 - 2022" as written on the prospectus. */
@@ -59,15 +69,20 @@ class Curriculum extends Model implements AuditableContract
         return Attribute::get(fn () => $this->effective_school_year ? str_replace('-', ' - ', $this->effective_school_year) : null);
     }
 
-    /** Default code and name, e.g. "BSIT-2021" / "BSIT Curriculum 2021-2022" (with major if any). */
-    public static function suggestCodeAndName(Program $program, ?string $major, ?string $schoolYear): array
+    /**
+     * Default code and name, e.g. "BSIT-2021" / "BSIT Curriculum 2021-2022",
+     * "BSIT-EVE-2021" / "BSIT Evening Curriculum 2021-2022" (with major if any).
+     */
+    public static function suggestCodeAndName(Program $program, ?string $major, ?string $schoolYear, ClassSchedule|string|null $schedule = null): array
     {
+        $schedule = $schedule instanceof ClassSchedule ? $schedule : (ClassSchedule::tryFrom((string) $schedule) ?? ClassSchedule::Regular);
         $majorCode = $major ? '-'.strtoupper(collect(preg_split('/\s+/', trim($major)))->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) : '';
         $from = $schoolYear ? explode('-', $schoolYear)[0] : now()->year;
+        $evening = $schedule === ClassSchedule::Evening ? 'Evening ' : '';
 
         return [
-            'code' => mb_substr(strtoupper($program->code).$majorCode.'-'.$from, 0, 30),
-            'name' => trim("{$program->code} ".($major ? "major in {$major} " : '').'Curriculum '.($schoolYear ?? $from)),
+            'code' => mb_substr(strtoupper($program->code).$majorCode.$schedule->codePart().'-'.$from, 0, 30),
+            'name' => trim("{$program->code} ".($major ? "major in {$major} " : '').$evening.'Curriculum '.($schoolYear ?? $from)),
         ];
     }
 
@@ -76,15 +91,16 @@ class Curriculum extends Model implements AuditableContract
         return $query->where('is_active', true);
     }
 
-    /** Newest active curriculum of a program: the default for new students. */
-    public static function latestFor(Program|int $program): ?self
+    /** Newest active curriculum of a program (Regular unless asked): the default for new students. */
+    public static function latestFor(Program|int $program, ClassSchedule $schedule = ClassSchedule::Regular): ?self
     {
-        return static::query()
+        $query = fn () => static::query()
             ->where('program_id', $program instanceof Program ? $program->id : $program)
             ->active()
             ->orderByDesc('effective_school_year')
-            ->orderByDesc('id')
-            ->first();
+            ->orderByDesc('id');
+
+        return $query()->where('class_schedule', $schedule)->first() ?? $query()->first();
     }
 
     public function totalUnits(): float

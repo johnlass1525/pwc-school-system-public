@@ -7,7 +7,8 @@
 */
 
 return [
-    'name' => env('APP_NAME', 'PWC School System'),
+    // Official school name for printouts (the app itself is still called APP_NAME).
+    'name' => env('SCHOOL_NAME', env('APP_NAME', 'PWC School System')),
     'address' => env('SCHOOL_ADDRESS', ''),
     'contact' => env('SCHOOL_CONTACT', ''),
     'deped_school_id' => env('SCHOOL_DEPED_ID', ''),

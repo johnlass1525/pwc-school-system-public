@@ -10,6 +10,8 @@
 
     @include('registrar::pdf.partials.header')
 
+    <div class="c b" style="margin: -6px 0 6px;">{{ $department_line }}</div>
+
     <table class="info" style="margin-bottom: 6px;">
         <tr>
             <td>Course: <span class="b">{{ mb_strtoupper($c->program->name) }}</span></td>
@@ -23,10 +25,12 @@
     <div style="border-bottom: 1px solid #999; margin-bottom: 6px;"></div>
 
     @foreach ($years as $year)
-        <div style="text-align:center; font-weight:bold; font-size: 12px; margin: 10px 0 4px;">{{ $year['label'] }}</div>
-
         @foreach ($year['terms'] as $term)
             <div style="page-break-inside: avoid;">
+                @if ($loop->first)
+                    {{-- year heading stays on the same page as its first semester --}}
+                    <div style="text-align:center; font-weight:bold; font-size: 12px; margin: 10px 0 4px;">{{ $year['label'] }}</div>
+                @endif
                 <div style="font-weight:bold; margin: 6px 0 2px; {{ $term['centered'] ? 'text-align:center;' : 'text-decoration: underline;' }}">{{ $term['label'] }}</div>
                 <table>
                     <thead>
@@ -70,5 +74,20 @@
         @endforeach
     @endforeach
 
-    <p class="c b" style="margin-top: 10px;">TOTAL UNITS IN THE CURRICULUM: {{ $n($total_units) }}</p>
+    <p class="c b" style="margin-top: 10px;">
+        Total academic units for course {{ mb_strtoupper($c->program->name) }}:
+        <u>{{ $n($total_units) }} ,Lecture Unit = {{ $n($total_lec_units) }}, Lab Unit={{ $n($total_lab_units) }}</u>
+    </p>
+
+    @if ($electives)
+        <p class="c b" style="margin: 8px 0 4px;">:ELECTIVE SUBJECT LIST:</p>
+        <table>
+            @foreach ($electives as $slot => $options)
+                <tr>
+                    <td class="r b" style="width: 110px; vertical-align: top;">{{ $slot }}</td>
+                    <td>{{ $options }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
 @endsection

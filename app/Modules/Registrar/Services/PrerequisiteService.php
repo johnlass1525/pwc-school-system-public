@@ -16,15 +16,41 @@ use Illuminate\Support\Collection;
  */
 class PrerequisiteService
 {
-    /** @return Collection<int, int> subject ids the student has passed */
+    /**
+     * Subject ids the student has passed. An elective slot of the student's curriculum
+     * (e.g. "GE Elective 1") counts as passed when one of its options was passed.
+     *
+     * @return Collection<int, int>
+     */
     public function passedSubjectIds(Student $student): Collection
     {
-        return EnrollmentSubject::query()
+        $passed = EnrollmentSubject::query()
             ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id))
             ->where('remark', SubjectRemark::Passed)
             ->pluck('subject_id')
             ->unique()
             ->values();
+
+        if ($student->curriculum_id) {
+            $slots = CurriculumSubject::query()
+                ->where('curriculum_id', $student->curriculum_id)
+                ->whereHas('options', fn ($q) => $q->whereIn('subjects.id', $passed))
+                ->pluck('subject_id');
+            $passed = $passed->merge($slots)->unique()->values();
+        }
+
+        return $passed;
+    }
+
+    /** The curriculum line for a subject, or for the elective slot it is an option of. */
+    public function curriculumLine(?Curriculum $curriculum, Subject $subject): ?CurriculumSubject
+    {
+        if (! $curriculum) {
+            return null;
+        }
+
+        return $curriculum->subjects()->with('prerequisites')->where('subject_id', $subject->id)->first()
+            ?? $curriculum->subjects()->with('prerequisites')->whereHas('options', fn ($q) => $q->where('subjects.id', $subject->id))->first();
     }
 
     /**
@@ -43,7 +69,7 @@ class PrerequisiteService
     /** Unmet prerequisites of a subject in the student's curriculum (none if it isn't in the curriculum). */
     public function unmetForSubject(Student $student, ?Curriculum $curriculum, Subject $subject): Collection
     {
-        $row = $curriculum?->subjects()->with('prerequisites')->where('subject_id', $subject->id)->first();
+        $row = $this->curriculumLine($curriculum, $subject);
 
         return $row ? $this->unmet($student, $row) : collect();
     }

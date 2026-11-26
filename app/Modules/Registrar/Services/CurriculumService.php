@@ -21,13 +21,15 @@ class CurriculumService
                 ...Arr::only($data, ['code', 'name', 'effective_school_year', 'reference', 'notes']),
                 'program_id' => $source->program_id,
                 'major' => $source->major,
+                'class_schedule' => $source->class_schedule,
                 'is_active' => true,
                 'notes' => $data['notes'] ?? "Copied from {$source->code}.",
             ]);
 
-            $source->subjects()->with('prerequisites')->get()->each(function (CurriculumSubject $row) use ($copy) {
+            $source->subjects()->with(['prerequisites', 'options'])->get()->each(function (CurriculumSubject $row) use ($copy) {
                 $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'subject_id', 'sort_order']));
                 $new->prerequisites()->sync($row->prerequisites->pluck('id'));
+                $new->options()->sync($row->options->pluck('id'));
             });
 
             if ($closeSource) {

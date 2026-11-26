@@ -38,6 +38,14 @@ class SubjectsRelationManager extends RelationManager
         return $this->getOwnerRecord();
     }
 
+    /** @return array<int, string> option subject id => "GEEL 001 - Gender and Society" for an elective slot */
+    private function electiveOptions(EnrollmentSubject $record): array
+    {
+        $line = $this->enrollment()->curriculum?->subjects()->with('options')->where('subject_id', $record->subject_id)->first();
+
+        return $line?->options->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])->all() ?? [];
+    }
+
     /** Unmet prerequisite codes of a subject for this student, or '' if none. */
     private function unmetFor(mixed $subjectId): string
     {
@@ -123,6 +131,25 @@ class SubjectsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                // Elective slot (e.g. "GE Elective 1"): replace it with the option the student chose.
+                Action::make('chooseElective')
+                    ->label('Choose elective')
+                    ->color('info')
+                    ->visible(fn (EnrollmentSubject $record) => auth()->user()->can('update', $this->enrollment())
+                        && $record->grades->isEmpty()
+                        && $this->electiveOptions($record) !== [])
+                    ->schema(fn (EnrollmentSubject $record) => [
+                        Select::make('subject_id')->label("Take instead of {$record->subject->code}")
+                            ->options($this->electiveOptions($record))->required(),
+                    ])
+                    ->action(function (EnrollmentSubject $record, array $data, Action $action) {
+                        try {
+                            app(EnrollmentService::class)->chooseElective($record, Subject::query()->findOrFail($data['subject_id']));
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Not changed')->body(collect($e->errors())->flatten()->first())->send();
+                            $action->halt();
+                        }
+                    }),
                 Action::make('markIncomplete')
                     ->label('Mark INC')
                     ->color('warning')

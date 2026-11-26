@@ -8,6 +8,7 @@ use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Section;
@@ -132,6 +133,30 @@ class EnrollmentService
             'subject_id' => $subject->id,
             'prerequisite_override' => $unmet->isNotEmpty() ? $overrideReason : null,
         ]);
+    }
+
+    /**
+     * Replace an elective slot on the load (e.g. "GE Elective 1") with one of its options.
+     *
+     * @throws ValidationException
+     */
+    public function chooseElective(EnrollmentSubject $line, Subject $option): EnrollmentSubject
+    {
+        $slot = $line->enrollment->curriculum?->subjects()->with('options')->where('subject_id', $line->subject_id)->first();
+
+        if (! $slot || ! $slot->options->contains($option)) {
+            throw ValidationException::withMessages(['subject_id' => "{$option->code} is not an option of {$line->subject->code}."]);
+        }
+        if ($line->grades()->exists()) {
+            throw ValidationException::withMessages(['subject_id' => 'Grades were already encoded for this subject.']);
+        }
+        if ($line->enrollment->subjects()->where('subject_id', $option->id)->exists()) {
+            throw ValidationException::withMessages(['subject_id' => "{$option->code} is already in this enrollment."]);
+        }
+
+        $line->update(['subject_id' => $option->id]); // audited
+
+        return $line;
     }
 
     /** @return array<string, string> subject code => unmet prerequisite codes */

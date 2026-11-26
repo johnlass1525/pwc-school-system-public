@@ -22,7 +22,7 @@ class ProspectusService
         $curriculum->loadMissing('program');
 
         $rows = $curriculum->subjects()
-            ->with(['subject', 'gradeLevel', 'prerequisites'])
+            ->with(['subject', 'gradeLevel', 'prerequisites', 'options'])
             ->get()
             ->sortBy(fn (CurriculumSubject $r) => [$r->termRank(), $r->sort_order, $r->id]);
 
@@ -42,9 +42,18 @@ class ProspectusService
 
         return [
             'curriculum' => $curriculum,
+            'department_line' => mb_strtoupper($curriculum->program->department->getLabel().' '.$curriculum->class_schedule->getLabel()), // "COLLEGE REGULAR"
             'years' => $years->all(),
             'total_units' => $allTerms->sum(fn ($t) => $t['totals']['units']),
+            'total_lec_units' => $allTerms->sum(fn ($t) => $t['totals']['lec_units']),
+            'total_lab_units' => $allTerms->sum(fn ($t) => $t['totals']['lab_units']),
             'total_subjects' => $rows->count(),
+            // ":ELECTIVE SUBJECT LIST:" — slot title => "CODE(Title) , CODE(Title)"
+            'electives' => $rows->filter(fn (CurriculumSubject $r) => $r->options->isNotEmpty())
+                ->mapWithKeys(fn (CurriculumSubject $r) => [
+                    $r->subject->name => $r->options->sortBy('pivot.id')->map(fn ($o) => "{$o->code}({$o->name})")->implode(' , '),
+                ])
+                ->all(),
         ];
     }
 
@@ -63,7 +72,7 @@ class ProspectusService
             'lab_hours' => (float) $r->subject->lab_hours,
             'lec_units' => (float) $r->subject->lec_units,
             'lab_units' => (float) $r->subject->lab_units,
-            'prerequisites' => $r->prerequisites->pluck('code')->implode(', '),
+            'prerequisites' => $r->prerequisiteCodes(),
         ])->values();
 
         return [
