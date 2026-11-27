@@ -72,7 +72,7 @@ class ClassPrograms extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->can('registrar.view');
+        return \App\Modules\Accounts\Support\PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.view');
     }
 
     private static function canEdit(): bool

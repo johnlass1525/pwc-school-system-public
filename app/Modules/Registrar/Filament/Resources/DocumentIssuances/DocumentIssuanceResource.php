@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\DocumentIssuances;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Filament\Resources\DocumentIssuances\Pages\ListDocumentIssuances;
 use App\Modules\Registrar\Models\DocumentIssuance;
@@ -21,6 +22,8 @@ use UnitEnum;
 /** Read-only log of released transcripts and certificates, with reprint. */
 class DocumentIssuanceResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = DocumentIssuance::class;
 
     protected static ?string $modelLabel = 'issued document';

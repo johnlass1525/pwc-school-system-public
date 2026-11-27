@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Subjects;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Subjects\Pages\ManageSubjects;
 use App\Modules\Registrar\Models\Subject;
@@ -29,6 +30,8 @@ use UnitEnum;
 
 class SubjectResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Subject::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;

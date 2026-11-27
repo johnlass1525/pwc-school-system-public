@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\Positions;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Position;
 use BackedEnum;
@@ -23,6 +24,8 @@ use UnitEnum;
 
 class PositionResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Position::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBriefcase;

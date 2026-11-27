@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\Employees;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Models\User;
 use App\Modules\HR\Enums\CivilStatus;
 use App\Modules\HR\Enums\EmploymentStatus;
@@ -42,6 +43,8 @@ use UnitEnum;
 /** Employee 201 file. */
 class EmployeeResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Employee::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedIdentification;

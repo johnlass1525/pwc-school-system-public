@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\LeaveRequests;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
@@ -28,6 +29,8 @@ use UnitEnum;
 
 class LeaveRequestResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = LeaveRequest::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendar;

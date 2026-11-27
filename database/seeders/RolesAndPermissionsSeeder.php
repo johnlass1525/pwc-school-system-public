@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Modules\Accounts\Support\PageAccess;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -41,6 +42,22 @@ class RolesAndPermissionsSeeder extends Seeder
         'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave'],
     ];
 
+    /**
+     * role => pages it opens (keys of PageAccess::PAGES; "registrar.*" = every Registrar page).
+     * What a role can do on a page still comes from ROLES above.
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const ROLE_PAGES = [
+        'school_head' => ['students.*', 'registrar.*', 'hr.*'],
+        'registrar' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'hr_officer' => ['hr.*'],
+        'payroll_officer' => ['hr.*'],
+    ];
+
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -65,6 +82,16 @@ class RolesAndPermissionsSeeder extends Seeder
             });
 
             $role->givePermissionTo($names->all());
+        }
+
+        // Page access ("page.<key>"): every page needs its own permission.
+        foreach (array_keys(PageAccess::PAGES) as $key) {
+            Permission::findOrCreate(PageAccess::permission($key), 'web');
+        }
+        foreach (self::ROLE_PAGES as $roleName => $patterns) {
+            Role::findByName($roleName, 'web')->givePermissionTo(
+                array_map(PageAccess::permission(...), PageAccess::expand($patterns))
+            );
         }
     }
 }

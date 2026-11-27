@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\AttendanceLogs;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Services\AttendanceService;
@@ -26,6 +27,8 @@ use UnitEnum;
 
 class AttendanceLogResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = AttendanceLog::class;
 
     protected static ?string $navigationLabel = 'Attendance';

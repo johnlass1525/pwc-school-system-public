@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Curricula;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\Curriculum;
@@ -38,6 +39,8 @@ use UnitEnum;
 /** Curriculum versions (prospectus) for Senior High strands and College programs. */
 class CurriculumResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Curriculum::class;
 
     protected static ?string $modelLabel = 'curriculum';

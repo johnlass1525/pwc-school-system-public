@@ -2,8 +2,10 @@
 
 namespace App\Modules\Accounts\Filament\Resources\Users;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountService;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Employee;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -30,6 +32,8 @@ use UnitEnum;
 /** Staff login accounts: username, roles, linked employee, active flag. */
 class UserResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = User::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserCircle;
@@ -98,23 +102,80 @@ class UserResource extends Resource
                     TextInput::make('password_confirmation')->label('Confirm password')->password()->revealable()->required()->dehydrated(false),
                 ]),
             Section::make('Roles')
-                ->description('What the account can do. A user can have more than one role.')
+                ->description('A role opens every page of its modules. Leave empty to give only the pages below.')
                 ->columnSpanFull()
+                ->collapsible()
                 ->schema([
                     CheckboxList::make('roles')
                         ->hiddenLabel()
-                        ->required()
                         ->columns(2)
                         ->options(fn () => $service->assignableRoles(auth()->user()))
                         ->descriptions(AccountService::ROLE_DESCRIPTIONS),
                 ]),
+            Section::make('Page access')
+                ->description('Tick the pages this user may open. Each ticked page is fully usable (view, add, edit on that page).')
+                ->columnSpanFull()
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                ->schema(fn () => self::pageCheckboxes($service)),
         ]);
+    }
+
+    /** Form field name for a page group, e.g. "Registrar setup" => "pages_registrar_setup". */
+    public static function pageField(string $group): string
+    {
+        return 'pages_'.str($group)->snake()->value();
+    }
+
+    /**
+     * Page keys ticked across all page-group checkbox lists.
+     *
+     * @return array<int, string>
+     */
+    public static function pagesFromForm(array $data): array
+    {
+        return collect(PageAccess::grouped())
+            ->keys()
+            ->flatMap(fn (string $group) => $data[self::pageField($group)] ?? [])
+            ->values()
+            ->all();
+    }
+
+    /** @return array<string, array<int, string>> form fields => ticked keys for the user's direct pages */
+    public static function pagesToForm(array $pages): array
+    {
+        return collect(PageAccess::grouped())
+            ->mapWithKeys(fn (array $options, string $group) => [self::pageField($group) => array_values(array_intersect(array_keys($options), $pages))])
+            ->all();
+    }
+
+    /** @return array<int, CheckboxList> one checkbox list per navigation group */
+    private static function pageCheckboxes(AccountService $service): array
+    {
+        $assignable = $service->assignablePages(auth()->user());
+
+        return collect(PageAccess::grouped())
+            ->map(fn (array $options, string $group) => array_intersect_key($options, $assignable))
+            ->filter()
+            ->map(fn (array $options, string $group) => CheckboxList::make(self::pageField($group))
+                ->label($group)
+                ->options($options)
+                ->bulkToggleable()
+                ->descriptions(function (?User $record) use ($options, $service) {
+                    $fromRoles = $record ? $service->pagesFromRoles($record) : [];
+
+                    return collect($options)
+                        ->mapWithKeys(fn ($label, string $key) => [$key => isset($fromRoles[$key]) ? 'Also opened by role: '.implode(', ', $fromRoles[$key]) : null])
+                        ->filter()
+                        ->all();
+                }))
+            ->values()
+            ->all();
     }
 
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['roles', 'employee']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['roles', 'employee', 'permissions']))
             ->defaultSort('username')
             ->columns([
                 TextColumn::make('username')->searchable()->sortable()->weight('bold'),
@@ -125,6 +186,14 @@ class UserResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (string $state) => AccountService::roleLabel($state))
                     ->color(fn (string $state) => $state === 'super_admin' ? 'danger' : 'primary'),
+                TextColumn::make('pages')
+                    ->label('Pages given')
+                    ->state(fn (User $record) => collect(app(AccountService::class)->pagesOf($record))->map(fn (string $key) => PageAccess::PAGES[$key][0])->all())
+                    ->badge()
+                    ->color('gray')
+                    ->limitList(3)
+                    ->expandableLimitedList()
+                    ->placeholder('-'),
                 TextColumn::make('employee.employee_no')->label('Employee no.')->placeholder('-')->toggleable(),
                 IconColumn::make('is_active')->label('Active')->boolean(),
                 TextColumn::make('last_login_at')->label('Last sign-in')->since()->placeholder('Never')->sortable(),

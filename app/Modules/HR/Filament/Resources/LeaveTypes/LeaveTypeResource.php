@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\LeaveTypes;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\LeaveType;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -22,6 +23,8 @@ use UnitEnum;
 
 class LeaveTypeResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = LeaveType::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSun;

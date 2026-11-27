@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\SchoolYears;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\CreateSchoolYear;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\EditSchoolYear;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\ListSchoolYears;
@@ -22,6 +23,8 @@ use UnitEnum;
 
 class SchoolYearResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = SchoolYear::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;

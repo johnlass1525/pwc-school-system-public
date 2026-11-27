@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Programs;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Programs\Pages\ManagePrograms;
 use App\Modules\Registrar\Models\Program;
@@ -27,6 +28,8 @@ use UnitEnum;
 /** Senior High strands and college degree programs. */
 class ProgramResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Program::class;
 
     protected static ?string $modelLabel = 'program / strand';

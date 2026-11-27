@@ -6,7 +6,10 @@ use App\Models\User;
 use App\Modules\HR\Models\Employee;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Modules\Accounts\Support\PageAccess;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Staff login accounts: create, edit, roles, password reset, deactivate.
@@ -45,11 +48,12 @@ class AccountService
      * @param  array{username: string, name: string, email?: ?string, password: string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
      */
-    public function create(User $actor, array $data, array $roles, ?int $employeeId = null): User
+    public function create(User $actor, array $data, array $roles, ?int $employeeId = null, array $pages = []): User
     {
-        $this->checkRoles($actor, $roles, null);
+        $this->checkRoles($actor, $roles, null, $pages);
+        $this->checkPages($actor, $pages, null);
 
-        return DB::transaction(function () use ($data, $roles, $employeeId) {
+        return DB::transaction(function () use ($data, $roles, $employeeId, $pages) {
             $user = User::query()->create([
                 'username' => trim($data['username']),
                 'name' => $data['name'],
@@ -59,6 +63,7 @@ class AccountService
             ]);
 
             $user->auditSync('roles', Role::query()->whereIn('name', $roles)->pluck('id')->all());
+            $this->syncPages($user, $pages);
             $this->linkEmployee($user, $employeeId);
 
             return $user;
@@ -68,15 +73,18 @@ class AccountService
     /**
      * @param  array{username: string, name: string, email?: ?string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
+     * @param  array<int, string>|null  $pages  page keys (PageAccess::PAGES) given to this user directly; null = unchanged
      */
-    public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null): User
+    public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null, ?array $pages = null): User
     {
-        $this->checkRoles($actor, $roles, $user);
+        $pages ??= $this->pagesOf($user);
+        $this->checkRoles($actor, $roles, $user, $pages);
+        $this->checkPages($actor, $pages, $user);
         if (array_key_exists('is_active', $data) && ! $data['is_active']) {
             $this->checkCanDeactivate($actor, $user, 'is_active');
         }
 
-        return DB::transaction(function () use ($user, $data, $roles, $employeeId) {
+        return DB::transaction(function () use ($user, $data, $roles, $employeeId, $pages) {
             $user->fill([
                 'username' => trim($data['username']),
                 'name' => $data['name'],
@@ -91,6 +99,7 @@ class AccountService
                 $user->unsetRelation('roles');
             }
 
+            $this->syncPages($user, $pages);
             $this->linkEmployee($user, $employeeId);
 
             return $user->refresh();
@@ -127,11 +136,84 @@ class AccountService
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
     }
 
-    /** @param  array<int, string>  $roles */
-    private function checkRoles(User $actor, array $roles, ?User $user): void
+    /** @return array<string, string> page key => label, for the pages the actor may give */
+    public function assignablePages(User $actor): array
     {
-        if ($roles === []) {
-            throw ValidationException::withMessages(['roles' => 'Choose at least one role; an account without a role cannot sign in.']);
+        return collect(PageAccess::PAGES)
+            ->reject(fn (array $page, string $key) => $key === 'accounts.users' && ! $actor->hasRole('super_admin'))
+            ->map(fn (array $page) => $page[0])
+            ->all();
+    }
+
+    /** @return array<int, string> page keys given to the user directly (not through a role) */
+    public function pagesOf(User $user): array
+    {
+        $direct = $user->getDirectPermissions()->pluck('name');
+
+        return collect(array_keys(PageAccess::PAGES))
+            ->filter(fn (string $key) => $direct->contains(PageAccess::permission($key)))
+            ->values()
+            ->all();
+    }
+
+    /** @return array<string, array<int, string>> page key => names of the user's roles that already open it */
+    public function pagesFromRoles(User $user): array
+    {
+        $out = [];
+        foreach ($user->roles()->with('permissions')->get() as $role) {
+            foreach (array_keys(PageAccess::PAGES) as $key) {
+                if ($role->permissions->contains('name', PageAccess::permission($key))) {
+                    $out[$key][] = self::roleLabel($role->name);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The user's direct permissions become exactly: each chosen page + the permissions that page needs.
+     *
+     * @param  array<int, string>  $pages
+     */
+    private function syncPages(User $user, array $pages): void
+    {
+        $names = collect($pages)
+            ->flatMap(fn (string $key) => [PageAccess::permission($key), ...PageAccess::PAGES[$key][3]])
+            ->unique()
+            ->values();
+
+        $ids = Permission::query()->whereIn('name', $names)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $current = $user->permissions()->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        if ($ids !== $current) {
+            $user->auditSync('permissions', $ids);
+            $user->unsetRelation('permissions');
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        }
+    }
+
+    /** @param  array<int, string>  $pages */
+    private function checkPages(User $actor, array $pages, ?User $user): void
+    {
+        $unknown = array_diff($pages, array_keys(PageAccess::PAGES));
+        if ($unknown !== []) {
+            throw ValidationException::withMessages(['pages' => 'Unknown page: '.implode(', ', $unknown).'.']);
+        }
+
+        $had = $user ? in_array('accounts.users', $this->pagesOf($user), true) : false;
+        if ($had !== in_array('accounts.users', $pages, true) && ! $actor->hasRole('super_admin')) {
+            throw ValidationException::withMessages(['pages' => 'Only a super admin can give or remove the User accounts page.']);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     * @param  array<int, string>  $pages
+     */
+    private function checkRoles(User $actor, array $roles, ?User $user, array $pages = []): void
+    {
+        if ($roles === [] && $pages === []) {
+            throw ValidationException::withMessages(['roles' => 'Choose a role or at least one page; an account without either cannot sign in.']);
         }
 
         $unknown = array_diff($roles, Role::query()->pluck('name')->all());

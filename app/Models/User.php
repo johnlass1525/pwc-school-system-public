@@ -46,10 +46,10 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
     }
 
     /**
-     * Only active staff with at least one role may sign in to the admin panel.
+     * Only active staff with a role or at least one page given directly may sign in to the admin panel.
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->is_active !== false && $this->roles()->exists();
+        return $this->is_active !== false && ($this->roles()->exists() || $this->permissions()->exists());
     }
 }

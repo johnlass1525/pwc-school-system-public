@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Sections;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Filament\Resources\Sections\Pages\CreateSection;
 use App\Modules\Registrar\Filament\Resources\Sections\Pages\EditSection;
@@ -30,6 +31,8 @@ use UnitEnum;
 
 class SectionResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Section::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;

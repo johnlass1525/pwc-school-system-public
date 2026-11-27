@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\GradeLevels;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\GradeLevels\Pages\CreateGradeLevel;
 use App\Modules\Registrar\Filament\Resources\GradeLevels\Pages\EditGradeLevel;
@@ -22,6 +23,8 @@ use UnitEnum;
 
 class GradeLevelResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = GradeLevel::class;
 
     protected static ?string $navigationLabel = 'Grade levels & subjects';

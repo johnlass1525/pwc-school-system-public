@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Rooms;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Models\Room;
 use BackedEnum;
@@ -24,6 +25,8 @@ use UnitEnum;
 
 class RoomResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Room::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHomeModern;

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
@@ -44,6 +45,8 @@ use UnitEnum;
 
 class EnrollmentResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Enrollment::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;

@@ -95,7 +95,13 @@ class UserAccountsTest extends TestCase
                 'roles' => [],
             ])
             ->call('create')
-            ->assertHasFormErrors(['username' => 'unique', 'password', 'roles' => 'required']);
+            ->assertHasFormErrors(['username' => 'unique', 'password']);
+
+        // Neither a role nor a page: the account could never sign in.
+        Livewire::test(CreateUser::class)
+            ->fillForm(['username' => 'nobody', 'name' => 'X', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'roles' => []])
+            ->call('create')
+            ->assertHasFormErrors(['roles']);
     }
 
     public function test_edit_changes_roles_and_deactivated_accounts_cannot_sign_in(): void
@@ -164,7 +170,7 @@ class UserAccountsTest extends TestCase
         $this->get(UserResource::getUrl('index'))->assertForbidden();
 
         $manager = $this->account('hr_officer');
-        $manager->givePermissionTo('accounts.manage');
+        $manager->givePermissionTo(['accounts.manage', 'page.accounts.users']);
         $this->actingAs($manager);
         $this->get(UserResource::getUrl('index'))->assertOk();
         $this->get(UserResource::getUrl('create'))->assertOk();

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Students\Filament\Resources\Students;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Filament\RelationManagers\StudentEnrollmentsRelationManager;
 use App\Modules\Registrar\Filament\StudentPages\StudentChecklist;
 use App\Modules\Students\Filament\Resources\Students\Pages\CreateStudent;
@@ -25,6 +26,8 @@ use UnitEnum;
 
 class StudentResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Student::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;

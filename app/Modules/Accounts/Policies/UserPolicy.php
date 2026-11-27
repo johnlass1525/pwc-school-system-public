@@ -6,7 +6,7 @@ use App\Models\User;
 
 /**
  * Managing login accounts needs accounts.manage (super admins pass every check).
- * Only a super admin may edit a super admin's account.
+ * Only a super admin may edit a super admin's account; account managers can't edit their own.
  */
 class UserPolicy
 {
@@ -27,7 +27,8 @@ class UserPolicy
 
     public function update(User $user, User $account): bool
     {
-        return $user->can('accounts.manage') && ! $account->hasRole('super_admin');
+        // Not your own account (no giving yourself pages), and not a super admin's.
+        return $user->can('accounts.manage') && ! $account->is($user) && ! $account->hasRole('super_admin');
     }
 
     /** Accounts are deactivated, not deleted, so audit entries keep their names. */

@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Resources\Departments;
 
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\Department;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -20,6 +21,8 @@ use UnitEnum;
 
 class DepartmentResource extends Resource
 {
+    use ChecksPageAccess;
+
     protected static ?string $model = Department::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;

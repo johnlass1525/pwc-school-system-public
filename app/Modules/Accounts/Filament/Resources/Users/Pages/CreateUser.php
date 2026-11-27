@@ -22,10 +22,11 @@ class CreateUser extends CreateRecord
                 $data,
                 array_values($data['roles'] ?? []),
                 ($data['employee_id'] ?? null) ? (int) $data['employee_id'] : null,
+                UserResource::pagesFromForm($data),
             );
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(
-                collect($e->errors())->mapWithKeys(fn ($m, $field) => ["data.{$field}" => $m])->all()
+                collect($e->errors())->mapWithKeys(fn ($m, $field) => [$field === 'pages' ? 'data.'.UserResource::pageField('Settings') : "data.{$field}" => $m])->all()
             );
         }
     }

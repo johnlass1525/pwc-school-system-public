@@ -51,7 +51,7 @@ class EncodeGrades extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->can('registrar.grades');
+        return \App\Modules\Accounts\Support\PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.grades');
     }
 
     public function mount(): void
