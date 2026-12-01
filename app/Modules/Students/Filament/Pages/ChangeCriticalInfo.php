@@ -162,7 +162,7 @@ class ChangeCriticalInfo extends Page implements HasTable
                 $entry('r_regularity', 'Regularity', $s->regularity)->badge(),
                 $entry('r_entry', 'Entry status', $s->entry_status)->badge(),
                 $entry('r_admitted', 'Admitted', collect([$s->admitted_on?->format('M j, Y'), $s->entryTerm?->name])->filter()->implode(' · ') ?: null),
-                $entry('r_last_school', 'Last school attended', collect([$s->last_school, $s->last_school_year, $s->public_school ? 'public school' : null])->filter()->implode(' · ') ?: null),
+                $entry('r_last_school', 'Last school attended', collect([$s->last_school, $s->last_school_year, $s->public_school ? 'public school' : 'private school'])->filter()->implode(' · ') ?: null),
                 $entry('r_prev_course', 'Previous course', $s->previous_course),
                 $entry('r_status', 'Status', $s->status)->badge(),
                 $entry('r_remarks', 'Entry remarks', $s->entry_remarks),
@@ -254,7 +254,8 @@ class ChangeCriticalInfo extends Page implements HasTable
                     ...\App\Support\Forms\YearSemesterPicker::make('entry_term_id', \App\Support\Forms\YearSemesterPicker::terms(), 'Admitted in (semester)'),
                     TextInput::make('last_school')->label('Last school attended')->maxLength(255)->columnSpanFull(),
                     TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
-                    \Filament\Forms\Components\Toggle::make('public_school')->label('From a public school (SHS voucher tuition)'),
+                    ToggleButtons::make('public_school')->label('Last school (Senior High fees)')
+                        ->boolean(trueLabel: 'Public', falseLabel: 'Private')->icons([])->inline(),
                     TextInput::make('previous_course')->label('Previous course / strand')->maxLength(255),
                     TextInput::make('entry_remarks')->label('Remarks')->maxLength(255)->columnSpanFull()
                         ->placeholder('e.g. credentials: Form 138, TOR, honorable dismissal'),
@@ -365,7 +366,7 @@ class ChangeCriticalInfo extends Page implements HasTable
             'student_no' => 'Student ID', 'entry_status' => 'Entry status', 'regularity' => 'Regularity',
             'grade_level_id' => 'Year level', 'program_id' => 'Course', 'curriculum_id' => 'Curriculum',
             'admitted_on' => 'Admitted', 'entry_term_id' => 'Admitted in', 'last_school' => 'Last school',
-            'last_school_year' => 'S.Y. last attended', 'public_school' => 'From a public school', 'previous_course' => 'Previous course', 'entry_remarks' => 'Remarks',
+            'last_school_year' => 'S.Y. last attended', 'public_school' => 'Public school (1 = public, 0 = private)', 'previous_course' => 'Previous course', 'entry_remarks' => 'Remarks',
             'enrollment' => 'Enrollment corrected',
         ];
 

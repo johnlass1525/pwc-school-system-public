@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Loaded as the "All courses" list per grade level, charged once a school year; Senior High: the list of each
  * active strand (Academics, Tech Pro), and
- * the regular list only to students not from a public school, the "(Public)" list only to public school students.
+ * the regular list only to private school students, the "(Public)" list only to public school students.
  * SUM = summer term only. This replaces the earlier basic ed miscellaneous fees of these grade levels. Safe to re-run.
  */
 class BedMiscFees20262027Seeder extends Seeder

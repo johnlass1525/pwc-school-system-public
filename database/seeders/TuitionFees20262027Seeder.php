@@ -143,7 +143,7 @@ class TuitionFees20262027Seeder extends Seeder
             }
 
             // Basic ed: yearly tuition per grade level. Senior High: per strand (Academics, Tech Pro), regular for
-            // students not from a public school and (Public) for public school students.
+            // private school students and (Public) for public school students.
             $strands = self::seniorHighStrands();
             $shsKept = [];
             foreach (self::BASIC_ED as $code => $amount) {

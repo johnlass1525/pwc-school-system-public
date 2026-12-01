@@ -129,12 +129,12 @@ list (5,710.00). As decided by the school: the other Grade 11 / 12 lists (ABM, H
 Design), Sunday High and Ciudades are not used. The PDF has no Grade 12 "Tech Pro" / "Academics" lists, so Grade 12 has
 no miscellaneous fees yet. Loaded as the "All courses" list per grade level (all strands), charged once a school year;
 "Foreign Students Fee" only for foreign students; SUM = summer only. Senior High: the regular list only for students
-not from a public school (fee parameter "Only students not from a public school"), the (Public) list only for
+from a private school (fee parameter "Only private school students"), the (Public) list only for
 students from a public school.
 
 **Senior High fees per strand** (2026-12-01): Grade 11 / 12 tuition and miscellaneous fees are the own list of each
 active strand (Academics, Tech Pro), not the "All courses" list; the regular rows are "Only students not from a public
-school" and the (Public) rows "Only students from a public school". On the Fees page the **Year level** dropdown lists
+school students" and the (Public) rows "Only public school students". On the Fees page the **Year level** dropdown lists
 Senior High as "Grade 11 - Academics", "Grade 11 - Tech Pro", "Grade 12 - Academics", "Grade 12 - Tech Pro" (filter value
 "{level id}-{program id}"; choosing one also picks the strand); group headings and the subheading say the strand too.
 

@@ -19,7 +19,7 @@ enum FeeChargeTo: string implements HasLabel
     /** From a public school (Senior High "(Public)" tuition, SHS voucher). */
     case PublicSchool = 'public_school';
 
-    /** Not from a public school (the regular Senior High lists, when the "(Public)" list differs). */
+    /** From a private school (the regular Senior High lists; the "(Public)" lists are for public school students). */
     case NotPublicSchool = 'private_school';
 
     public function getLabel(): string
@@ -28,8 +28,8 @@ enum FeeChargeTo: string implements HasLabel
             self::New => 'Only new enrollees',
             self::Old => 'Only old students',
             self::Returnee => 'Only returnees',
-            self::PublicSchool => 'Only students from a public school (SHS voucher)',
-            self::NotPublicSchool => 'Only students not from a public school',
+            self::PublicSchool => 'Only public school students (SHS voucher)',
+            self::NotPublicSchool => 'Only private school students',
         };
     }
 
@@ -40,7 +40,7 @@ enum FeeChargeTo: string implements HasLabel
             self::Old => 'Old',
             self::Returnee => 'Returnee',
             self::PublicSchool => 'Public',
-            self::NotPublicSchool => 'Not public',
+            self::NotPublicSchool => 'Private',
         };
     }
 }
