@@ -22,4 +22,5 @@ Route::middleware('auth')->prefix('admin/fees-documents')->name('fees-documents.
     Route::get('receipt/{payment}', [FeesDocumentController::class, 'receipt'])->name('receipt');
     Route::get('statement/{student}', [FeesDocumentController::class, 'statement'])->name('statement');
     Route::get('collection', [FeesDocumentController::class, 'collection'])->name('collection');
+    Route::get('fee-list', [FeesDocumentController::class, 'feeList'])->name('fee-list');
 });

@@ -27,7 +27,7 @@ The sidebar has two groups right after **Admission**, following the old system's
 | | **Fee adjustments** | Discounts, scholarships / grants (amount or percent of tuition), added charges and refunds on a term account. |
 | | **Student ledger** | Like the old ledger page: SY-term, student ID, show ledger from start, only tuition / only non-tuition. Rows: Date, Particulars, Collected by, Debit, Credit, Balance, with OLD ACCOUNTS (earlier terms' balance). Print ledger. |
 | | **Daily cash collection** | Payments of a day (or range) by cashier and method, cancelled ORs shown apart. PDF. |
-| Fee maintenance | **Fees** | Fee table per school year. Tabs: Tuition fees, Miscellaneous fees, Other charges, Other school fees, School facilities fees. "Copy fees to another school year". |
+| Fee maintenance | **Fees** | Set up **per course / strand**: filters on top (School year, Course / strand, Year level, Semester), then tabs Tuition fees, Miscellaneous fees, Other charges (hands-on / subject fees are other charges linked to a subject), Other school fees, School facilities fees. Rows grouped by year level ("All year" first) with totals, and columns as the old Other Charges Maintenance page: fee, charge type, sem, charged to (new / old / returnee), once, foreign, yearly, optional. "All courses (default list)" in the course filter = fees with no course. New fee takes the filtered course / level / semester; fee names can be picked from existing ones. Actions: **Copy fees from another course** (or from the default list, chosen categories, optional % change; fees the course already has are skipped), row **Copy**, **Print list** (PDF like the old "List of miscellaneous fees / other charges" of a course), and "Copy all fees to another school year". |
 | | **Excluded subjects** | Subjects whose units are not charged tuition. |
 | | **Payment schemes** | Per school year: tuition discount %, downpayment upon enrollment, installments after the downpayment (label, due date, share). |
 
@@ -40,8 +40,11 @@ no., then the remaining installments = balance due split by the scheme's shares)
 Page 2: registration confirmation with the refund rules (`pdf/partials/registration-confirmation.blade.php`).
 
 ## Data
-- `fees`: school_year, category, name, basis (per_unit, fixed, per_subject), amount `decimal(12,2)`, optional
-  department / program / grade level (blank = all), subject (per-subject fees such as lab fees), `counts_as_tuition`, is_active.
+- `fees`: school_year, category, name, basis (per_unit, fixed = "per type", per_subject = hands-on), amount `decimal(12,2)`,
+  optional department / program (course) / grade level / `term_type` (semester) (blank = all), subject (hands-on fees),
+  parameters `charge_to` (new / old / returnee, blank = all), `foreign_only`, `yearly` (charged once a year),
+  `charged_once` (once even if several of its subjects are taken), `is_optional`, `counts_as_tuition`, is_active, remarks.
+- `assessments.optional_fee_ids`: optional fees ticked for that assessment (kept on re-assess).
 - `fee_excluded_subjects`: school_year + subject + reason.
 - `payment_schemes`: school_year, name, tuition discount %, downpayment, installments (label, due date, share).
 - `assessments` (one per enrollment) with `assessment_lines` and `assessment_installments`.
@@ -54,8 +57,14 @@ Page 2: registration confirmation with the refund rules (`pdf/partials/registrat
 - All money is `decimal(12,2)`; fees, schemes, assessments, adjustments, payments and PNs are audited.
 
 ## Rules
-- **Which fees apply.** Department, program and grade level blank or matching; for the same category + name (+ subject)
-  the most specific wins (program > grade level > department > all).
+- **Which fees apply.** Department, course, grade level and semester blank or matching. **Per-course lists:** a course
+  with any active fee of its own in a category (school year) is charged only its own fees in that category; a course
+  without its own fees there gets the "All courses" fees. For the same category + name (+ subject) the most specific
+  wins (program > grade level > department > all).
+- **Parameters.** Only new enrollees = no earlier enrollment here and not a returnee; only old students = enrolled here
+  in an earlier term; only returnees = entry status Returnee. Foreign only = nationality set and not Filipino. Yearly =
+  skipped when the same fee name was assessed on an earlier term of the same school year. Charged only once = one line
+  even when several of its subjects are carried. Optional = charged only when ticked on the Assessment page.
 - **Tuition units** = units carried (dropped / withdrawn left out), minus excluded subjects.
 - **Scheme discount** = percent of the tuition (tuition fees plus fees set as tuition).
 - **Installments**: the scheme's downpayment first, then the rest by the installment shares (last takes the rounding).
@@ -80,8 +89,19 @@ College 2026-2027 from the old system's Certification of Registration (BSIT 1st 
 19,797.00): tuition 550.00/unit (BSIT), 15 miscellaneous fees (3,390.00), other charges incl. BSIT membership,
 PSITS, program fee, and subject fees (ITCC 001 2,150.00; GECC 002 150.00; GEPE 001 Fitness Center 400.00).
 Scheme "Installment": downpayment 2,500.00, then Prelim / Midterm / Finals equal.
-**To confirm:** whether tuition and the BSIT fees differ for other courses / the regular program, which subject the
-Fitness Center fee belongs to, and the cash payment discount.
+The seeder loads this list as the own list of each BSIT program. In the live database (2026-12-01 migration) each
+course that already had fees of its own in a category got a copy of the default list for that category, so totals did
+not change; BSIT miscellaneous fees still come from the default list until BSIT gets its own.
+**BSIT (regular) 2026-2027** (`database/seeders/BsitFees20262027Seeder.php`, loaded 2026-12-01), from the old
+system's "List of miscellaneous fees / other charges 2026-2027, BSIT": its own miscellaneous list (15 fees, 5,877.00)
+and other charges (21 general, 4th year Alumni / Graduation 1st sem, 5th year Retreat, 33 hands-on fees linked to
+subjects), with the old list's parameters (yearly, only new, only foreign, 1st sem). BSIT - EP keeps the evening list.
+Hands-on fees whose subject isn't in the subject list yet are not loaded (`SKIPPED_HANDS_ON`: Advance Computer, Advance
+Database Systems 1/2, Contact Center, Database Management 2, Final Defense - Research 2, Final Defense Fee, Introduction
+to Computer Education, Proposal Defense Fee (SAD), Proposal Defense Fee: Capstone Project, Proposal Defense: Software
+Engineering, Systems Analysis and Design, Visual Graphics and Computer Animation).
+**To confirm:** amounts read from a screenshot (check against the printed list); Fitness Center Fee = GEPE 001 / 2 =
+GEPE 002 and Introduction to HCI = ITPC 021 (matched by name); the cash payment discount.
 
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,

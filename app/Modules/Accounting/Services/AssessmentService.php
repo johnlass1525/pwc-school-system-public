@@ -5,6 +5,9 @@ namespace App\Modules\Accounting\Services;
 use App\Models\User;
 use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Enums\FeeChargeTo;
+use App\Modules\Accounting\Models\AssessmentLine;
+use App\Modules\Students\Enums\EntryStatus;
 use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\FeeExcludedSubject;
@@ -26,28 +29,82 @@ class AssessmentService
     public function __construct(private ChangeOfSubjectsService $subjects) {}
 
     /**
-     * Active fees of the enrollment's school year that match its department, program and grade level.
-     * For the same category + name (+ subject) only the most specific fee is kept.
+     * Active fees of the enrollment's school year that match its department, course / strand, grade level,
+     * semester and student (new / old / returnee, foreign). A course that has fees of its own in a category
+     * uses only its own list for that category; otherwise the "all courses" fees apply. For the same
+     * category + name (+ subject) only the most specific fee is kept. Optional fees are included here;
+     * compute() charges only the ones chosen.
      *
      * @return Collection<int, Fee>
      */
     public function applicableFees(Enrollment $enrollment): Collection
     {
-        $enrollment->loadMissing(['term', 'gradeLevel']);
+        $enrollment->loadMissing(['term', 'gradeLevel', 'student']);
         $department = $enrollment->gradeLevel?->department;
+        $yearId = $enrollment->term->school_year_id;
+        $foreign = (bool) $enrollment->student?->isForeign();
+
+        $ownCategories = $enrollment->program_id ? Fee::query()
+            ->where('school_year_id', $yearId)->where('is_active', true)->where('program_id', $enrollment->program_id)
+            ->get(['category'])->map(fn (Fee $fee) => $fee->category->value)->unique()->all() : [];
 
         return Fee::query()
             ->with(['subject', 'program', 'gradeLevel'])
-            ->where('school_year_id', $enrollment->term->school_year_id)
+            ->where('school_year_id', $yearId)
             ->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('department')->orWhere('department', $department?->value))
             ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $enrollment->program_id))
             ->where(fn ($q) => $q->whereNull('grade_level_id')->orWhere('grade_level_id', $enrollment->grade_level_id))
+            ->where(fn ($q) => $q->whereNull('term_type')->orWhere('term_type', $enrollment->term->type?->value))
             ->get()
+            ->reject(fn (Fee $fee) => $fee->program_id === null && in_array($fee->category->value, $ownCategories, true))
+            ->filter(fn (Fee $fee) => (! $fee->charge_to || $this->chargedTo($enrollment, $fee->charge_to)) && (! $fee->foreign_only || $foreign))
             ->groupBy(fn (Fee $fee) => $fee->category->value.'|'.mb_strtolower(trim($fee->name)).'|'.$fee->subject_id)
             ->map(fn (Collection $same) => $same->sortByDesc(fn (Fee $fee) => self::specificity($fee))->first())
             ->sortBy(fn (Fee $fee) => [array_search($fee->category, FeeCategory::cases(), true), $fee->basis === FeeBasis::PerSubject ? 1 : 0, mb_strtolower($fee->name)])
             ->values();
+    }
+
+    /** Optional fees that may be added to this enrollment's assessment. @return Collection<int, Fee> */
+    public function optionalFees(Enrollment $enrollment): Collection
+    {
+        return $this->applicableFees($enrollment)->filter(fn (Fee $fee) => $fee->is_optional)->values();
+    }
+
+    /** Enrolled here in an earlier term (old student). */
+    public function isOldStudent(Enrollment $enrollment): bool
+    {
+        return Enrollment::query()->where('student_id', $enrollment->student_id)->where('term_id', '<', $enrollment->term_id)->exists();
+    }
+
+    /** Does the student fall under "only new enrollees / old students / returnees"? */
+    public function chargedTo(Enrollment $enrollment, FeeChargeTo $to): bool
+    {
+        $returnee = $enrollment->student?->entry_status === EntryStatus::Returnee;
+
+        return match ($to) {
+            FeeChargeTo::New => ! $returnee && ! $this->isOldStudent($enrollment),
+            FeeChargeTo::Old => $this->isOldStudent($enrollment),
+            FeeChargeTo::Returnee => $returnee,
+        };
+    }
+
+    /**
+     * Names of fees already assessed on the student's earlier enrollments of the same school year
+     * (for fees charged once a year).
+     *
+     * @return array<int, string>
+     */
+    private function chargedEarlierThisYear(Enrollment $enrollment): array
+    {
+        return AssessmentLine::query()
+            ->with('fee')
+            ->whereHas('assessment.enrollment', fn ($q) => $q->where('student_id', $enrollment->student_id)
+                ->where('term_id', '<', $enrollment->term_id)
+                ->whereHas('term', fn ($t) => $t->where('school_year_id', $enrollment->term->school_year_id)))
+            ->get()
+            ->map(fn (AssessmentLine $line) => mb_strtolower(trim((string) $line->fee?->name)))
+            ->filter()->unique()->values()->all();
     }
 
     private static function specificity(Fee $fee): int
@@ -116,14 +173,26 @@ class AssessmentService
      *
      * @return array{units: float, lines: array<int, array<string, mixed>>, gross: float, tuition_total: float, discount: float, net: float, installments: array<int, array<string, mixed>>}
      */
-    public function compute(Enrollment $enrollment, ?PaymentScheme $scheme = null): array
+    public function compute(Enrollment $enrollment, ?PaymentScheme $scheme = null, ?array $optionalFeeIds = null): array
     {
         $carried = $this->carriedSubjects($enrollment);
         $units = $this->tuitionUnits($enrollment, $carried);
         $carriedIds = $carried->pluck('subject_id')->all();
+        $optionalFeeIds = array_map('intval', $optionalFeeIds
+            ?? Assessment::query()->where('enrollment_id', $enrollment->id)->first()?->optional_fee_ids
+            ?? []);
+        $fees = $this->applicableFees($enrollment);
+        $earlier = $fees->contains(fn (Fee $fee) => $fee->yearly) ? $this->chargedEarlierThisYear($enrollment) : [];
+        $once = [];
         $lines = [];
 
-        foreach ($this->applicableFees($enrollment) as $fee) {
+        foreach ($fees as $fee) {
+            $name = mb_strtolower(trim($fee->name));
+            if (($fee->is_optional && ! in_array($fee->id, $optionalFeeIds, true))
+                || ($fee->yearly && in_array($name, $earlier, true))) {
+                continue;
+            }
+
             [$quantity, $description] = match ($fee->basis) {
                 FeeBasis::PerUnit => [$units, "{$fee->name} ({$this->units($units)} units × ".number_format((float) $fee->amount, 2).')'],
                 FeeBasis::Fixed => [1.0, $fee->name],
@@ -131,6 +200,15 @@ class AssessmentService
             };
             if ($quantity <= 0) {
                 continue;
+            }
+
+            // Charged only once even when several of its subjects are taken (e.g. laboratory deposit).
+            if ($fee->charged_once) {
+                if (isset($once[$name])) {
+                    continue;
+                }
+                $once[$name] = true;
+                $description = $fee->name;
             }
 
             $lines[] = [
@@ -220,21 +298,25 @@ class AssessmentService
     }
 
     /** Save (or redo) the assessment. Payments and adjustments are kept. */
-    public function assess(Enrollment $enrollment, ?PaymentScheme $scheme, ?User $by = null): Assessment
+    public function assess(Enrollment $enrollment, ?PaymentScheme $scheme, ?User $by = null, ?array $optionalFeeIds = null): Assessment
     {
+        $optionalFeeIds ??= Assessment::query()->where('enrollment_id', $enrollment->id)->first()?->optional_fee_ids ?? [];
+        $optionalFeeIds = array_values(array_intersect(array_map('intval', $optionalFeeIds), $this->optionalFees($enrollment)->pluck('id')->all()));
+
         if ($scheme && $scheme->school_year_id !== $enrollment->term->school_year_id) {
             throw ValidationException::withMessages(['payment_scheme_id' => 'This payment scheme belongs to another school year.']);
         }
 
-        $result = $this->compute($enrollment, $scheme);
+        $result = $this->compute($enrollment, $scheme, $optionalFeeIds);
         if ($result['lines'] === []) {
             throw ValidationException::withMessages(['payment_scheme_id' => 'No fees apply to this enrollment. Set up the fees of '.$enrollment->term->schoolYear->name.' in Fee maintenance first.']);
         }
 
-        return DB::transaction(function () use ($enrollment, $scheme, $by, $result) {
+        return DB::transaction(function () use ($enrollment, $scheme, $by, $result, $optionalFeeIds) {
             $assessment = Assessment::query()->firstOrNew(['enrollment_id' => $enrollment->id]);
             $assessment->fill([
                 'payment_scheme_id' => $scheme?->id,
+                'optional_fee_ids' => $optionalFeeIds,
                 'tuition_units' => $result['units'],
                 'gross' => $result['gross'],
                 'tuition_total' => $result['tuition_total'],

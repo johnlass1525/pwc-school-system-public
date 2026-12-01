@@ -17,8 +17,8 @@ use Illuminate\Database\Seeder;
  * 1st-year BSIT (Evening Program) student, 1st Semester (E:\assessment.pdf, total 19,797.00).
  *
  * Assumptions (to confirm with the accounting office):
- * - Tuition 550.00 per unit and the BSIT fees (membership, PSITS, program fee) apply to BSIT,
- *   regular and evening; the other fees apply to all College students.
+ * - The whole list (tuition 550.00 per unit, miscellaneous, other charges, BSIT fees, subject fees) is
+ *   loaded as the own list of each BSIT program, regular and evening; edit each course on the Fees page.
  * - "Fitness Center Fee 1" is charged on GEPE 001 (Movement Enhancement).
  * Safe to re-run: existing fees are left alone.
  */
@@ -65,25 +65,21 @@ class FeeTable20262027Seeder extends Seeder
             Fee::query()->firstOrCreate(['school_year_id' => $year->id, ...$match], ['is_active' => true, ...$values]);
         };
 
+        // Fees are set up per course: each BSIT program gets its own full list.
         foreach ($bsit as $programId) {
-            $fee(['category' => FeeCategory::Tuition, 'name' => 'Tuition', 'department' => $college, 'program_id' => $programId],
-                ['basis' => FeeBasis::PerUnit, 'amount' => 550]);
-            foreach (self::BSIT_CHARGES as $name => $amount) {
-                $fee(['category' => FeeCategory::OtherCharge, 'name' => $name, 'department' => $college, 'program_id' => $programId],
-                    ['basis' => FeeBasis::Fixed, 'amount' => $amount]);
+            $course = ['department' => $college, 'program_id' => $programId];
+            $fee(['category' => FeeCategory::Tuition, 'name' => 'Tuition', ...$course], ['basis' => FeeBasis::PerUnit, 'amount' => 550]);
+            foreach (self::MISCELLANEOUS as $name => $amount) {
+                $fee(['category' => FeeCategory::Miscellaneous, 'name' => $name, ...$course], ['basis' => FeeBasis::Fixed, 'amount' => $amount]);
             }
-        }
-
-        foreach (self::MISCELLANEOUS as $name => $amount) {
-            $fee(['category' => FeeCategory::Miscellaneous, 'name' => $name, 'department' => $college], ['basis' => FeeBasis::Fixed, 'amount' => $amount]);
-        }
-        foreach (self::OTHER_CHARGES as $name => $amount) {
-            $fee(['category' => FeeCategory::OtherCharge, 'name' => $name, 'department' => $college], ['basis' => FeeBasis::Fixed, 'amount' => $amount]);
-        }
-        foreach (self::SUBJECT_FEES as $code => [$name, $amount]) {
-            if ($subjectId = Subject::query()->where('code', $code)->value('id')) {
-                $fee(['category' => FeeCategory::OtherCharge, 'name' => $name, 'subject_id' => $subjectId, 'department' => $college],
-                    ['basis' => FeeBasis::PerSubject, 'amount' => $amount]);
+            foreach ([...self::OTHER_CHARGES, ...self::BSIT_CHARGES] as $name => $amount) {
+                $fee(['category' => FeeCategory::OtherCharge, 'name' => $name, ...$course], ['basis' => FeeBasis::Fixed, 'amount' => $amount]);
+            }
+            foreach (self::SUBJECT_FEES as $code => [$name, $amount]) {
+                if ($subjectId = Subject::query()->where('code', $code)->value('id')) {
+                    $fee(['category' => FeeCategory::OtherCharge, 'name' => $name, 'subject_id' => $subjectId, ...$course],
+                        ['basis' => FeeBasis::PerSubject, 'amount' => $amount]);
+                }
             }
         }
 

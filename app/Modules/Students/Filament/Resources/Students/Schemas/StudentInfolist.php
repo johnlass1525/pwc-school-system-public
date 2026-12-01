@@ -23,6 +23,7 @@ class StudentInfolist
                         TextEntry::make('status')->badge(),
                         TextEntry::make('full_name')->label('Name')->columnSpan(2),
                         TextEntry::make('sex'),
+                        TextEntry::make('nationality')->placeholder('Filipino'),
                         TextEntry::make('birthdate')->date('F j, Y')->placeholder('-'),
                         TextEntry::make('age')
                             ->state(fn ($record) => $record->birthdate?->age)

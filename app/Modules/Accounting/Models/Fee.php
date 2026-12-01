@@ -4,6 +4,8 @@ namespace App\Modules\Accounting\Models;
 
 use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Enums\FeeChargeTo;
+use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Accounting\Policies\FeesPolicy;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\GradeLevel;
@@ -17,7 +19,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-/** One line of the fee table of a school year. Blank department / program / grade level = all. */
+/**
+ * One line of the fee table of a school year. Blank department / program / grade level / semester = all.
+ * A course with fees of its own in a category uses only those (its own list) for that category.
+ */
 #[UsePolicy(FeesPolicy::class)]
 class Fee extends Model implements AuditableContract
 {
@@ -26,6 +31,7 @@ class Fee extends Model implements AuditableContract
     protected $fillable = [
         'school_year_id', 'category', 'name', 'basis', 'amount', 'department', 'program_id', 'grade_level_id',
         'subject_id', 'counts_as_tuition', 'is_active',
+        'term_type', 'charge_to', 'foreign_only', 'yearly', 'charged_once', 'is_optional', 'remarks',
     ];
 
     protected function casts(): array
@@ -37,6 +43,12 @@ class Fee extends Model implements AuditableContract
             'amount' => 'decimal:2',
             'counts_as_tuition' => 'boolean',
             'is_active' => 'boolean',
+            'term_type' => TermType::class,
+            'charge_to' => FeeChargeTo::class,
+            'foreign_only' => 'boolean',
+            'yearly' => 'boolean',
+            'charged_once' => 'boolean',
+            'is_optional' => 'boolean',
         ];
     }
 

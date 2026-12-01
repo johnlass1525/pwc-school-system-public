@@ -10,6 +10,7 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -55,14 +56,22 @@ class Assessment extends Page
 
     public function mount(): void
     {
-        $this->form->fill([...$this->pickerDefaults(), 'payment_scheme_id' => null]);
+        $this->form->fill([...$this->pickerDefaults(), 'payment_scheme_id' => null, 'optional_fee_ids' => []]);
         $this->data['payment_scheme_id'] = $this->saved()?->payment_scheme_id;
+        $this->data['optional_fee_ids'] = array_map('strval', $this->saved()?->optional_fee_ids ?? []);
     }
 
     protected function afterPick(): void
     {
         $this->forget();
         $this->data['payment_scheme_id'] = $this->saved()?->payment_scheme_id;
+        $this->data['optional_fee_ids'] = array_map('strval', $this->saved()?->optional_fee_ids ?? []);
+    }
+
+    /** @return array<int, int> optional fees ticked on the page */
+    private function optionalFeeIds(): array
+    {
+        return array_map('intval', array_values($this->data['optional_fee_ids'] ?? []));
     }
 
     public function saved(): ?AssessmentModel
@@ -103,6 +112,15 @@ class Assessment extends Page
                             ->mapWithKeys(fn (PaymentScheme $s) => [$s->id => $s->name.((float) $s->tuition_discount_percent > 0 ? " ({$s->tuition_discount_percent}% off tuition)" : '')]) : [])
                         ->live()
                         ->disabled(! self::canAssess()),
+                    CheckboxList::make('optional_fee_ids')
+                        ->label('Optional fees')
+                        ->helperText('Charged only when ticked.')
+                        ->options(fn () => ($e = $this->enrollment()) ? app(AssessmentService::class)->optionalFees($e)
+                            ->mapWithKeys(fn ($fee) => [(string) $fee->id => $fee->name.' (₱'.number_format((float) $fee->amount, 2).')'])->all() : [])
+                        ->visible(fn () => ($e = $this->enrollment()) && app(AssessmentService::class)->optionalFees($e)->isNotEmpty())
+                        ->columns(2)
+                        ->live()
+                        ->disabled(! self::canAssess()),
                     View::make('accounting::assessment-preview')
                         ->viewData(fn () => $this->previewData()),
                 ]),
@@ -117,8 +135,8 @@ class Assessment extends Page
             return ['result' => null];
         }
 
-        return $this->remember('preview:'.$e->id.':'.($this->data['payment_scheme_id'] ?? ''), fn () => [
-            'result' => app(AssessmentService::class)->compute($e, $this->scheme()),
+        return $this->remember('preview:'.$e->id.':'.($this->data['payment_scheme_id'] ?? '').':'.implode(',', $this->optionalFeeIds()), fn () => [
+            'result' => app(AssessmentService::class)->compute($e, $this->scheme(), $this->optionalFeeIds()),
             'saved' => $this->saved(),
             'account' => $this->saved() ? app(LedgerService::class)->account($e) : null,
             'subjects' => app(AssessmentService::class)->carriedSubjects($e),
@@ -162,7 +180,7 @@ class Assessment extends Page
         abort_unless($enrollment !== null, 404);
 
         try {
-            $saved = app(AssessmentService::class)->assess($enrollment, $this->scheme());
+            $saved = app(AssessmentService::class)->assess($enrollment, $this->scheme(), null, $this->optionalFeeIds());
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $field) => ["data.{$field}" => $m])->all());
         }

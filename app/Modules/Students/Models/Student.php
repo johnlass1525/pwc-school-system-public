@@ -32,7 +32,7 @@ class Student extends Model implements AuditableContract
 
     /** student_no is issued by StudentNumberService, never typed in. */
     protected $fillable = [
-        'lrn', 'program_id', 'curriculum_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
+        'lrn', 'program_id', 'curriculum_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex', 'nationality',
         'address', 'contact_no', 'email', 'photo_path', 'status',
         // School record (changed later only via Admission > Change critical info.)
         'entry_status', 'regularity', 'grade_level_id', 'admitted_on', 'entry_term_id',
@@ -91,6 +91,14 @@ class Student extends Model implements AuditableContract
     public function recordChanges(): HasMany
     {
         return $this->hasMany(StudentRecordChange::class)->latest('id');
+    }
+
+    /** Nationality set and not Filipino (fees charged only to foreign students). */
+    public function isForeign(): bool
+    {
+        $nationality = mb_strtolower(trim((string) $this->nationality));
+
+        return $nationality !== '' && ! in_array($nationality, ['filipino', 'filipina', 'philippine', 'philippines'], true);
     }
 
     public function enrollments(): HasMany

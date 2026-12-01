@@ -15,8 +15,8 @@ enum FeeBasis: string implements HasLabel
     {
         return match ($this) {
             self::PerUnit => 'Per unit',
-            self::Fixed => 'Fixed amount',
-            self::PerSubject => 'Per subject taken',
+            self::Fixed => 'Fixed amount (per type)',
+            self::PerSubject => 'Per subject taken (hands-on)',
         };
     }
 }

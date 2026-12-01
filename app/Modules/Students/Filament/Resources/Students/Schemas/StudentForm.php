@@ -93,6 +93,12 @@ class StudentForm
                         TextInput::make('suffix')->maxLength(10)->placeholder('Jr., III'),
                         Select::make('sex')->options(Sex::class)->required(),
                         DatePicker::make('birthdate')->maxDate(now())->columnSpan(2),
+                        TextInput::make('nationality')
+                            ->maxLength(60)
+                            ->placeholder('Filipino')
+                            ->datalist(['Filipino', 'American', 'Chinese', 'Indian', 'Indonesian', 'Japanese', 'Korean', 'Nigerian'])
+                            ->helperText('Leave blank for Filipino.')
+                            ->columnSpan(2),
                         TextInput::make('lrn')
                             ->label('LRN')
                             ->helperText('12-digit DepEd Learner Reference Number')

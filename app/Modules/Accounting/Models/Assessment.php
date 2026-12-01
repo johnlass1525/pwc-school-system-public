@@ -16,12 +16,13 @@ class Assessment extends Model implements AuditableContract
     use Auditable;
 
     protected $fillable = [
-        'enrollment_id', 'payment_scheme_id', 'tuition_units', 'gross', 'tuition_total', 'discount', 'net', 'assessed_by', 'assessed_at',
+        'enrollment_id', 'payment_scheme_id', 'optional_fee_ids', 'tuition_units', 'gross', 'tuition_total', 'discount', 'net', 'assessed_by', 'assessed_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'optional_fee_ids' => 'array',
             'tuition_units' => 'decimal:1',
             'gross' => 'decimal:2',
             'tuition_total' => 'decimal:2',

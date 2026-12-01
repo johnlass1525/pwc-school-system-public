@@ -25,4 +25,9 @@ class AssessmentLine extends Model
     {
         return $this->belongsTo(Assessment::class);
     }
+
+    public function fee(): BelongsTo
+    {
+        return $this->belongsTo(Fee::class)->withTrashed();
+    }
 }

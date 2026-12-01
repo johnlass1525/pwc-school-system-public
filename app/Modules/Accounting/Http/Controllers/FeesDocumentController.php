@@ -9,7 +9,12 @@ use App\Modules\Accounting\Filament\Pages\StudentLedger;
 use App\Modules\Accounting\Enums\LineKind;
 use App\Modules\Accounting\Enums\PaymentStatus;
 use App\Modules\Accounting\Models\Assessment;
+use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
+use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\FeeAdjustment;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounting\Models\PaymentLine;
 use App\Modules\Accounting\Services\AssessmentService;
@@ -99,6 +104,33 @@ class FeesDocumentController extends Controller
             'to' => $to,
             'cashierName' => $cashier ? \App\Models\User::query()->whereKey($cashier)->value('name') : null,
         ], orientation: 'landscape')->stream("collection-{$from}-{$to}.pdf");
+    }
+
+    /** List of fees of a course (or the "All courses" default list), by category and year level, as in the old system. */
+    public function feeList(): Response
+    {
+        abort_unless(FeeResource::canAccess(), 403);
+        $year = SchoolYear::query()->findOrFail(request()->integer('school_year') ?: FeeResource::currentSchoolYearId());
+        $course = (string) request()->query('course', FeeResource::DEFAULT_LIST);
+        $program = $course !== FeeResource::DEFAULT_LIST ? Program::query()->findOrFail((int) $course) : null;
+        $category = FeeCategory::tryFrom((string) request()->query('category'));
+
+        $groups = Fee::query()->with(['subject', 'gradeLevel'])
+            ->where('school_year_id', $year->id)
+            ->where('is_active', true)
+            ->when($program, fn ($q) => $q->where('program_id', $program->id), fn ($q) => $q->whereNull('program_id'))
+            ->when($category, fn ($q) => $q->where('category', $category))
+            ->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id')->orderBy('name')
+            ->get()
+            ->sortBy(fn (Fee $fee) => array_search($fee->category, FeeCategory::cases(), true))
+            ->groupBy(fn (Fee $fee) => $fee->category->value)
+            ->map(fn ($fees) => $fees->groupBy(fn (Fee $fee) => mb_strtoupper($fee->gradeLevel?->name ?? 'All year')));
+
+        return $this->pdf('accounting::pdf.fee-list', [
+            'year' => $year,
+            'course' => $program ? mb_strtoupper($program->name) : 'ALL COURSES (DEFAULT LIST)',
+            'groups' => $groups,
+        ], orientation: 'landscape')->stream(Str::slug('fees-'.$year->name.'-'.($program?->code ?? 'all-courses')).'.pdf');
     }
 
     /** @param  array<string, mixed>  $data */
