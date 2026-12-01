@@ -90,6 +90,7 @@ final class PageAccess
         'fees.fees' => ['Fees (tuition, misc., other charges)', 'Fee maintenance', FeeResource::class, ['fees.view', 'fees.setup']],
         'fees.excluded_subjects' => ['Excluded subjects', 'Fee maintenance', ExcludedSubjectResource::class, ['fees.view', 'fees.setup']],
         'fees.payment_schemes' => ['Payment schemes', 'Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
+        'fees.educational_assistance' => ['Fee adjustment types', 'Fee maintenance', \App\Modules\Accounting\Filament\Resources\EducationalAssistances\EducationalAssistanceResource::class, ['fees.view', 'fees.setup']],
         'fees.payment_modification' => ['Payment modification', 'Fee maintenance', PaymentModification::class, ['fees.view', 'fees.modify']],
 
         'accounts.users' => ['User accounts', 'Settings', UserResource::class, ['accounts.manage']],

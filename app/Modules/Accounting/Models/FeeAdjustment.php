@@ -19,16 +19,21 @@ class FeeAdjustment extends Model implements AuditableContract
 {
     use Auditable, SoftDeletes;
 
-    protected $fillable = ['enrollment_id', 'type', 'description', 'amount', 'percent', 'reason', 'adjusted_on', 'adjusted_by'];
+    protected $fillable = ['enrollment_id', 'educational_assistance_id', 'basis', 'type', 'description', 'amount', 'percent', 'reason', 'adjusted_on', 'adjusted_by'];
 
     protected function casts(): array
     {
-        return ['type' => AdjustmentType::class, 'amount' => 'decimal:2', 'percent' => 'decimal:4', 'adjusted_on' => 'date'];
+        return ['type' => AdjustmentType::class, 'amount' => 'decimal:2', 'percent' => 'decimal:4', 'adjusted_on' => 'date', 'basis' => \App\Modules\Accounting\Enums\DiscountBasis::class];
     }
 
     public function enrollment(): BelongsTo
     {
         return $this->belongsTo(Enrollment::class);
+    }
+
+    public function assistance(): BelongsTo
+    {
+        return $this->belongsTo(EducationalAssistance::class, 'educational_assistance_id')->withTrashed();
     }
 
     public function adjuster(): BelongsTo

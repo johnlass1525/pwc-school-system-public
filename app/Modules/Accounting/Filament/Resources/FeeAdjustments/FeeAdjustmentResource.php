@@ -3,7 +3,13 @@
 namespace App\Modules\Accounting\Filament\Resources\FeeAdjustments;
 
 use App\Modules\Accounting\Enums\AdjustmentType;
+use App\Modules\Accounting\Enums\DiscountBasis;
+use App\Modules\Accounting\Models\EducationalAssistance;
 use App\Modules\Accounting\Models\FeeAdjustment;
+use App\Modules\Accounting\Services\FeeAdjustmentService;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Students\Models\Student;
@@ -51,6 +57,70 @@ class FeeAdjustmentResource extends Resource
         return YearSemesterPicker::enrollments(fn (Get $get) => Enrollment::query()->with('term.schoolYear')->where('student_id', $get('student_id') ?? 0)->get());
     }
 
+    /**
+     * Fill the amount from the percent (and the rest from the educational assistance) before saving; a problem is
+     * shown as a notification and keeps the modal open.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function prepare(array $data, ?FeeAdjustment $record, \Filament\Actions\Action $action): array
+    {
+        try {
+            return app(FeeAdjustmentService::class)->prepare($data, $record);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            \Filament\Notifications\Notification::make()->danger()->title('Not saved')->body(collect($e->errors())->flatten()->first())->send();
+            $action->halt();
+        }
+
+        return $data;
+    }
+
+    private static function enrollment(Get $get): ?Enrollment
+    {
+        $id = $get('enrollment_id');
+
+        return $id ? Enrollment::query()->with(['student', 'program', 'curriculum', 'gradeLevel', 'term'])->find($id) : null;
+    }
+
+    private static function chosenType(Get $get): ?EducationalAssistance
+    {
+        $id = $get('educational_assistance_id');
+
+        return $id ? EducationalAssistance::withTrashed()->find($id) : null;
+    }
+
+    private static function isCredit(Get $get): bool
+    {
+        $type = $get('type');
+
+        return ($type instanceof AdjustmentType ? $type : AdjustmentType::tryFrom((string) $type))?->isCredit() ?? true;
+    }
+
+    /** @return array<string, mixed> */
+    private static function summaryData(Get $get, ?FeeAdjustment $record): array
+    {
+        $e = self::enrollment($get);
+        if (! $e) {
+            return ['summary' => null, 'existing' => collect(), 'new' => 0.0];
+        }
+        $service = app(FeeAdjustmentService::class);
+        $basis = DiscountBasis::tryFrom((string) ($get('basis') instanceof DiscountBasis ? $get('basis')->value : $get('basis'))) ?? DiscountBasis::Tuition;
+        $type = self::chosenType($get);
+        $new = match (true) {
+            ! self::isCredit($get) => 0.0,
+            $type?->isFixed() => round(min((float) $type->fixed_amount, $service->base($e, $type->basis)), 2),
+            (float) $get('percent') > 0 => $service->amountFor($e, (float) $get('percent'), $basis),
+            default => 0.0,
+        };
+
+        return [
+            'summary' => $service->summary($e, $new, $record?->id),
+            'existing' => $service->discounts($e, $record?->id),
+            'new' => $new,
+        ];
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(['default' => 1, 'md' => 2])->components([
@@ -73,21 +143,60 @@ class FeeAdjustmentResource extends Resource
                 })
                 ->disabledOn('edit'),
             ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', self::enrollmentItems()),
-                fn (Select $semester) => $semester->required()->disabledOn('edit')),
-            Select::make('type')->options(AdjustmentType::class)->required()->default(AdjustmentType::Discount->value),
-            TextInput::make('percent')
-                ->label('Percent of tuition (optional)')
-                ->helperText('E.g. 100 for a full tuition grant. Fills in the amount from the saved assessment.')
-                ->numeric()->minValue(0.0001)->maxValue(100)->suffix('%')
-                ->live(onBlur: true)
-                ->afterStateUpdated(function (Get $get, Set $set, $state) {
-                    $tuition = (float) \App\Modules\Accounting\Models\Assessment::query()->where('enrollment_id', $get('enrollment_id'))->value('tuition_total');
-                    if ($state !== null && $state !== '' && $tuition > 0) {
-                        $set('amount', round($tuition * (float) $state / 100, 2));
+                fn (Select $semester) => $semester->required()->live()->disabledOn('edit')),
+            Text::make(fn (Get $get) => ($e = self::enrollment($get))
+                    ? 'Student: '.mb_strtoupper($e->student->full_name).' · Course / major: '.($e->program ? "{$e->program->code} - {$e->program->name}" : '-')
+                        .($e->curriculum?->major ? " / {$e->curriculum->major}" : '').' · Year: '.$e->gradeLevel->name
+                    : '')
+                ->visible(fn (Get $get) => self::enrollment($get) !== null)
+                ->columnSpanFull(),
+            ToggleButtons::make('type')->options(AdjustmentType::class)->inline()->required()->live()->default(AdjustmentType::Discount->value)->columnSpanFull(),
+            Select::make('educational_assistance_id')
+                ->label('Fee adjustment type')
+                ->placeholder('Select (or enter the percent below)')
+                ->options(fn () => EducationalAssistance::query()->where('is_active', true)->orderBy('name')->orderBy('sub_assistance')->get()
+                    ->mapWithKeys(fn (EducationalAssistance $a) => [$a->id => $a->label()])->all())
+                ->searchable()
+                ->live()
+                ->afterStateUpdated(function (Set $set, $state) {
+                    if ($a = $state ? EducationalAssistance::query()->find($state) : null) {
+                        $set('type', $a->type->value);
+                        $set('percent', $a->isFixed() ? null : (float) $a->percent);
+                        $set('basis', $a->basis->value);
+                        $set('description', trim($a->name.($a->sub_assistance ? " - {$a->sub_assistance}" : '')));
                     }
-                }),
-            TextInput::make('amount')->numeric()->required()->minValue(0.01)->maxValue(9999999999.99)->prefix('₱'),
-            TextInput::make('description')->required()->maxLength(255)->placeholder('Sibling discount')->columnSpanFull(),
+                })
+                ->visible(fn (Get $get) => self::isCredit($get))
+                ->helperText(fn (Get $get) => ($t = self::chosenType($get)) && $t->isFixed()
+                    ? 'Fixed amount: '.$t->discountLabel().' on the '.mb_strtolower($t->basis->getLabel()).'.'
+                    : 'Set up the list with "New adjustment type" or on Fee maintenance → Fee adjustment types.')
+                ->columnSpanFull(),
+            TextInput::make('percent')
+                ->label('Percent')
+                ->numeric()->minValue(0.0001)->maxValue(100)->suffix('%')
+                ->required(fn (Get $get) => self::isCredit($get) && ! self::chosenType($get)?->isFixed())
+                ->disabled(fn (Get $get) => filled($get('educational_assistance_id')))
+                ->dehydrated()
+                ->live(onBlur: true)
+                ->visible(fn (Get $get) => self::isCredit($get) && ! self::chosenType($get)?->isFixed()),
+            Select::make('basis')
+                ->label('Discount on')
+                ->options(DiscountBasis::class)
+                ->default(DiscountBasis::Tuition->value)
+                ->required(fn (Get $get) => self::isCredit($get))
+                ->disabled(fn (Get $get) => filled($get('educational_assistance_id')))
+                ->dehydrated()
+                ->live()
+                ->visible(fn (Get $get) => self::isCredit($get)),
+            TextInput::make('amount')->numeric()->minValue(0.01)->maxValue(9999999999.99)->prefix('₱')
+                ->required(fn (Get $get) => ! self::isCredit($get))
+                ->visible(fn (Get $get) => ! self::isCredit($get))
+                ->helperText('Added charges and refunds are entered as an amount.'),
+            View::make('accounting::adjustment-summary')
+                ->viewData(fn (Get $get, ?FeeAdjustment $record) => self::summaryData($get, $record))
+                ->columnSpanFull(),
+            TextInput::make('description')->maxLength(255)->placeholder('Filled from the educational assistance')->columnSpanFull()
+                ->required(fn (Get $get) => ! self::isCredit($get)),
             TextInput::make('reason')->label('Reason / reference')->maxLength(255)->placeholder('Approved by the President, memo 2026-14'),
             DatePicker::make('adjusted_on')->label('Date')->required()->default(today())->maxDate(today()),
         ]);
@@ -106,6 +215,11 @@ class FeeAdjustmentResource extends Resource
                 TextColumn::make('enrollment.term.name')->label('Term'),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('description')->wrap()->description(fn (FeeAdjustment $record) => $record->reason),
+                TextColumn::make('percent')->label('Percent')
+                    ->state(fn (FeeAdjustment $record) => $record->percent !== null
+                        ? rtrim(rtrim(number_format((float) $record->percent, 4), '0'), '.').'% of '.mb_strtolower(($record->basis ?? DiscountBasis::Tuition)->getLabel())
+                        : null)
+                    ->placeholder('-'),
                 TextColumn::make('amount')->money('PHP')->alignEnd()
                     ->color(fn (FeeAdjustment $record) => $record->type->isCredit() ? 'success' : 'warning')
                     ->prefix(fn (FeeAdjustment $record) => $record->type->isCredit() ? '− ' : '+ '),
@@ -115,7 +229,12 @@ class FeeAdjustmentResource extends Resource
                 SelectFilter::make('type')->options(AdjustmentType::class),
                 TrashedFilter::make(),
             ])
-            ->recordActions([EditAction::make(), DeleteAction::make(), RestoreAction::make()])
+            ->recordActions([
+                EditAction::make()->modalWidth('4xl')
+                    ->mutateDataUsing(fn (array $data, FeeAdjustment $record, EditAction $action) => self::prepare([...$data, 'enrollment_id' => $record->enrollment_id], $record, $action)),
+                DeleteAction::make(),
+                RestoreAction::make(),
+            ])
             ->emptyStateHeading('No fee adjustments');
     }
 
