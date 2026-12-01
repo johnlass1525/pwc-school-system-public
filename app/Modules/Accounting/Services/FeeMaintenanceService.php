@@ -40,7 +40,7 @@ class FeeMaintenanceService
             foreach ($source as $fee) {
                 $exists = Fee::query()->where([
                     'school_year_id' => $year->id, 'category' => $fee->category, 'name' => $fee->name, 'program_id' => $toProgramId,
-                    'subject_id' => $fee->subject_id, 'grade_level_id' => $fee->grade_level_id, 'term_type' => $fee->term_type?->value,
+                    'subject_id' => $fee->subject_id, 'subject_category' => $fee->subject_category, 'grade_level_id' => $fee->grade_level_id, 'term_type' => $fee->term_type?->value,
                 ])->exists();
                 if ($exists) {
                     continue;
@@ -73,7 +73,7 @@ class FeeMaintenanceService
                 $exists = Fee::query()->where([
                     'school_year_id' => $to->id, 'category' => $fee->category, 'name' => $fee->name,
                     'department' => $fee->department?->value, 'program_id' => $fee->program_id,
-                    'grade_level_id' => $fee->grade_level_id, 'subject_id' => $fee->subject_id, 'term_type' => $fee->term_type?->value,
+                    'grade_level_id' => $fee->grade_level_id, 'subject_id' => $fee->subject_id, 'subject_category' => $fee->subject_category, 'term_type' => $fee->term_type?->value,
                 ])->exists();
                 if ($exists) {
                     continue;

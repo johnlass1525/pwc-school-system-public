@@ -31,7 +31,7 @@ class Fee extends Model implements AuditableContract
     protected $fillable = [
         'school_year_id', 'category', 'name', 'basis', 'amount', 'department', 'program_id', 'grade_level_id',
         'subject_id', 'counts_as_tuition', 'is_active',
-        'term_type', 'charge_to', 'foreign_only', 'yearly', 'charged_once', 'is_optional', 'remarks',
+        'term_type', 'charge_to', 'foreign_only', 'yearly', 'charged_once', 'is_optional', 'remarks', 'subject_category',
     ];
 
     protected function casts(): array
@@ -70,6 +70,37 @@ class Fee extends Model implements AuditableContract
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class)->withTrashed();
+    }
+
+    /**
+     * Hands-on fee: does it apply to this subject? By its one subject, else by subject category
+     * (same category ignoring case and extra spaces, as the old system's "Handson sub catg").
+     */
+    public function coversSubject(?Subject $subject): bool
+    {
+        if (! $subject) {
+            return false;
+        }
+        if ($this->subject_id) {
+            return $this->subject_id === $subject->id;
+        }
+
+        return filled($this->subject_category) && self::categoryKey($this->subject_category) === self::categoryKey($subject->category);
+    }
+
+    public static function categoryKey(?string $category): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $category)));
+    }
+
+    /** "(ITCC 001 - Introduction to Computing)" or "(category: Capstone Project)" for lists. */
+    public function handsOnLabel(): ?string
+    {
+        return match (true) {
+            $this->subject !== null => "({$this->subject->code} - {$this->subject->name})",
+            filled($this->subject_category) => "({$this->subject_category})",
+            default => null,
+        };
     }
 
     /** Tuition fees, and other fees set as tuition. */

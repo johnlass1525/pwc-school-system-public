@@ -28,7 +28,7 @@
                     @foreach ($fees as $fee)
                         <tr>
                             <td>{{ $fee->name }}</td>
-                            <td>{{ $fee->subject ? "({$fee->subject->code} - {$fee->subject->name})" : '' }}</td>
+                            <td>{{ $fee->handsOnLabel() }}</td>
                             <td class="r">{{ $m($fee->amount) }}</td>
                             <td class="c">{{ match ($fee->basis) { \App\Modules\Accounting\Enums\FeeBasis::PerUnit => 'Per unit', \App\Modules\Accounting\Enums\FeeBasis::PerSubject => 'Per subject', default => 'Per type' } }}</td>
                             <td class="c">{{ $fee->term_type?->getLabel() ?? 'ALL' }}</td>

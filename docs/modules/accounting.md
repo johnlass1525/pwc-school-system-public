@@ -41,7 +41,8 @@ Page 2: registration confirmation with the refund rules (`pdf/partials/registrat
 
 ## Data
 - `fees`: school_year, category, name, basis (per_unit, fixed = "per type", per_subject = hands-on), amount `decimal(12,2)`,
-  optional department / program (course) / grade level / `term_type` (semester) (blank = all), subject (hands-on fees),
+  optional department / program (course) / grade level / `term_type` (semester) (blank = all), hands-on `subject_category`
+  (charged for each carried subject of that category, ignoring case / extra spaces) or one `subject` instead,
   parameters `charge_to` (new / old / returnee, blank = all), `foreign_only`, `yearly` (charged once a year),
   `charged_once` (once even if several of its subjects are taken), `is_optional`, `counts_as_tuition`, is_active, remarks.
 - `assessments.optional_fee_ids`: optional fees ticked for that assessment (kept on re-assess).
@@ -94,14 +95,12 @@ course that already had fees of its own in a category got a copy of the default 
 not change; BSIT miscellaneous fees still come from the default list until BSIT gets its own.
 **BSIT (regular) 2026-2027** (`database/seeders/BsitFees20262027Seeder.php`, loaded 2026-12-01), from the old
 system's "List of miscellaneous fees / other charges 2026-2027, BSIT": its own miscellaneous list (15 fees, 5,877.00)
-and other charges (21 general, 4th year Alumni / Graduation 1st sem, 5th year Retreat, 33 hands-on fees linked to
-subjects), with the old list's parameters (yearly, only new, only foreign, 1st sem). BSIT - EP keeps the evening list.
-Hands-on fees whose subject isn't in the subject list yet are not loaded (`SKIPPED_HANDS_ON`: Advance Computer, Advance
-Database Systems 1/2, Contact Center, Database Management 2, Final Defense - Research 2, Final Defense Fee, Introduction
-to Computer Education, Proposal Defense Fee (SAD), Proposal Defense Fee: Capstone Project, Proposal Defense: Software
-Engineering, Systems Analysis and Design, Visual Graphics and Computer Animation).
-**To confirm:** amounts read from a screenshot (check against the printed list); Fitness Center Fee = GEPE 001 / 2 =
-GEPE 002 and Introduction to HCI = ITPC 021 (matched by name); the cash payment discount.
+and other charges (21 general, 4th year Alumni / Graduation 1st sem, 5th year Retreat, and all 46 hands-on fees tied to
+the old list's subject categories), with the old list's parameters (yearly, only new, only foreign, 1st sem). BSIT - EP
+keeps the evening list (its 3 hands-on fees are tied to single subjects: ITCC 001, GECC 002, GEPE 001).
+Categories as in the college subject listing: "Net Working 1" there is "Networking 1"; "Advance Database Systems 2" and
+"Research 2" have no subjects yet.
+**To confirm:** amounts read from a screenshot (check against the printed list); the cash payment discount.
 
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,

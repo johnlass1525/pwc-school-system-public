@@ -82,6 +82,16 @@ class SubjectResource extends Resource
                 TextInput::make('lec_hours')->label('Lec hours')->numeric()->minValue(0)->maxValue(999)->default(0),
                 TextInput::make('lab_hours')->label('Lab hours')->numeric()->minValue(0)->maxValue(999)->default(0),
             ]),
+            TextInput::make('category')
+                ->label('Subject category')
+                ->maxLength(100)
+                ->datalist(fn () => Subject::query()->whereNotNull('category')->distinct()->orderBy('category')->limit(500)->pluck('category')->all())
+                ->placeholder('Lecture, Lec./Lab., or the hands-on category (e.g. PE 1)')
+                ->visible($hasUnits),
+            Grid::make(2)->visible($hasUnits)->schema([
+                TextInput::make('min_students')->label('Min. students')->numeric()->integer()->minValue(0)->maxValue(999),
+                TextInput::make('max_students')->label('Max. students per class')->numeric()->integer()->minValue(0)->maxValue(999),
+            ]),
             Toggle::make('is_active')->label('Active')->default(true)->hidden($department !== null),
         ];
     }
@@ -94,6 +104,10 @@ class SubjectResource extends Resource
                 TextColumn::make('code')->searchable()->sortable(),
                 TextColumn::make('name')->label('Title')->searchable()->sortable(),
                 TextColumn::make('subject_group')->label('Group')->placeholder('-')->toggleable(),
+                TextColumn::make('category')->label('Category')->placeholder('-')->wrap()->toggleable(),
+                TextColumn::make('class_size')->label('Min/Max')
+                    ->state(fn (Subject $record) => $record->min_students || $record->max_students ? ($record->min_students ?? '-').'/'.($record->max_students ?? '-') : null)
+                    ->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('department')->badge()->color('gray'),
                 TextColumn::make('lec_lab_hours')->label('Lec/Lab hour')
                     ->state(fn (Subject $record) => number_format((float) $record->lec_hours, 1).'/'.number_format((float) $record->lab_hours, 1)),

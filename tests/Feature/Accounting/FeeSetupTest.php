@@ -190,7 +190,35 @@ class FeeSetupTest extends RegistrarTestCase
         $this->assertSame($eveningBefore, Fee::query()->where('program_id', $evening->id)->pluck('amount', 'name')->all());
         $this->assertSoftDeleted('fees', ['program_id' => $this->bsit->id, 'name' => 'BSIT membership fee']); // not on the regular list
         $this->assertSame(FeeChargeTo::New, Fee::query()->where('program_id', $this->bsit->id)->where('name', 'I.D Fee')->sole()->charge_to);
-        $this->assertSame('ITCC 001', Fee::query()->where('program_id', $this->bsit->id)->where('name', 'Introduction to computing')->sole()->subject->code);
+        $intro = Fee::query()->where('program_id', $this->bsit->id)->where('name', 'Introduction to computing')->sole();
+        $this->assertSame([null, 'Introduction to Computing'], [$intro->subject_id, $intro->subject_category]);
+        $this->assertSame(46, Fee::query()->where('program_id', $this->bsit->id)->where('basis', FeeBasis::PerSubject)->count());
+    }
+
+    public function test_hands_on_fees_by_subject_category(): void
+    {
+        $this->actingAs($this->userWithRole('accountant'));
+        Subject::query()->whereIn('code', ['ITCC 001', 'ITCC 002'])->update(['category' => 'Capstone Project']);
+        Subject::query()->where('code', 'ITCC 003')->update(['category' => 'Lecture']);
+        $own = ['program_id' => $this->bsit->id, 'category' => FeeCategory::OtherCharge, 'basis' => FeeBasis::PerSubject];
+        $this->fee([...$own, 'name' => 'Final Defense Fee', 'amount' => 2500, 'subject_category' => ' capstone  project ']);
+        $this->fee([...$own, 'name' => 'Laboratory deposit', 'amount' => 300, 'subject_category' => 'Capstone Project', 'charged_once' => true]);
+        $this->fee([...$own, 'name' => 'Accounting Principles', 'amount' => 314, 'subject_category' => 'Accounting Principles']);
+        $this->fee([...$own, 'name' => 'Computing lab', 'amount' => 100, 'subject_id' => Subject::query()->where('code', 'ITCC 002')->value('id')]);
+
+        // ITCC 001 and ITCC 002 carried, both "Capstone Project": charged for each; the deposit once; nothing for a category not carried.
+        $this->assertSame([
+            'Computing lab (ITCC 002)' => 100.0, 'Final Defense Fee (ITCC 001, ITCC 002)' => 5000.0, 'Laboratory deposit' => 300.0,
+        ], $this->charged($this->enroll($this->bsit, $this->bsitCurriculum)));
+
+        Livewire::test(ManageFees::class)
+            ->set('activeTab', FeeCategory::OtherCharge->value)
+            ->filterTable('program_id', (string) $this->bsit->id)
+            ->assertSee('capstone')
+            ->callAction('create', data: ['name' => 'Practicum', 'basis' => FeeBasis::PerSubject->value, 'amount' => 850, 'subject_category' => 'Practicum'])
+            ->assertHasNoActionErrors()
+            ->callAction('create', data: ['name' => 'No category', 'basis' => FeeBasis::PerSubject->value, 'amount' => 1])
+            ->assertHasActionErrors(['subject_category' => 'required']);
     }
 
     public function test_assessment_page_offers_optional_fees(): void

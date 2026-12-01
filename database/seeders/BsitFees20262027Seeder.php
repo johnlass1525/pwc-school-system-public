@@ -11,7 +11,6 @@ use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
-use App\Modules\Registrar\Models\Subject;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -20,8 +19,9 @@ use Illuminate\Support\Facades\DB;
  * "List of miscellaneous fees / other charges for 2026-2027, Bachelor of Science in Information Technology".
  *
  * Makes these BSIT's own lists: BSIT's other miscellaneous fees / other charges of 2026-2027 are removed
- * (soft-deleted), matching ones are updated. Hands-on fees are linked to the subject named in the old list;
- * those whose subject is not in the subject list yet are skipped (see SKIPPED_HANDS_ON). Tuition is unchanged.
+ * (soft-deleted), matching ones are updated. Hands-on fees are tied to the subject category of the old list
+ * ("Handson sub catg") and charged for each carried subject of that category (Subjects → Category, from the
+ * college subject listing). Tuition is unchanged.
  * Safe to re-run.
  */
 class BsitFees20262027Seeder extends Seeder
@@ -70,58 +70,58 @@ class BsitFees20262027Seeder extends Seeder
         ],
     ];
 
-    /** Hands-on fees: name => [amount, subject code]. The old list's hands-on subject is in the comment. */
+    /**
+     * Hands-on fees: name => [amount, subject category], as in the old list's "Handson sub catg" column.
+     * "Net Working 1" is the category "Networking 1" in the subject listing; "Advance Database Systems 2" and
+     * "Research 2" have no subjects in the listing yet, so they apply once a subject gets that category.
+     */
     public const HANDS_ON = [
-        'Accounting Principles' => [314, 'ITDC 003'],
-        'Application development & emerging technology' => [2150, 'ITCC 006'],
-        'Art Appreciation' => [150, 'GECC 006'],
-        'Capstone Project 1' => [2200, 'ITPC 019'],
-        'Capstone Project 2' => [2200, 'ITPC 020'],
-        'Computer programming 1' => [2150, 'ITCC 002'],
-        'Computer programming 2' => [2150, 'ITCC 003'],
-        'Data structures and algorithms' => [2150, 'ITCC 004'],
-        'Elective 1' => [2150, 'ITEC 005'],
-        'Elective 2' => [2150, 'ITEC 006'],
-        'Elective 3' => [2150, 'ITEC 007'], // (Elective 3: Web Development with Database Programming)
-        'Elective 4' => [2150, 'ITEC 008'],
-        'Final Defense' => [2500, 'ITPC 020'], // (Capstone Project 2)
-        'Fitness Center Fee' => [400, 'GEPE 001'], // (PE 1)
-        'Fitness Center Fee 2' => [400, 'GEPE 002'], // (PE 2)
-        'Information Assurance Security 1' => [2150, 'ITPC 007'],
-        'Information Assurance Security 2' => [2150, 'ITPC 008'],
-        'Information Management 1' => [2150, 'ITCC 005'],
-        'Institutional Management Enterprise' => [1000, 'PWC 004'],
-        'Integrative Programming & Technologies 1' => [2150, 'ITPC 003'],
-        'Introduction to computing' => [2150, 'ITCC 001'],
-        'Introduction to Human Computer Interaction' => [2150, 'ITPC 021'], // (Human Computer Interaction 1)
-        'Net Working 1' => [2150, 'ITPC 001'],
-        'Networking 2' => [2150, 'ITPC 006'],
-        'Object Oriented Programming' => [2150, 'ITDC 002'],
-        'Operating Systems Applications' => [2150, 'ITDC 005'],
-        'Practicum' => [850, 'ITPC 014'],
-        'Proposal Defense Fee: Capstone Project 1' => [2500, 'ITPC 019'],
-        'Purposive Communication fee' => [150, 'GECC 002'],
-        'Systems Administration & maintenance' => [2150, 'ITPC 017'],
-        'Systems Integration & Architecture 1' => [2150, 'ITPC 005'],
-        'Technopreneurship' => [2150, 'PWCIT 002'],
-        'Web Systems & Technologies' => [2150, 'ITDC 001'],
-    ];
-
-    /** In the old list but no matching subject yet: name => [amount, old hands-on subject]. Not loaded. */
-    public const SKIPPED_HANDS_ON = [
+        'Accounting Principles' => [314, 'Accounting Principles'],
         'Advance Computer' => [2050, 'Advance Computer'],
         'Advance Database Systems 1' => [2150, 'Advance Database Systems 1'],
         'Advance Database Systems 2' => [2150, 'Advance Database Systems 2'],
+        'Application development & emerging technology' => [2150, 'Application Development and Emerging Technology'],
+        'Art Appreciation' => [150, 'Art Appreciation'],
+        'Capstone Project 1' => [2200, 'Capstone Project 1'],
+        'Capstone Project 2' => [2200, 'Capstone Project 2'],
+        'Computer programming 1' => [2150, 'Computer Programming 1'],
+        'Computer programming 2' => [2150, 'Computer Programming 2'],
         'Contact Center' => [2150, 'Contact Center'],
+        'Data structures and algorithms' => [2150, 'Data Structure and Algorithms'],
         'Database Management 2' => [3580, 'Database Management 2'],
+        'Elective 1' => [2150, 'Elective 1'],
+        'Elective 2' => [2150, 'Elective 2'],
+        'Elective 3' => [2150, 'Elective 3: Web Development with Database Programming'],
+        'Elective 4' => [2150, 'Elective 4:'],
+        'Final Defense' => [2500, 'Capstone Project 2'],
         'Final Defense - Research 2' => [2500, 'Research 2'],
         'Final Defense Fee' => [2500, 'Capstone Project'],
+        'Fitness Center Fee' => [400, 'PE 1'],
+        'Fitness Center Fee 2' => [400, 'PE 2'],
+        'Information Assurance Security 1' => [2150, 'Information Assurance Security 1'],
+        'Information Assurance Security 2' => [2150, 'Information Assurance Security 2'],
+        'Information Management 1' => [2150, 'Information Management 1'],
+        'Institutional Management Enterprise' => [1000, 'Institutional Management Enterprise'],
+        'Integrative Programming & Technologies 1' => [2150, 'Integrative Programming & Technologies 1'],
         'Introduction to Computer Education' => [2050, 'Introduction to Computer Education'],
+        'Introduction to computing' => [2150, 'Introduction to Computing'],
+        'Introduction to Human Computer Interaction' => [2150, 'Introduction to Human Computer Interaction'],
+        'Net Working 1' => [2150, 'Networking 1'],
+        'Networking 2' => [2150, 'Networking 2'],
+        'Object Oriented Programming' => [2150, 'Object Oriented Programming'],
+        'Operating Systems Applications' => [2150, 'Operating Systems Application'],
+        'Practicum' => [850, 'Practicum'],
         'Proposal Defense Fee' => [2500, 'Systems Analysis and Design'],
         'Proposal Defense Fee: Capstone Project' => [2500, 'Capstone Project'],
+        'Proposal Defense Fee: Capstone Project 1' => [2500, 'Capstone Project 1'],
         'Proposal Defense: Software Engineering' => [2500, 'Software Engineering'],
+        'Purposive Communication fee' => [150, 'Purposive Communication'],
+        'Systems Administration & maintenance' => [2150, 'Systems Administration and Maintenance'],
         'Systems Analysis and Design' => [2000, 'Systems Analysis and Design'],
+        'Systems Integration & Architecture 1' => [2150, 'Systems Integration & Architecture 1'],
+        'Technopreneurship' => [2150, 'Technopreneurship'],
         'Visual Graphics and Computer Animation' => [2150, 'Visual Graphics with Computer Animation'],
+        'Web Systems & Technologies' => [2150, 'Web Systems & Technologies'],
     ];
 
     public function run(): void
@@ -136,7 +136,7 @@ class BsitFees20262027Seeder extends Seeder
 
         DB::transaction(function () use ($year, $bsit) {
             $base = ['school_year_id' => $year->id, 'program_id' => $bsit->id, 'department' => Department::College];
-            $none = ['term_type' => null, 'charge_to' => null, 'foreign_only' => false, 'yearly' => false, 'charged_once' => false, 'is_optional' => false];
+            $none = ['term_type' => null, 'charge_to' => null, 'foreign_only' => false, 'yearly' => false, 'charged_once' => false, 'is_optional' => false, 'subject_category' => null];
             $kept = [];
             $put = function (FeeCategory $category, string $name, float $amount, FeeBasis $basis, ?int $subjectId = null, ?int $levelId = null, array $params = []) use ($base, $none, &$kept) {
                 $fee = Fee::query()->updateOrCreate(
@@ -158,12 +158,8 @@ class BsitFees20262027Seeder extends Seeder
                     $put(FeeCategory::OtherCharge, $name, $amount, FeeBasis::Fixed, levelId: $levelId, params: $params);
                 }
             }
-            foreach (self::HANDS_ON as $name => [$amount, $code]) {
-                if ($subjectId = Subject::query()->where('code', $code)->value('id')) {
-                    $put(FeeCategory::OtherCharge, $name, $amount, FeeBasis::PerSubject, $subjectId);
-                } else {
-                    $this->command?->warn("Subject {$code} not found; {$name} skipped.");
-                }
+            foreach (self::HANDS_ON as $name => [$amount, $category]) {
+                $put(FeeCategory::OtherCharge, $name, $amount, FeeBasis::PerSubject, params: ['subject_category' => $category]);
             }
 
             // Anything else in BSIT's 2026-2027 miscellaneous / other charges lists is not on the old system's list.

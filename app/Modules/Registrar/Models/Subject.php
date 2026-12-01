@@ -15,6 +15,7 @@ class Subject extends Model
 
     protected $fillable = [
         'code', 'name', 'department', 'units', 'lec_hours', 'lab_hours', 'lec_units', 'lab_units', 'subject_group', 'is_active',
+        'category', 'min_students', 'max_students',
     ];
 
     protected function casts(): array

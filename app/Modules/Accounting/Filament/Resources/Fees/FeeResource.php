@@ -126,16 +126,26 @@ class FeeResource extends Resource
                         ->numeric()->minValue(0)->maxValue(9999999999.99)->step(0.01)
                         ->prefix('₱')
                         ->required(),
+                    TextInput::make('subject_category')
+                        ->label('Hands-on subject category')
+                        ->helperText('Charged for each subject of this category the student carries (Subjects page → Category).')
+                        ->maxLength(100)
+                        ->datalist(fn () => Subject::query()->whereNotNull('category')->whereNotIn('category', ['Lecture', 'Lec./Lab.'])
+                            ->distinct()->orderBy('category')->pluck('category')->all())
+                        ->live(onBlur: true)
+                        ->dehydrateStateUsing(fn (?string $state) => filled($state) ? trim(preg_replace('/\s+/', ' ', $state)) : null)
+                        ->visible(fn (Get $get) => self::basis($get) === FeeBasis::PerSubject)
+                        ->required(fn (Get $get) => self::basis($get) === FeeBasis::PerSubject && blank($get('subject_id'))),
                     Select::make('subject_id')
-                        ->label('Hands-on subject')
-                        ->helperText('Charged when the student carries this subject (laboratory / hands-on fee).')
+                        ->label('Or one subject only')
+                        ->helperText('Instead of a category: charged only for this subject.')
+                        ->live()
                         ->searchable()
                         ->getSearchResultsUsing(fn (string $search) => Subject::query()
                             ->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"))
                             ->orderBy('code')->limit(30)->get()->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"]))
                         ->getOptionLabelUsing(fn ($value) => ($s = Subject::withTrashed()->find($value)) ? "{$s->code} - {$s->name}" : null)
-                        ->visible(fn (Get $get) => self::basis($get) === FeeBasis::PerSubject)
-                        ->required(fn (Get $get) => self::basis($get) === FeeBasis::PerSubject),
+                        ->visible(fn (Get $get) => self::basis($get) === FeeBasis::PerSubject),
                 ]),
             Section::make('Course / strand')
                 ->description('Each course keeps its own list. A course with fees of its own in a category is charged only those; otherwise it gets the "All courses" fees.')
@@ -230,7 +240,7 @@ class FeeResource extends Resource
             ->defaultGroup('grade_level_id')
             ->columns([
                 TextColumn::make('name')->label('Fee name')->searchable()->sortable()->weight('bold')->wrap()
-                    ->description(fn (Fee $record) => $record->subject ? "({$record->subject->code} - {$record->subject->name})" : null),
+                    ->description(fn (Fee $record) => $record->handsOnLabel()),
                 TextColumn::make('amount')->label('Fee')->money('PHP')->sortable()->alignEnd()
                     ->summarize(Sum::make()->label('Total')->money('PHP')),
                 TextColumn::make('basis')->label('Charge type')->badge()->color('gray')->toggleable(),

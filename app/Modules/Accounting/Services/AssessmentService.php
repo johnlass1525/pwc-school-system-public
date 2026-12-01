@@ -59,7 +59,7 @@ class AssessmentService
             ->get()
             ->reject(fn (Fee $fee) => $fee->program_id === null && in_array($fee->category->value, $ownCategories, true))
             ->filter(fn (Fee $fee) => (! $fee->charge_to || $this->chargedTo($enrollment, $fee->charge_to)) && (! $fee->foreign_only || $foreign))
-            ->groupBy(fn (Fee $fee) => $fee->category->value.'|'.mb_strtolower(trim($fee->name)).'|'.$fee->subject_id)
+            ->groupBy(fn (Fee $fee) => $fee->category->value.'|'.mb_strtolower(trim($fee->name)).'|'.$fee->subject_id.'|'.Fee::categoryKey($fee->subject_category))
             ->map(fn (Collection $same) => $same->sortByDesc(fn (Fee $fee) => self::specificity($fee))->first())
             ->sortBy(fn (Fee $fee) => [array_search($fee->category, FeeCategory::cases(), true), $fee->basis === FeeBasis::PerSubject ? 1 : 0, mb_strtolower($fee->name)])
             ->values();
@@ -177,7 +177,6 @@ class AssessmentService
     {
         $carried = $this->carriedSubjects($enrollment);
         $units = $this->tuitionUnits($enrollment, $carried);
-        $carriedIds = $carried->pluck('subject_id')->all();
         $optionalFeeIds = array_map('intval', $optionalFeeIds
             ?? Assessment::query()->where('enrollment_id', $enrollment->id)->first()?->optional_fee_ids
             ?? []);
@@ -193,10 +192,14 @@ class AssessmentService
                 continue;
             }
 
+            // Hands-on fees: once for each carried subject of its subject / subject category.
+            $handsOn = $fee->basis === FeeBasis::PerSubject
+                ? $carried->filter(fn (EnrollmentSubject $s) => $fee->coversSubject($s->subject))->map(fn (EnrollmentSubject $s) => $s->subject->code)->values()
+                : collect();
             [$quantity, $description] = match ($fee->basis) {
                 FeeBasis::PerUnit => [$units, "{$fee->name} ({$this->units($units)} units × ".number_format((float) $fee->amount, 2).')'],
                 FeeBasis::Fixed => [1.0, $fee->name],
-                FeeBasis::PerSubject => [in_array($fee->subject_id, $carriedIds, true) ? 1.0 : 0.0, $fee->name.($fee->subject ? " ({$fee->subject->code})" : '')],
+                FeeBasis::PerSubject => [(float) $handsOn->count(), $fee->name.($handsOn->isNotEmpty() ? ' ('.$handsOn->implode(', ').')' : '')],
             };
             if ($quantity <= 0) {
                 continue;
@@ -208,6 +211,7 @@ class AssessmentService
                     continue;
                 }
                 $once[$name] = true;
+                $quantity = 1.0;
                 $description = $fee->name;
             }
 
