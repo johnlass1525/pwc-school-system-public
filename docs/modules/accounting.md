@@ -102,6 +102,20 @@ Categories as in the college subject listing: "Net Working 1" there is "Networki
 "Research 2" have no subjects yet.
 **To confirm:** amounts read from a screenshot (check against the printed list); the cash payment discount.
 
+**Tuition 2026-2027** (`database/seeders/TuitionFees20262027Seeder.php`, loaded 2026-12-01) from the old system's
+lists (E:\TUITION FEE.pdf, E:\TUITION FEE BED.pdf):
+- College: all 93 rows (66 course codes) in `database/data/tuition-college-2026-2027.csv`. "All courses" College tuition
+  791.03 per unit (regular rate). Courses in the system get their own tuition when their code matches (ignoring case /
+  spaces; a course without its own row takes its majors' rate): BSIT 791.03, BSEd 791.03, BSIT - EP per year level
+  550 / 500 / 450 / 400 / 350. Evening / WkC courses not yet in the system need their own rows: re-run the seeder after
+  adding them. DPS-FT / HRST / TMST have a total tuition (38,310 / 38,195 / 38,620).
+- Basic ed: yearly tuition per grade level for all strands (Nursery / Kinder 35,473; Grade 1-6 34,628; Grade 7-10
+  35,534; Grade 11-12 36,301), set "charged once a year" so Senior High pays it on the first semester enrolled. Senior
+  High students marked "From a public school" pay the (Public) rate: Grade 11 16,037, Grade 12 15,779 (fee parameter
+  "Only students from a public school"; a fee for some students wins over the same fee for everyone).
+- Not loaded (no matching level / class yet): Pre-Nursery (35,473), Sunday High Grade 7-10 (7,600), Ciudades Nursery /
+  Kinder (34,374) and Grade 1-4 (34,628). The 2027-2028 copy still has the old BSIT tuition (550).
+
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,
 cash deposit, old student account management (importing old balances), school facilities ledger,

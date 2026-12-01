@@ -44,12 +44,15 @@ class CriticalInfoService
     }
 
     /**
-     * @param  array{admitted_on?: ?string, entry_term_id?: ?int, last_school?: ?string, last_school_year?: ?string, previous_course?: ?string, entry_remarks?: ?string}  $data
+     * @param  array{admitted_on?: ?string, entry_term_id?: ?int, last_school?: ?string, last_school_year?: ?string, public_school?: bool, previous_course?: ?string, entry_remarks?: ?string}  $data
      */
     public function changeEntryInfo(Student $student, array $data, string $reason): Student
     {
         $keys = ['admitted_on', 'entry_term_id', 'last_school', 'last_school_year', 'previous_course', 'entry_remarks'];
         $values = collect($keys)->mapWithKeys(fn (string $k) => [$k => filled($data[$k] ?? null) ? $data[$k] : null])->all();
+        if (array_key_exists('public_school', $data)) {
+            $values['public_school'] = (bool) $data['public_school'];
+        }
 
         if ($values['entry_term_id'] && ! Term::query()->whereKey($values['entry_term_id'])->exists()) {
             throw ValidationException::withMessages(['entry_term_id' => 'Unknown school year / semester.']);

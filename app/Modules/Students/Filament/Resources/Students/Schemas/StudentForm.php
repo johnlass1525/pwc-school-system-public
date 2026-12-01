@@ -208,6 +208,10 @@ class StudentForm
                                 ->orderByRaw("case when type = 'full_year' then 1 else 0 end")->value('id')),
                         TextInput::make('last_school')->label('Last school attended')->maxLength(255),
                         TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
+                        \Filament\Forms\Components\Toggle::make('public_school')
+                            ->label('From a public school')
+                            ->helperText('Senior High: charged the "(Public)" tuition (SHS voucher).')
+                            ->inline(false),
                         TextInput::make('previous_course')->label('Previous course / strand')->maxLength(255)
                             ->visible(fn (Get $get) => in_array(self::entry($get), [EntryStatus::Transferee, EntryStatus::SecondCourser, EntryStatus::Shiftee, EntryStatus::CrossEnrollee, EntryStatus::Returnee], true)),
                     ]),

@@ -16,12 +16,16 @@ enum FeeChargeTo: string implements HasLabel
     /** Entry status Returnee. */
     case Returnee = 'returnee';
 
+    /** From a public school (Senior High "(Public)" tuition, SHS voucher). */
+    case PublicSchool = 'public_school';
+
     public function getLabel(): string
     {
         return match ($this) {
             self::New => 'Only new enrollees',
             self::Old => 'Only old students',
             self::Returnee => 'Only returnees',
+            self::PublicSchool => 'Only students from a public school (SHS voucher)',
         };
     }
 
@@ -31,6 +35,7 @@ enum FeeChargeTo: string implements HasLabel
             self::New => 'New',
             self::Old => 'Old',
             self::Returnee => 'Returnee',
+            self::PublicSchool => 'Public',
         };
     }
 }

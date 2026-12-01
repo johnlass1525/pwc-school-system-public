@@ -36,7 +36,7 @@ class Student extends Model implements AuditableContract
         'address', 'contact_no', 'email', 'photo_path', 'status',
         // School record (changed later only via Admission > Change critical info.)
         'entry_status', 'regularity', 'grade_level_id', 'admitted_on', 'entry_term_id',
-        'last_school', 'last_school_year', 'previous_course', 'entry_remarks',
+        'last_school', 'last_school_year', 'public_school', 'previous_course', 'entry_remarks',
     ];
 
     protected function casts(): array
@@ -48,6 +48,7 @@ class Student extends Model implements AuditableContract
             'entry_status' => EntryStatus::class,
             'regularity' => Regularity::class,
             'admitted_on' => 'date',
+            'public_school' => 'boolean',
         ];
     }
 

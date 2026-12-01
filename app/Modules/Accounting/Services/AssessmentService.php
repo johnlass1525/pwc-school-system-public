@@ -86,6 +86,7 @@ class AssessmentService
             FeeChargeTo::New => ! $returnee && ! $this->isOldStudent($enrollment),
             FeeChargeTo::Old => $this->isOldStudent($enrollment),
             FeeChargeTo::Returnee => $returnee,
+            FeeChargeTo::PublicSchool => (bool) $enrollment->student?->public_school,
         };
     }
 
@@ -109,7 +110,8 @@ class AssessmentService
 
     private static function specificity(Fee $fee): int
     {
-        return ($fee->program_id ? 4 : 0) + ($fee->grade_level_id ? 2 : 0) + ($fee->department ? 1 : 0);
+        // A fee only for some students (e.g. the "(Public)" tuition) wins over the same fee for everyone.
+        return ($fee->charge_to ? 8 : 0) + ($fee->program_id ? 4 : 0) + ($fee->grade_level_id ? 2 : 0) + ($fee->department ? 1 : 0);
     }
 
     /** @return Collection<int, EnrollmentSubject> subjects carried (dropped / withdrawn left out) */

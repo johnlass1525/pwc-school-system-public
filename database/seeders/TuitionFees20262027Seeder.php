@@ -1,0 +1,149 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Modules\Accounting\Enums\FeeBasis;
+use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Enums\FeeChargeTo;
+use App\Modules\Accounting\Models\Fee;
+use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\SchoolYear;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Tuition 2026-2027 from the old system's lists (E:\TUITION FEE.pdf for college, E:\TUITION FEE BED.pdf for basic ed).
+ *
+ * College (database/data/tuition-college-2026-2027.csv):
+ * - "All courses" College tuition 791.03 per unit (the regular rate), for courses without their own tuition.
+ * - Each course in the system whose code matches a row (ignoring case, spaces) gets its own tuition: one rate
+ *   for all years, a rate per year level (evening programs: 550 / 500 / 450 / 400 / 350), or a total tuition.
+ *   Majors ("BSED:::MATHEMATICS") count for the course when it has no row of its own. Courses not in the system
+ *   yet are picked up when this seeder is run again after they are added.
+ * Basic ed (constants below): a yearly tuition per grade level for all strands, charged once a school year
+ * (Senior High enrolls per semester); Senior High students from a public school get the "(Public)" rate.
+ * Not loaded (no matching level / class in the system): Pre-Nursery, Sunday High, Ciudades.
+ * Safe to re-run.
+ */
+class TuitionFees20262027Seeder extends Seeder
+{
+    public const FILE = 'data/tuition-college-2026-2027.csv';
+
+    public const COLLEGE_RATE = 791.03;
+
+    /** grade level code => yearly tuition */
+    public const BASIC_ED = [
+        'NUR' => 35473, 'K' => 35473,
+        'G1' => 34628, 'G2' => 34628, 'G3' => 34628, 'G4' => 34628, 'G5' => 34628, 'G6' => 34628,
+        'G7' => 35534, 'G8' => 35534, 'G9' => 35534, 'G10' => 35534,
+        'G11' => 36301, 'G12' => 36301,
+    ];
+
+    /** Senior High "(Public)" tuition: grade level code => yearly tuition */
+    public const SHS_PUBLIC = ['G11' => 16037, 'G12' => 15779];
+
+    /** @var array<int, string> courses in the system that got their own tuition: "BSIT - EP: 550/500/450/400/350" */
+    public array $loaded = [];
+
+    public static function key(string $code): string
+    {
+        return mb_strtoupper(preg_replace('/\s+/', '', $code));
+    }
+
+    /**
+     * Rates by course code key: ['basis' => per_unit|total, 'all' => ?float, 'years' => [1 => float, ...]].
+     *
+     * @return array<string, array{course: string, basis: string, all: ?float, years: array<int, float>}>
+     */
+    public static function collegeRates(): array
+    {
+        $handle = fopen(database_path(self::FILE), 'r');
+        $header = fgetcsv($handle, escape: '\\');
+        $own = [];
+        $majors = [];
+        while (($line = fgetcsv($handle, escape: '\\')) !== false) {
+            $r = array_combine($header, $line);
+            $rate = [
+                'course' => $r['course'],
+                'basis' => $r['basis'],
+                'all' => $r['all'] !== '' ? (float) $r['all'] : null,
+                'years' => collect(range(1, 6))->mapWithKeys(fn ($y) => [$y => $r["y{$y}"]])->filter(fn ($v) => $v !== '')->map(fn ($v) => (float) $v)->all(),
+            ];
+            $key = self::key($r['course']);
+            if ($r['major'] === '') {
+                $own[$key] ??= $rate;
+            } else {
+                $majors[$key] ??= $rate;
+            }
+        }
+        fclose($handle);
+
+        return $own + $majors;
+    }
+
+    public function run(): void
+    {
+        $year = SchoolYear::query()->where('name', '2026-2027')->first();
+        if (! $year) {
+            $this->command?->warn('School year 2026-2027 not found; nothing loaded.');
+
+            return;
+        }
+        $levels = GradeLevel::query()->pluck('id', 'code');
+
+        DB::transaction(function () use ($year, $levels) {
+            $tuition = function (array $match, array $values) use ($year): Fee {
+                return Fee::query()->updateOrCreate(
+                    ['school_year_id' => $year->id, 'category' => FeeCategory::Tuition, 'name' => 'Tuition', 'program_id' => null, 'grade_level_id' => null, 'charge_to' => null, ...$match],
+                    ['is_active' => true, 'yearly' => false, 'subject_id' => null, 'subject_category' => null, ...$values],
+                );
+            };
+
+            // College default list.
+            $tuition(['department' => Department::College], ['basis' => FeeBasis::PerUnit, 'amount' => self::COLLEGE_RATE]);
+
+            // Courses in the system with a row in the list: their own tuition.
+            $rates = self::collegeRates();
+            foreach (Program::query()->where('department', Department::College)->get() as $program) {
+                $rate = $rates[self::key($program->code)] ?? null;
+                if (! $rate) {
+                    continue;
+                }
+
+                $kept = [];
+                $basis = $rate['basis'] === 'total' ? FeeBasis::Fixed : FeeBasis::PerUnit;
+                $course = ['department' => Department::College, 'program_id' => $program->id];
+                if ($rate['all'] !== null) {
+                    $kept[] = $tuition($course, ['basis' => $basis, 'amount' => $rate['all']])->id;
+                }
+                foreach ($rate['years'] as $y => $amount) {
+                    if ($levelId = $levels["COL{$y}"] ?? null) {
+                        $kept[] = $tuition([...$course, 'grade_level_id' => $levelId], ['basis' => $basis, 'amount' => $amount])->id;
+                    }
+                }
+
+                Fee::query()->where('school_year_id', $year->id)->where('category', FeeCategory::Tuition)
+                    ->where('program_id', $program->id)->whereNotIn('id', $kept)->get()->each->delete();
+                $this->loaded[] = $program->code.': '.($rate['all'] !== null ? number_format($rate['all'], 2) : implode(' / ', array_map(fn ($a) => number_format($a, 2), $rate['years'])));
+            }
+
+            // Basic ed: yearly tuition per grade level, all strands.
+            foreach (self::BASIC_ED as $code => $amount) {
+                if ($levelId = $levels[$code] ?? null) {
+                    $department = GradeLevel::query()->find($levelId)->department;
+                    $tuition(['department' => $department, 'grade_level_id' => $levelId], ['basis' => FeeBasis::Fixed, 'amount' => $amount, 'yearly' => true]);
+                }
+            }
+            foreach (self::SHS_PUBLIC as $code => $amount) {
+                if ($levelId = $levels[$code] ?? null) {
+                    $tuition(['department' => Department::SeniorHigh, 'grade_level_id' => $levelId, 'charge_to' => FeeChargeTo::PublicSchool],
+                        ['basis' => FeeBasis::Fixed, 'amount' => $amount, 'yearly' => true, 'remarks' => 'SHS voucher (public school)']);
+                }
+            }
+        });
+
+        $this->command?->info('Tuition loaded. Courses with their own tuition: '.(implode('; ', $this->loaded) ?: 'none'));
+    }
+}
