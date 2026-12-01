@@ -141,6 +141,23 @@ class EnrollmentService
     }
 
     /** @param  array<int, int|string>  $subjectIds */
+    /**
+     * Maximum units a student may carry in a semester: the units of the curriculum's block for the year level and
+     * semester (as on Add subjects). Null when the curriculum has no subjects there. Raised per enrollment on
+     * Override student load.
+     */
+    public function maxLoad(GradeLevel $level, Term $term, ?Curriculum $curriculum): ?float
+    {
+        if (! $curriculum) {
+            return null;
+        }
+
+        $units = CurriculumSubject::query()->for($level, $term->type, $curriculum)->with('subject')->get()
+            ->sum(fn (CurriculumSubject $line) => (float) $line->subject->units);
+
+        return $units > 0 ? round($units, 1) : null;
+    }
+
     private function enrollIrregular(Student $student, Term $term, GradeLevel $level, ?Program $program, ?Section $section, ?Curriculum $curriculum, array $subjectIds): Enrollment
     {
         if (! $curriculum) {
@@ -164,6 +181,16 @@ class EnrollmentService
         }
         if ($problems) {
             throw ValidationException::withMessages(['subject_ids' => implode('; ', $problems).'.']);
+        }
+
+        // Maximum load: the units of the student's own block for the year level and semester.
+        $units = round($offer->only($subjectIds)->sum(fn ($o) => (float) $o['line']->subject->units), 1);
+        $max = $this->maxLoad($level, $term, $curriculum);
+        if ($max !== null && $units > $max) {
+            throw ValidationException::withMessages(['subject_ids' => sprintf(
+                'The load is %s units, over the maximum of %s units for %s, %s. Remove subjects; an overload is approved afterwards on Override student load.',
+                rtrim(rtrim(number_format($units, 1), '0'), '.'), rtrim(rtrim(number_format($max, 1), '0'), '.'), $level->name, $term->type->getLabel(),
+            )]);
         }
 
         return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum, $subjectIds, $offer) {

@@ -209,9 +209,15 @@ class EnrollmentResource extends Resource
                             ->visible(fn (Get $get) => self::isIrregular($get))
                             ->required(fn (Get $get) => self::isIrregular($get))
                             ->live()
-                            ->helperText(fn (Get $get) => 'Total: '.number_format(
-                                self::offer($get)->whereIn('line.subject_id', array_map('intval', (array) $get('subject_ids')))->sum(fn ($o) => (float) $o['line']->subject->units), 1
-                            ).' units'),
+                            ->helperText(function (Get $get) {
+                                $units = self::offer($get)->whereIn('line.subject_id', array_map('intval', (array) $get('subject_ids')))->sum(fn ($o) => (float) $o['line']->subject->units);
+                                $max = self::maxLoad($get);
+                                $text = 'Total: '.number_format($units, 1).' units'.($max !== null ? ' of the maximum '.number_format($max, 1).' units' : '');
+
+                                return $max !== null && $units > $max
+                                    ? new \Illuminate\Support\HtmlString('<span style="color:#b91c1c;font-weight:600">'.e($text).' — over the maximum load. Remove subjects to enroll.</span>')
+                                    : $text;
+                            }),
                     ]),
             ]);
     }
@@ -251,6 +257,16 @@ class EnrollmentResource extends Resource
 
     /** @var array<string, Collection> */
     private static array $offerCache = [];
+
+    /** Maximum units for the chosen year level and semester (the curriculum's block load). */
+    private static function maxLoad(Get $get): ?float
+    {
+        $term = $get('term_id') ? Term::find($get('term_id')) : null;
+        $curriculum = $get('curriculum_id') ? Curriculum::find($get('curriculum_id')) : null;
+        $level = self::level($get);
+
+        return $term && $level ? app(EnrollmentService::class)->maxLoad($level, $term, $curriculum) : null;
+    }
 
     /** Irregular: pre-tick the student's own year-level subjects that can be taken. */
     private static function refreshChosenSubjects(Get $get, Set $set): void
