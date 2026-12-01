@@ -148,7 +148,7 @@ class StudentForm
                     ->schema([
                         Select::make('program_id')
                             ->label('Course / strand')
-                            ->options(fn () => CurriculumResource::programOptions())
+                            ->options(fn (?Student $record) => CurriculumResource::programOptions($record?->program_id))
                             ->searchable()
                             ->live()
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::pickDefaultCurriculum($get, $set)),

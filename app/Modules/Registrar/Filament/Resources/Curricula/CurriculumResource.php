@@ -56,11 +56,12 @@ class CurriculumResource extends Resource
     protected static ?string $recordTitleAttribute = 'name';
 
     /** @return array<string, array<int, string>> grouped "Senior High School" / "College" => [id => "BSEd - Bachelor of ..."] */
-    public static function programOptions(): array
+    /** @param  int|null  $include  a program to list even when inactive (the record's current one) */
+    public static function programOptions(?int $include = null): array
     {
         return Program::query()
             ->whereIn('department', [Department::SeniorHigh, Department::College])
-            ->where('is_active', true)
+            ->where(fn ($q) => $q->where('is_active', true)->when($include, fn ($q) => $q->orWhere('id', $include)))
             ->orderBy('code')
             ->get()
             ->groupBy(fn (Program $p) => $p->department->getLabel())
