@@ -77,6 +77,9 @@ class PaymentResource extends Resource
                 Action::make('print')->label('Re-print OR')->icon(Heroicon::OutlinedPrinter)->color('gray')
                     ->visible(fn () => auth()->user()->can('fees.collect'))
                     ->url(fn (Payment $record) => route('fees-documents.receipt', $record), shouldOpenInNewTab: true),
+                Action::make('modify')->label('Modify')->icon(Heroicon::OutlinedPencilSquare)->color('gray')
+                    ->visible(fn (Payment $record) => ! $record->isCancelled() && \App\Modules\Accounting\Filament\Pages\PaymentModification::canAccess())
+                    ->url(fn (Payment $record) => \App\Modules\Accounting\Filament\Pages\PaymentModification::getUrl(['or' => $record->or_no])),
                 Action::make('cancel')->label('Cancel OR')->icon(Heroicon::OutlinedXCircle)->color('danger')
                     ->visible(fn (Payment $record) => ! $record->isCancelled() && auth()->user()->can('fees.cancel'))
                     ->requiresConfirmation()

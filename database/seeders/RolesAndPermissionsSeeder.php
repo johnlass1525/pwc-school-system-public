@@ -32,7 +32,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Fees & Assessment. view: assessments, ledgers, receipts, collection; setup: fee maintenance;
         // assess: assess enrollments; collect: take payments and re-print ORs; adjust: discounts,
         // scholarships, charges, refunds; cancel: cancel ORs; promissory: file promissory notes
-        'fees' => ['view', 'setup', 'assess', 'collect', 'adjust', 'cancel', 'promissory'],
+        'fees' => ['view', 'setup', 'assess', 'collect', 'adjust', 'cancel', 'promissory', 'modify'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */

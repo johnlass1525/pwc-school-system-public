@@ -30,6 +30,7 @@ The sidebar has two groups right after **Admission**, following the old system's
 | Fee maintenance | **Fees** | Set up **per course / strand**: filters on top (School year, Course / strand, Year level, Semester), then tabs Tuition fees, Miscellaneous fees, Other charges (hands-on / subject fees are other charges linked to a subject), Other school fees, School facilities fees. Rows grouped by year level ("All year" first) with totals, and columns as the old Other Charges Maintenance page: fee, charge type, sem, charged to (new / old / returnee), once, foreign, yearly, optional. "All courses (default list)" in the course filter = fees with no course. New fee takes the filtered course / level / semester; fee names can be picked from existing ones. Actions: **Copy fees from another course** (or from the default list, chosen categories, optional % change; fees the course already has are skipped), row **Copy**, **Print list** (PDF like the old "List of miscellaneous fees / other charges" of a course), and "Copy all fees to another school year". |
 | | **Excluded subjects** | Subjects whose units are not charged tuition. |
 | | **Payment schemes** | Per school year: tuition discount %, downpayment upon enrollment, installments after the downpayment (label, due date, share). |
+| | **Payment modification** | Old system's "Payment modification main page": only for errors in payment encoding. Pick the OR (or **Modify** on Official receipts), then: change amount paid (per line, up to the term's balance; OR total follows), date of payment (not future), payment mode (full or installment = the term's payment scheme; re-assesses), payment school year information (moves a line to another term: an enrolled + assessed term is paid on account, otherwise it becomes that term's downpayment), OR number (downpayment ORs; cashier operation), payment schedule information (which installment the payment is for, printed on the OR), payment info (cash / check / card details), OR number (any OR; needs `fees.cancel`). Each change needs a reason and is listed in the modification history. Cancelled ORs can't be changed. |
 
 ## Certification of Registration (assessment printout)
 Same layout as the old system's: school, department (+ EVENING), semester and SY, student ID / name / type (New,
@@ -55,6 +56,8 @@ Page 2: registration confirmation with the refund rules (`pdf/partials/registrat
 - `payment_lines`: payment, kind (downpayment, account, other), term, enrollment (set once enrolled; null for
   non-tuition sales), description, amount.
 - `promissory_notes`: pn_no, student, term, amount, promised_on, reason, approved_by, status, created_by.
+- `payment_modifications`: payment, enrollment, operation, old / new values, reason, user (not editable).
+  `payments.schedule`: which installment the payment is for (e.g. Prelim).
 - All money is `decimal(12,2)`; fees, schemes, assessments, adjustments, payments and PNs are audited.
 
 ## Rules
@@ -82,7 +85,7 @@ Page 2: registration confirmation with the refund rules (`pdf/partials/registrat
 
 ## Permissions (`fees.*`)
 - `view`, `setup` (fee maintenance), `assess`, `collect` (payments, re-print ORs), `adjust`, `cancel` (ORs),
-  `promissory` (promissory notes).
+  `promissory` (promissory notes), `modify` (Payment modification; accountant).
 - Roles: cashier = view, collect, promissory; accountant = all; registrar = view, assess; school head = view.
 
 ## Fee table loaded (database/seeders/FeeTable20262027Seeder.php)

@@ -39,6 +39,7 @@
         Paid by <b>{{ $payment->method->getLabel() }}</b>
         @if ($payment->check_no) &middot; Check no. {{ $payment->check_no }}, {{ $payment->bank }}{{ $payment->check_date ? ', dated '.$payment->check_date->format('M j, Y') : '' }} @endif
         @if ($payment->reference_no) &middot; Ref. {{ $payment->reference_no }} @endif
+        @if ($payment->schedule) <br><span class="muted">Payment for: {{ $payment->schedule }}</span> @endif
         @if ($payment->remarks) <br><span class="muted">{{ $payment->remarks }}</span> @endif
     </p>
 

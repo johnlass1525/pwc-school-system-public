@@ -15,7 +15,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-/** An official receipt. Never edited; cancelled with a reason. */
+/**
+ * An official receipt. Cancelled with a reason; encoding errors are corrected only on Payment modification
+ * (each change with a reason, in payment_modifications, and audited).
+ */
 #[UsePolicy(PaymentPolicy::class)]
 class Payment extends Model implements AuditableContract
 {
@@ -23,7 +26,7 @@ class Payment extends Model implements AuditableContract
 
     protected $fillable = [
         'or_no', 'student_id', 'paid_on', 'method', 'check_no', 'bank', 'check_date', 'reference_no', 'payer', 'total',
-        'remarks', 'received_by', 'status', 'cancel_reason', 'cancelled_by', 'cancelled_at',
+        'remarks', 'schedule', 'received_by', 'status', 'cancel_reason', 'cancelled_by', 'cancelled_at',
     ];
 
     protected function casts(): array

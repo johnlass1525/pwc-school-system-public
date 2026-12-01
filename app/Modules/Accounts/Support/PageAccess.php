@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Accounting\Filament\Pages\Assessment;
 use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
 use App\Modules\Accounting\Filament\Pages\Payment;
+use App\Modules\Accounting\Filament\Pages\PaymentModification;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
 use App\Modules\Accounting\Filament\Resources\ExcludedSubjects\ExcludedSubjectResource;
 use App\Modules\Accounting\Filament\Resources\FeeAdjustments\FeeAdjustmentResource;
@@ -89,6 +90,7 @@ final class PageAccess
         'fees.fees' => ['Fees (tuition, misc., other charges)', 'Fee maintenance', FeeResource::class, ['fees.view', 'fees.setup']],
         'fees.excluded_subjects' => ['Excluded subjects', 'Fee maintenance', ExcludedSubjectResource::class, ['fees.view', 'fees.setup']],
         'fees.payment_schemes' => ['Payment schemes', 'Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
+        'fees.payment_modification' => ['Payment modification', 'Fee maintenance', PaymentModification::class, ['fees.view', 'fees.modify']],
 
         'accounts.users' => ['User accounts', 'Settings', UserResource::class, ['accounts.manage']],
     ];
