@@ -15,6 +15,7 @@ use App\Modules\Students\Filament\Resources\Students\Schemas\StudentInfolist;
 use App\Modules\Students\Filament\Resources\Students\Tables\StudentsTable;
 use App\Modules\Students\Models\Student;
 use BackedEnum;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -32,7 +33,9 @@ class StudentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Students';
+    protected static string|UnitEnum|null $navigationGroup = 'Admission';
+
+    protected static ?string $navigationLabel = 'Student records';
 
     protected static ?int $navigationSort = 1;
 
@@ -69,6 +72,28 @@ class StudentResource extends Resource
             'view' => ViewStudent::route('/{record}'),
             'edit' => EditStudent::route('/{record}/edit'),
             'checklist' => StudentChecklist::route('/{record}/checklist'),
+        ];
+    }
+
+    /** Admission menu: "Registration" (new student) and "Student records" (the list). */
+    public static function getNavigationItems(): array
+    {
+        $items = parent::getNavigationItems();
+        if (! auth()->user()?->can('create', Student::class)) {
+            return $items;
+        }
+
+        $base = static::getRouteBaseName();
+
+        return [
+            NavigationItem::make('Registration')
+                ->group(static::getNavigationGroup())
+                ->icon(Heroicon::OutlinedUserPlus)
+                ->sort(1)
+                ->url(static::getUrl('create'))
+                ->isActiveWhen(fn () => request()->routeIs("{$base}.create")),
+            ...array_map(fn (NavigationItem $item) => $item->sort(2)
+                ->isActiveWhen(fn () => request()->routeIs("{$base}.*") && ! request()->routeIs("{$base}.create")), $items),
         ];
     }
 

@@ -12,6 +12,6 @@ class ManageRooms extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make()->label('New room')->modalWidth('4xl')];
     }
 }

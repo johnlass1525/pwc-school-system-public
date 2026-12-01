@@ -30,7 +30,7 @@ class ClassScheduleTest extends RegistrarTestCase
         Subject::query()->where('code', 'ITCC 001')->update(['lec_units' => 2, 'lab_units' => 1]);
         $sectionA = $this->section($this->level('COL1'), 'BSIT 1-A', $bsit);
         $sectionB = $this->section($this->level('COL1'), 'BSIT 1-B', $bsit);
-        $room = Room::query()->create(['code' => '201', 'type' => 'lec']);
+        $room = Room::query()->create(['building' => 'Mandaya Building', 'code' => '201', 'type' => 'classroom']);
 
         return [$bsit, $curriculum, $sectionA, $sectionB, $room];
     }

@@ -73,7 +73,7 @@
             <tr><td class="b">Total units earned</td><td>{{ number_format($unitsEarned, 1) }}</td></tr>
             <tr><td class="b">General Weighted Average</td><td>{{ $gwa === null ? '-' : number_format($gwa, 2) }}</td></tr>
         </table>
-        <p class="muted">Grading system: 1.00 highest &middot; 3.00 lowest passing &middot; 5.00 failed &middot; INC incomplete &middot; DRP dropped.</p>
+        <p class="muted">Grading system: 1.00 highest &middot; 3.00 lowest passing &middot; 5.00 failed &middot; INC incomplete &middot; DRP dropped &middot; W withdrawn.</p>
     @endif
 
     <p style="margin-top: 14px;">

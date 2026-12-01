@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Services;
 
+use App\Modules\Accounting\Services\EnrollmentClearanceService;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
@@ -47,6 +48,10 @@ class EnrollmentService
     public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null, ?array $subjectIds = null): Enrollment
     {
         $this->validate($student, $term, $level, $program, $section);
+        if ($subjectIds === null && ! $section && $level->department->requiresProgram() && config('curriculum.block_requires_section')) {
+            // Block section: the section's class program gives the schedules and rooms.
+            throw ValidationException::withMessages(['section_id' => 'Choose the section for a block-section enrollment (or enroll as irregular).']);
+        }
         $curriculum = $this->resolveCurriculum($student, $level, $program, $curriculum);
 
         if ($subjectIds !== null) {
@@ -73,6 +78,7 @@ class EnrollmentService
                 'status' => EnrollmentStatus::Enrolled,
                 'enrolled_at' => now(),
             ]);
+            app(EnrollmentClearanceService::class)->link($enrollment); // downpayments paid before enrolling
 
             // Load the term's subjects; leave out those whose prerequisites aren't passed yet.
             $this->skipped = [];
@@ -95,9 +101,18 @@ class EnrollmentService
             if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
             }
+            $this->syncStanding($student, $level);
 
             return $enrollment;
         });
+    }
+
+    /** The student's year level standing follows their latest enrollment. */
+    private function syncStanding(Student $student, GradeLevel $level): void
+    {
+        if ((int) $student->grade_level_id !== $level->id) {
+            $student->update(['grade_level_id' => $level->id]); // audited
+        }
     }
 
     /**
@@ -170,6 +185,7 @@ class EnrollmentService
                 'status' => EnrollmentStatus::Enrolled,
                 'enrolled_at' => now(),
             ]);
+            app(EnrollmentClearanceService::class)->link($enrollment);
 
             foreach ($subjectIds as $id) {
                 $enrollment->subjects()->create(['subject_id' => $id, 'term' => $offer[$id]['line']->term]);
@@ -180,6 +196,7 @@ class EnrollmentService
             if ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]);
             }
+            $this->syncStanding($student, $level);
 
             return $enrollment;
         });
@@ -310,6 +327,9 @@ class EnrollmentService
 
         if (Enrollment::withTrashed()->where('student_id', $student->id)->where('term_id', $term->id)->exists()) {
             $errors['student_id'] = "Student is already enrolled for {$term->name}.";
+        } elseif ($problem = app(EnrollmentClearanceService::class)->problem($student, $term)) {
+            // Downpayment or promissory note first (Fees & Assessment).
+            $errors['student_id'] = $problem;
         }
 
         if (! $department->acceptsTerm($term->type)) {

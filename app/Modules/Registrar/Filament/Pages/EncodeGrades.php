@@ -204,7 +204,7 @@ class EncodeGrades extends Page
             ->where('enrollments.status', EnrollmentStatus::Enrolled)
             ->whereNull('enrollments.deleted_at')
             ->where('enrollment_subjects.subject_id', $subjectId)
-            ->where(fn ($q) => $q->whereNull('enrollment_subjects.remark')->orWhere('enrollment_subjects.remark', '!=', SubjectRemark::Dropped))
+            ->where(fn ($q) => $q->whereNull('enrollment_subjects.remark')->orWhereNotIn('enrollment_subjects.remark', SubjectRemark::dropped()))
             ->orderByDesc('students.sex')
             ->orderBy('students.last_name')
             ->orderBy('students.first_name')

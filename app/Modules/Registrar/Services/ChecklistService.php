@@ -120,7 +120,7 @@ class ChecklistService
      */
     private function attemptSummary(Collection $attempts): array
     {
-        $counted = $attempts->reject(fn (EnrollmentSubject $s) => $s->remark === SubjectRemark::Dropped
+        $counted = $attempts->reject(fn (EnrollmentSubject $s) => (bool) $s->remark?->isDropped()
             || $s->enrollment->status === EnrollmentStatus::Withdrawn);
 
         $pick = fn (callable $test) => $counted->filter($test)->last();

@@ -55,6 +55,10 @@ class ViewEnrollment extends ViewRecord
                     Select::make('section_id')
                         ->label('Section')
                         ->placeholder('Not assigned')
+                        // A block-section load (Senior High / College) keeps a section.
+                        ->required(fn () => config('curriculum.block_requires_section')
+                            && $this->record->load_type === \App\Modules\Registrar\Enums\LoadType::Block
+                            && (bool) $this->record->gradeLevel?->department->requiresProgram())
                         ->options(fn () => Section::query()
                             ->where('school_year_id', $this->record->term->school_year_id)
                             ->where('grade_level_id', $this->record->grade_level_id)

@@ -4,7 +4,11 @@ namespace App\Modules\Students\Models;
 
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Term;
+use App\Modules\Students\Enums\EntryStatus;
+use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Policies\StudentPolicy;
@@ -30,6 +34,9 @@ class Student extends Model implements AuditableContract
     protected $fillable = [
         'lrn', 'program_id', 'curriculum_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
         'address', 'contact_no', 'email', 'photo_path', 'status',
+        // School record (changed later only via Admission > Change critical info.)
+        'entry_status', 'regularity', 'grade_level_id', 'admitted_on', 'entry_term_id',
+        'last_school', 'last_school_year', 'previous_course', 'entry_remarks',
     ];
 
     protected function casts(): array
@@ -38,6 +45,9 @@ class Student extends Model implements AuditableContract
             'birthdate' => 'date',
             'sex' => Sex::class,
             'status' => StudentStatus::class,
+            'entry_status' => EntryStatus::class,
+            'regularity' => Regularity::class,
+            'admitted_on' => 'date',
         ];
     }
 
@@ -64,6 +74,23 @@ class Student extends Model implements AuditableContract
             ->using(GuardianStudent::class)
             ->withPivot(['relationship', 'is_primary'])
             ->withTimestamps();
+    }
+
+    /** Current year level standing (follows the latest enrollment; corrected via Change critical info.). */
+    public function gradeLevel(): BelongsTo
+    {
+        return $this->belongsTo(GradeLevel::class);
+    }
+
+    /** The school year and semester the student was first admitted. */
+    public function entryTerm(): BelongsTo
+    {
+        return $this->belongsTo(Term::class, 'entry_term_id');
+    }
+
+    public function recordChanges(): HasMany
+    {
+        return $this->hasMany(StudentRecordChange::class)->latest('id');
     }
 
     public function enrollments(): HasMany

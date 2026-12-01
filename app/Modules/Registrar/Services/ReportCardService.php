@@ -21,7 +21,8 @@ class ReportCardService
         $department = $enrollment->gradeLevel->department;
         $periods = $this->grading->periods($department);
 
-        $rows = $enrollment->subjects->sortBy('id')->map(fn (EnrollmentSubject $s) => [
+        // "Do not record grade" drops are left off printed records.
+        $rows = $enrollment->subjects->reject->hide_on_records->sortBy('id')->map(fn (EnrollmentSubject $s) => [
             'code' => $s->subject->code,
             'name' => $s->subject->name,
             'units' => (float) $s->subject->units,
@@ -57,7 +58,7 @@ class ReportCardService
      */
     public function average(Collection $subjects, bool $usesPoints): ?float
     {
-        $counted = $subjects->reject(fn (EnrollmentSubject $s) => $s->remark === SubjectRemark::Dropped);
+        $counted = $subjects->reject(fn (EnrollmentSubject $s) => (bool) $s->remark?->isDropped());
 
         if ($counted->isEmpty() || $counted->contains(fn (EnrollmentSubject $s) => $s->final_grade === null)) {
             return null;

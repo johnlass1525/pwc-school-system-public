@@ -12,6 +12,22 @@ use SensitiveParameter;
 /** Staff sign in with their username and password. */
 class Login extends BaseLogin
 {
+    /** The school seal and name are shown instead (resources/views/filament/auth/login-brand.blade.php). */
+    public function hasLogo(): bool
+    {
+        return false;
+    }
+
+    public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable
+    {
+        return 'Welcome back';
+    }
+
+    public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
+    {
+        return 'Sign in with your username to continue.';
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema->components([

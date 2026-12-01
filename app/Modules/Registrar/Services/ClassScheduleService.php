@@ -2,9 +2,11 @@
 
 namespace App\Modules\Registrar\Services;
 
+use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Room;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
 use Illuminate\Support\Arr;
@@ -59,7 +61,7 @@ class ClassScheduleService
             ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->where(fn ($q) => $q
                 ->where('section_id', $data['section_id'])
-                ->when($data['room_id'] ?? null, fn ($q, $room) => $q->orWhere('room_id', $room))
+                ->when($this->roomChecked($data['room_id'] ?? null), fn ($q) => $q->orWhere('room_id', $data['room_id']))
                 ->when($data['instructor_id'] ?? null, fn ($q, $who) => $q->orWhere('instructor_id', $who)))
             ->get()
             ->filter(fn (ClassSchedule $s) => array_intersect($s->days ?? [], $data['days']) !== [])
@@ -69,14 +71,32 @@ class ClassScheduleService
 
         return [
             'section' => $candidates->where('section_id', (int) $data['section_id'])->values(),
-            'room' => $candidates->filter(fn ($s) => ($data['room_id'] ?? null) && $s->room_id === (int) $data['room_id'])->values(),
+            'room' => $candidates->filter(fn ($s) => $this->roomChecked($data['room_id'] ?? null) && $s->room_id === (int) $data['room_id'])->values(),
             'instructor' => $candidates->filter(fn ($s) => ($data['instructor_id'] ?? null) && $s->instructor_id === (int) $data['instructor_id'])->values(),
         ];
+    }
+
+    /** Rooms with "Check room conflict" off (e.g. a court or library) may hold several classes at once. */
+    private function roomChecked(mixed $roomId): bool
+    {
+        return $roomId && (bool) Room::query()->whereKey($roomId)->value('check_conflict');
     }
 
     private function validate(array $data, ?ClassSchedule $schedule): void
     {
         $errors = [];
+
+        if (($data['room_id'] ?? null) && (int) ($schedule?->room_id) !== (int) $data['room_id']
+            && ! Room::query()->assignable()->whereKey($data['room_id'])->exists()) {
+            $errors['room_id'] = 'This room is not available for subject assignment.';
+        }
+
+        // A newly set instructor must be able to teach the subject and have room in their load.
+        if (($data['instructor_id'] ?? null) && (int) ($schedule?->instructor_id) !== (int) $data['instructor_id']
+            && ($employee = Employee::query()->find($data['instructor_id']))
+            && ($problem = app(FacultyLoadService::class)->problem($employee, $data, $schedule?->id))) {
+            $errors['instructor_id'] = $problem;
+        }
 
         if ($data['days'] === []) {
             $errors['days'] = 'Choose at least one day.';

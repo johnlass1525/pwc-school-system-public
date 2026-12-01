@@ -38,13 +38,19 @@ class StudentInfolist
                             ->imageSize(140)
                             ->placeholder('No photo'),
                     ]),
-                Section::make('Course and curriculum')
+                // School record: changed only through Admission > Change critical info.
+                Section::make('School record')
                     ->columnSpan(1)
-                    ->visible(fn ($record) => $record->program_id !== null)
                     ->schema([
-                        TextEntry::make('program.code')->label('Course / strand')
+                        TextEntry::make('program.code')->label('Course / strand')->placeholder('-')
                             ->formatStateUsing(fn ($record) => "{$record->program->code} - {$record->program->name}"),
                         TextEntry::make('curriculum.label')->label('Curriculum')->placeholder('-'),
+                        TextEntry::make('gradeLevel.name')->label('Year level')->placeholder('-'),
+                        TextEntry::make('regularity')->badge()->placeholder('-'),
+                        TextEntry::make('entry_status')->label('Entry status')->badge()->placeholder('-'),
+                        TextEntry::make('entryTerm.name')->label('Admitted in')->placeholder('-'),
+                        TextEntry::make('last_school')->label('Last school attended')->placeholder('-')
+                            ->visible(fn ($record) => filled($record->last_school)),
                     ]),
                 Section::make('Contact')
                     ->columnSpan(2)

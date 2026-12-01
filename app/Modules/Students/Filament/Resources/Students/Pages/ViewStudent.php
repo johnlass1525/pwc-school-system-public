@@ -23,6 +23,12 @@ class ViewStudent extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('criticalInfo')
+                ->label('Change critical info.')
+                ->icon(Heroicon::OutlinedShieldExclamation)
+                ->color('gray')
+                ->visible(fn () => \App\Modules\Students\Filament\Pages\ChangeCriticalInfo::canAccess())
+                ->url(fn () => \App\Modules\Students\Filament\Pages\ChangeCriticalInfo::getUrl(['student' => $this->record->id])),
             Action::make('checklist')
                 ->label('Curriculum checklist')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)

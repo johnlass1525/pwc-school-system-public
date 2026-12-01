@@ -1,0 +1,338 @@
+<?php
+
+namespace App\Modules\Registrar\Filament\Pages;
+
+use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
+use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
+use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\Section as SectionModel;
+use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\SubjectChange;
+use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Modules\Registrar\Services\PrerequisiteService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
+use UnitEnum;
+
+/**
+ * Change of subjects - add: add subjects to a student's enrollment from their own curriculum,
+ * from another course's curriculum ("subjects from other course"), or any subject, in a chosen section.
+ */
+class AddSubjects extends Page implements HasTable
+{
+    use InteractsWithTable;
+    use PicksStudentEnrollment;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPlusCircle;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    protected static ?int $navigationSort = 11;
+
+    protected static ?string $navigationLabel = 'Add subjects';
+
+    protected static ?string $title = 'Change of subjects: add (also from other course)';
+
+    protected static ?string $slug = 'add-subjects';
+
+    public static function canAccess(): bool
+    {
+        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.enroll');
+    }
+
+    public function mount(): void
+    {
+        $defaults = $this->pickerDefaults();
+        $this->form->fill([...$defaults, ...$this->courseDefaults($defaults['enrollment_id'] ?? null), 'show_all' => false]);
+    }
+
+    /** @return array{program_id: ?int, curriculum_id: ?int} the student's own course and curriculum */
+    private function courseDefaults(?int $enrollmentId): array
+    {
+        $e = $enrollmentId ? \App\Modules\Registrar\Models\Enrollment::query()->find($enrollmentId) : null;
+
+        return ['program_id' => $e?->program_id, 'curriculum_id' => $e?->curriculum_id];
+    }
+
+    protected function afterPick(): void
+    {
+        $this->forget();
+        foreach ($this->courseDefaults($this->data['enrollment_id'] ?? null) as $key => $value) {
+            $this->data[$key] = $value;
+        }
+        $this->data['subject_id'] = null;
+        $this->data['section_id'] = null;
+        $this->resetTable();
+    }
+
+    private function subject(Get $get): ?Subject
+    {
+        $id = $get('subject_id');
+
+        return $this->remember("subject:{$id}", fn () => $id ? Subject::query()->find($id) : null);
+    }
+
+    private function unmet(Get $get): string
+    {
+        return $this->remember('unmet:'.$get('subject_id'), function () use ($get) {
+            $e = $this->enrollment();
+            $s = $this->subject($get);
+
+            return $e && $s ? PrerequisiteService::codes(app(PrerequisiteService::class)->unmetForSubject($e->student, $e->curriculum, $s)) : '';
+        });
+    }
+
+    private function overload(Get $get): ?string
+    {
+        return $this->remember('overload:'.$get('subject_id'), function () use ($get) {
+            $e = $this->enrollment();
+            $s = $this->subject($get);
+            if (! $e || ! $s) {
+                return null;
+            }
+            $service = app(ChangeOfSubjectsService::class);
+            $max = $service->maxUnits($e);
+            $after = $service->load($e) + (float) $s->units;
+
+            return $max !== null && $after > $max ? sprintf('%.1f units, over the maximum of %.1f', $after, $max) : null;
+        });
+    }
+
+    /** @return array<int, string> */
+    private function sections(Get $get): array
+    {
+        return $this->remember('sections:'.$get('subject_id'), fn () => ($e = $this->enrollment()) && ($s = $this->subject($get))
+            ? app(ChangeOfSubjectsService::class)->sectionOptions($e, $s) : []);
+    }
+
+    /** @return array<int, string> */
+    private function clashes(Get $get): array
+    {
+        return $this->remember('clash:'.$get('subject_id').':'.$get('section_id'), fn () => ($e = $this->enrollment()) && ($s = $this->subject($get))
+            ? app(ChangeOfSubjectsService::class)->conflicts($e, $s, $get('section_id') ? (int) $get('section_id') : null) : []);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        $service = app(ChangeOfSubjectsService::class);
+
+        return $schema->statePath('data')->columns(['default' => 1, 'md' => 2])->components([
+            ...$this->pickerComponents(),
+
+            Section::make('Student')
+                ->columnSpanFull()
+                ->visible(fn () => $this->enrollment() !== null)
+                ->schema(fn () => $this->studentEntries()),
+            Section::make('List of subjects advised already for this semester')
+                ->columnSpanFull()
+                ->visible(fn () => $this->enrollment() !== null)
+                ->schema(fn () => [$this->advisedList()]),
+
+            Section::make('Subject to take')
+                ->columnSpanFull()
+                ->columns(['default' => 1, 'md' => 2])
+                ->visible(fn () => $this->enrollment() !== null)
+                ->schema([
+                    Toggle::make('show_all')
+                        ->label('Show all subjects')
+                        ->helperText('Every subject of the department, not only a course\'s curriculum.')
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('subject_id', null))
+                        ->columnSpanFull(),
+                    Select::make('program_id')
+                        ->label('Course program (optional to select)')
+                        ->placeholder('Select a program')
+                        ->options(fn () => CurriculumResource::programOptions())
+                        ->hidden(fn (Get $get) => (bool) $get('show_all'))
+                        ->live()
+                        ->afterStateUpdated(function (Set $set, $state) {
+                            $set('curriculum_id', $state ? Curriculum::query()->where('program_id', $state)->orderByDesc('effective_school_year')->value('id') : null);
+                            $set('subject_id', null);
+                        }),
+                    Select::make('curriculum_id')
+                        ->label('Course / major (curriculum)')
+                        ->options(fn (Get $get) => $get('program_id')
+                            ? Curriculum::query()->where('program_id', $get('program_id'))->orderByDesc('effective_school_year')->get()
+                                ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
+                            : [])
+                        ->hidden(fn (Get $get) => (bool) $get('show_all'))
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('subject_id', null)),
+                    Select::make('subject_id')
+                        ->label('Subject to take')
+                        ->placeholder('Select subject code')
+                        ->native()
+                        ->key(fn (Get $get) => 'add-subject-'.md5(json_encode([$this->data['enrollment_id'] ?? null, $get('show_all'), $get('curriculum_id')])))
+                        ->options(fn (Get $get) => ($e = $this->enrollment())
+                            ? $service->subjectOptions($e, $get('curriculum_id') ? Curriculum::query()->find($get('curriculum_id')) : null, (bool) $get('show_all'))
+                            : [])
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('section_id', null))
+                        ->columnSpanFull(),
+                    Select::make('section_id')
+                        ->label('Section (schedule)')
+                        ->placeholder(fn () => 'Student\'s own section'.($this->enrollment()?->section ? ' ('.$this->enrollment()->section->name.')' : ''))
+                        ->native()
+                        ->key(fn (Get $get) => 'add-section-'.md5((string) $get('subject_id')))
+                        ->options(fn (Get $get) => $this->sections($get))
+                        ->helperText(fn (Get $get) => $this->subject($get) && $this->sections($get) === []
+                            ? 'No class schedule for this subject this semester yet (set it up on Class programs).' : 'Sections with a class schedule for this subject this semester.')
+                        ->live()
+                        ->columnSpanFull(),
+                    Text::make(fn (Get $get) => ($clash = $this->clashes($get)) ? 'Schedule conflict with '.implode(', ', $clash).'.' : '')
+                        ->color('danger')
+                        ->columnSpanFull(),
+                    TextInput::make('prerequisite_override')
+                        ->label('Reason for overriding prerequisites')
+                        ->helperText(fn (Get $get) => ($u = $this->unmet($get)) ? "Not yet passed: {$u}." : null)
+                        ->visible(fn (Get $get) => $this->unmet($get) !== '')
+                        ->required(fn (Get $get) => $this->unmet($get) !== '')
+                        ->maxLength(255),
+                    // Over the maximum: the overload must be approved first on Override student load.
+                    Text::make(fn (Get $get) => ($o = $this->overload($get)) ? "The load would be {$o}. Approve an overload on Override student load first." : '')
+                        ->color('danger')
+                        ->columnSpanFull(),
+                    Actions::make([
+                        Action::make('toOverride')->label('Open Override student load')->icon(Heroicon::OutlinedScale)->link()
+                            ->url(fn () => OverrideStudentLoad::getUrl(['enrollment' => $this->data['enrollment_id'] ?? null])),
+                    ])->visible(fn (Get $get) => $this->overload($get) !== null && OverrideStudentLoad::canAccess())->columnSpanFull(),
+                    Textarea::make('reason')->label('Reason for adding')->required()->minLength(5)->maxLength(255)->rows(2)
+                        ->placeholder('e.g. back subject; petition approved; taken with BSA section'),
+                    DatePicker::make('approved_on')->label('Date approved')->default(today())->maxDate(today()),
+                ]),
+        ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Actions::make([
+                Action::make('goToDrop')->label('Go to drop / withdraw')->icon(Heroicon::OutlinedMinusCircle)->link()
+                    ->visible(fn () => DropSubjects::canAccess())
+                    ->url(fn () => DropSubjects::getUrl(array_filter(['enrollment' => $this->data['enrollment_id'] ?? null]))),
+            ])->alignEnd(),
+            Form::make([EmbeddedSchema::make('form')])
+                ->id('form')
+                ->livewireSubmitHandler('add')
+                ->footer([
+                    Actions::make([
+                        Action::make('add')->label('Add subject')->icon(Heroicon::OutlinedPlus)->submit('add')
+                            ->visible(fn () => $this->enrollment() !== null),
+                    ]),
+                ]),
+            EmbeddedTable::make()->visible(fn () => $this->enrollment() !== null),
+        ]);
+    }
+
+    private function advisedList(): RepeatableEntry|Text
+    {
+        $e = $this->enrollment();
+        $service = app(ChangeOfSubjectsService::class);
+        $rows = $e ? $service->active($e)->map(function (EnrollmentSubject $l) use ($service, $e) {
+            $meetings = $service->schedules($e, $l->subject_id, $l->effectiveSectionId());
+
+            return [
+                'code' => $l->subject->code,
+                'title' => $l->subject->name,
+                'lec' => number_format((float) $l->subject->lec_units, 1),
+                'lab' => number_format((float) $l->subject->lab_units, 1),
+                'units' => number_format((float) $l->subject->units, 1),
+                'section' => ($l->section?->name ?? $e->section?->name ?? '-').($meetings->isNotEmpty() ? ' / '.$meetings->map(fn (ClassSchedule $s) => $s->room?->code ?? 'TBA')->unique()->implode(', ') : ''),
+                'schedule' => $meetings->map(fn (ClassSchedule $s) => $s->schedule_text.($s->subject_term ? " ({$s->subject_term->getLabel()})" : ''))->implode('; ') ?: 'Not scheduled',
+            ];
+        })->all() : [];
+
+        if ($rows === []) {
+            return Text::make('No subjects on the load yet.');
+        }
+
+        return RepeatableEntry::make('advised')
+            ->hiddenLabel()
+            ->state($rows)
+            ->table([
+                TableColumn::make('Subject code'), TableColumn::make('Subject title'), TableColumn::make('Lec. units'),
+                TableColumn::make('Lab. units'), TableColumn::make('Units taken'), TableColumn::make('Section / room'), TableColumn::make('Schedule'),
+            ])
+            ->schema([
+                TextEntry::make('code')->weight('medium'), TextEntry::make('title'), TextEntry::make('lec'), TextEntry::make('lab'),
+                TextEntry::make('units'), TextEntry::make('section'), TextEntry::make('schedule'),
+            ]);
+    }
+
+    public function add(ChangeOfSubjectsService $service): void
+    {
+        abort_unless(self::canAccess(), 403);
+        $data = $this->form->getState();
+        $enrollment = $this->enrollment();
+        abort_unless($enrollment !== null, 404);
+
+        try {
+            $line = $service->add(
+                $enrollment,
+                Subject::query()->findOrFail($data['subject_id']),
+                filled($data['section_id'] ?? null) ? SectionModel::query()->findOrFail($data['section_id']) : null,
+                $data['reason'],
+                $data['approved_on'] ?? null,
+                $data['prerequisite_override'] ?? null,
+            );
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $field) => ["data.{$field}" => $m])->all());
+        }
+
+        $this->forget();
+        Notification::make()->success()->title("{$line->subject->code} added")->send();
+        foreach (['subject_id', 'section_id', 'reason', 'prerequisite_override'] as $field) {
+            $this->data[$field] = null;
+        }
+        $this->resetTable();
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading('Change of subjects history')
+            ->query(fn () => SubjectChange::query()->with(['subject', 'section', 'changer'])->where('enrollment_id', $this->data['enrollment_id'] ?? 0)->latest('id'))
+            ->paginated([10, 25])
+            ->columns([
+                TextColumn::make('created_at')->label('When')->dateTime('M j, Y g:i A'),
+                TextColumn::make('action')->badge()->formatStateUsing(fn (string $state) => SubjectChange::ACTIONS[$state] ?? $state)
+                    ->color(fn (string $state) => $state === 'add' || $state === 'restore' ? 'success' : 'danger'),
+                TextColumn::make('subject.code')->label('Subject'),
+                TextColumn::make('section.name')->label('Section')->placeholder('-'),
+                TextColumn::make('remark')->formatStateUsing(fn (?string $state) => $state ? (ChangeOfSubjectsService::DROP_REMARKS[$state] ?? $state) : null)->placeholder('-'),
+                TextColumn::make('reason')->wrap(),
+                TextColumn::make('approved_on')->label('Approved')->date('M j, Y'),
+                TextColumn::make('changer.name')->label('By')->placeholder('-'),
+            ])
+            ->emptyStateHeading('No changes yet');
+    }
+}

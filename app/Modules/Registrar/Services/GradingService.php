@@ -36,7 +36,7 @@ class GradingService
             throw ValidationException::withMessages(['period' => "Unknown grading period [{$period}] for {$department->getLabel()}."]);
         }
 
-        if ($subject->remark === SubjectRemark::Dropped) {
+        if ($subject->remark?->isDropped()) {
             throw ValidationException::withMessages(['grade' => "{$subject->subject->code} was dropped; it can't be graded."]);
         }
 
@@ -72,7 +72,7 @@ class GradingService
      */
     public function recomputeFinal(EnrollmentSubject $subject): EnrollmentSubject
     {
-        if (in_array($subject->remark, [SubjectRemark::Dropped, SubjectRemark::Incomplete], true)) {
+        if (in_array($subject->remark, [...SubjectRemark::dropped(), SubjectRemark::Incomplete], true)) {
             return $subject;
         }
 

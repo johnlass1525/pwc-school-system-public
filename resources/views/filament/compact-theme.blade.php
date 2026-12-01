@@ -26,11 +26,37 @@
     }
     .dark .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: rgb(255 255 255 / 0.08); }
 
+    /* ---------- Light maroon & gray theme (light mode only; dark mode keeps Filament's dark look) ---------- */
+    html:not(.dark) .fi-body { background: #f6f4f3; }
+    html:not(.dark) .fi-sidebar {
+        background: linear-gradient(180deg, #fbf3f5 0%, #f8f1f2 100%);
+        border-right: 1px solid #f1dde2;
+    }
+    html:not(.dark) .fi-sidebar-header { background: #fff; border-bottom: 3px solid #842138; }
+    html:not(.dark) .fi-sidebar-group-label { color: #842138; opacity: 0.85; }
+    html:not(.dark) .fi-sidebar-item-btn:hover { background: #f5e3e7; }
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        background: #ecc9d1;
+        box-shadow: inset 3px 0 0 #842138;
+    }
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon { color: #6e1d30; font-weight: 600; }
+    html:not(.dark) .fi-sidebar-item-icon { color: #9a7f86; }
+    html:not(.dark) .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: #efdde1; }
+    html:not(.dark) .fi-topbar { background: #fff; border-bottom: 1px solid #ece6e6; box-shadow: inset 0 -2px 0 #f3e3e7; }
+    html:not(.dark) .fi-header-heading { color: #4a1522; }
+    html:not(.dark) .fi-section,
+    html:not(.dark) .fi-ta-ctn,
+    html:not(.dark) .fi-wi-stats-overview-stat,
+    html:not(.dark) .fi-wi-chart { border-color: #ede4e5; }
+    html:not(.dark) .fi-wi-stats-overview-stat { border-top: 3px solid #e8c4cc; }
+
     /* ---------- Dashboard welcome banner ---------- */
     .pwc-welcome {
         border-radius: 0.75rem;
         padding: 1.25rem 1.5rem;
-        background: linear-gradient(120deg, #1e3a8a 0%, #2563eb 55%, #db2777 130%);
+        background: linear-gradient(120deg, #5c1a2a 0%, #842138 50%, #b45468 115%);
+        border-bottom: 3px solid #c9a227;
         color: #fff;
         box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
     }

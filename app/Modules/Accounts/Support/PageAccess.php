@@ -3,6 +3,16 @@
 namespace App\Modules\Accounts\Support;
 
 use App\Models\User;
+use App\Modules\Accounting\Filament\Pages\Assessment;
+use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
+use App\Modules\Accounting\Filament\Pages\Payment;
+use App\Modules\Accounting\Filament\Pages\StudentLedger;
+use App\Modules\Accounting\Filament\Resources\ExcludedSubjects\ExcludedSubjectResource;
+use App\Modules\Accounting\Filament\Resources\FeeAdjustments\FeeAdjustmentResource;
+use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
+use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResource;
+use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
+use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Modules\HR\Filament\Resources\Departments\DepartmentResource;
@@ -10,8 +20,12 @@ use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Modules\HR\Filament\Resources\Positions\PositionResource;
+use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\ClassPrograms;
+use App\Modules\Registrar\Filament\Pages\DropSubjects;
 use App\Modules\Registrar\Filament\Pages\EncodeGrades;
+use App\Modules\Registrar\Filament\Pages\FacultySubjects;
+use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Filament\Resources\DocumentIssuances\DocumentIssuanceResource;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
@@ -21,6 +35,7 @@ use App\Modules\Registrar\Filament\Resources\Rooms\RoomResource;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\SchoolYearResource;
 use App\Modules\Registrar\Filament\Resources\Sections\SectionResource;
 use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
+use App\Modules\Students\Filament\Pages\ChangeCriticalInfo;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 
 /**
@@ -36,11 +51,16 @@ final class PageAccess
      * @var array<string, array{0: string, 1: string, 2: class-string, 3: array<int, string>}>
      */
     public const PAGES = [
-        'students.students' => ['Students', 'Students', StudentResource::class, ['students.view', 'students.create', 'students.update', 'students.delete']],
+        'students.students' => ['Registration & student records', 'Admission', StudentResource::class, ['students.view', 'students.create', 'students.update', 'students.delete']],
+        'students.critical_info' => ['Change critical info.', 'Admission', ChangeCriticalInfo::class, ['students.view', 'students.critical']],
 
         'registrar.enrollments' => ['Enrollments', 'Registrar', EnrollmentResource::class, ['registrar.view', 'registrar.enroll', 'students.view']],
+        'registrar.add_subjects' => ['Add subjects (also from other course)', 'Registrar', AddSubjects::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.override_load' => ['Override student load', 'Registrar', OverrideStudentLoad::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.drop_subjects' => ['Drop / withdraw subjects', 'Registrar', DropSubjects::class, ['registrar.view', 'registrar.enroll']],
         'registrar.sections' => ['Sections & class lists', 'Registrar', SectionResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.class_programs' => ['Class programs', 'Registrar', ClassPrograms::class, ['registrar.view', 'registrar.setup']],
+        'registrar.faculty_subjects' => ['Subjects faculty can teach', 'Registrar', FacultySubjects::class, ['registrar.view', 'registrar.setup']],
         'registrar.encode_grades' => ['Encode grades', 'Registrar', EncodeGrades::class, ['registrar.view', 'registrar.grades']],
         'registrar.issued_documents' => ['Issued documents', 'Registrar', DocumentIssuanceResource::class, ['registrar.view', 'registrar.documents']],
 
@@ -58,6 +78,17 @@ final class PageAccess
         'hr.departments' => ['Departments', 'HR setup', DepartmentResource::class, ['hr.view', 'hr.manage']],
         'hr.positions' => ['Positions', 'HR setup', PositionResource::class, ['hr.view', 'hr.manage']],
         'hr.leave_types' => ['Leave types', 'HR setup', LeaveTypeResource::class, ['hr.view', 'hr.manage']],
+
+        'fees.assessment' => ['Assessment', 'Fees & Assessment', Assessment::class, ['fees.view', 'fees.assess']],
+        'fees.payment' => ['Payment (cashier)', 'Fees & Assessment', Payment::class, ['fees.view', 'fees.collect']],
+        'fees.promissory_notes' => ['Promissory notes', 'Fees & Assessment', PromissoryNoteResource::class, ['fees.view', 'fees.promissory']],
+        'fees.receipts' => ['Official receipts (re-print, cancel)', 'Fees & Assessment', PaymentResource::class, ['fees.view', 'fees.collect', 'fees.cancel']],
+        'fees.adjustments' => ['Fee adjustments', 'Fees & Assessment', FeeAdjustmentResource::class, ['fees.view', 'fees.adjust']],
+        'fees.ledger' => ['Student ledger', 'Fees & Assessment', StudentLedger::class, ['fees.view']],
+        'fees.collection' => ['Daily cash collection', 'Fees & Assessment', DailyCashCollection::class, ['fees.view']],
+        'fees.fees' => ['Fees (tuition, misc., other charges)', 'Fee maintenance', FeeResource::class, ['fees.view', 'fees.setup']],
+        'fees.excluded_subjects' => ['Excluded subjects', 'Fee maintenance', ExcludedSubjectResource::class, ['fees.view', 'fees.setup']],
+        'fees.payment_schemes' => ['Payment schemes', 'Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
 
         'accounts.users' => ['User accounts', 'Settings', UserResource::class, ['accounts.manage']],
     ];

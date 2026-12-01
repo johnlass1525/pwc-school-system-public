@@ -12,6 +12,8 @@ class CreateStudent extends CreateRecord
 {
     protected static string $resource = StudentResource::class;
 
+    protected static ?string $title = 'Registration';
+
     protected function handleRecordCreation(array $data): Model
     {
         return app(StudentService::class)->register(

@@ -14,7 +14,10 @@ class EnrollmentSubject extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['enrollment_id', 'subject_id', 'term', 'final_grade', 'remark', 'prerequisite_override'];
+    protected $fillable = [
+        'enrollment_id', 'subject_id', 'section_id', 'term', 'final_grade', 'remark', 'prerequisite_override',
+        'dropped_on', 'drop_reason', 'hide_on_records',
+    ];
 
     protected function casts(): array
     {
@@ -22,6 +25,8 @@ class EnrollmentSubject extends Model implements AuditableContract
             'final_grade' => 'decimal:2',
             'remark' => SubjectRemark::class,
             'term' => SubjectTerm::class,
+            'dropped_on' => 'date',
+            'hide_on_records' => 'boolean',
         ];
     }
 
@@ -33,6 +38,23 @@ class EnrollmentSubject extends Model implements AuditableContract
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class)->withTrashed();
+    }
+
+    /** Section the subject is taken in when it isn't the enrollment's own section. */
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(Section::class);
+    }
+
+    /** The section whose class schedule applies: this subject's own, else the enrollment's. */
+    public function effectiveSectionId(): ?int
+    {
+        return $this->section_id ?? $this->enrollment?->section_id;
+    }
+
+    public function isDropped(): bool
+    {
+        return (bool) $this->remark?->isDropped();
     }
 
     public function grades(): HasMany

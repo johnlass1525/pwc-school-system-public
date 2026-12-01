@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Policies\EnrollmentPolicy;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -20,7 +22,7 @@ class Enrollment extends Model implements AuditableContract
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'load_type', 'status', 'enrolled_at', 'remarks',
+        'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'load_type', 'max_units', 'status', 'enrolled_at', 'remarks',
     ];
 
     protected function casts(): array
@@ -28,6 +30,7 @@ class Enrollment extends Model implements AuditableContract
         return [
             'status' => EnrollmentStatus::class,
             'load_type' => LoadType::class,
+            'max_units' => 'decimal:1',
             'enrolled_at' => 'datetime',
         ];
     }
@@ -65,5 +68,11 @@ class Enrollment extends Model implements AuditableContract
     public function subjects(): HasMany
     {
         return $this->hasMany(EnrollmentSubject::class);
+    }
+
+    /** Fees charged on this enrollment (Fees & Assessment). */
+    public function assessment(): HasOne
+    {
+        return $this->hasOne(Assessment::class);
     }
 }

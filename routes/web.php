@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,4 +13,13 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('issued/{issuance}', [DocumentController::class, 'issuance'])->name('issuance');
     Route::get('checklist/{student}', [DocumentController::class, 'checklist'])->name('checklist');
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
+    Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
+});
+
+// Fees & Assessment printouts.
+Route::middleware('auth')->prefix('admin/fees-documents')->name('fees-documents.')->group(function () {
+    Route::get('assessment/{enrollment}', [FeesDocumentController::class, 'assessment'])->name('assessment');
+    Route::get('receipt/{payment}', [FeesDocumentController::class, 'receipt'])->name('receipt');
+    Route::get('statement/{student}', [FeesDocumentController::class, 'statement'])->name('statement');
+    Route::get('collection', [FeesDocumentController::class, 'collection'])->name('collection');
 });

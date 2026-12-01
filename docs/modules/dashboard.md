@@ -22,3 +22,14 @@ Every widget shows only to users who can open the pages it is about (PageAccess)
 - Narrower (15rem), smaller text and tighter spacing, group names in small capitals with a divider between groups.
 - Groups can be folded; **Registrar setup**, **HR setup** and **Settings** start folded.
 - The arrow at the top collapses the sidebar to icons only.
+
+## Sign-in page
+- Maroon school theme (colors from the PWC seal) with a gold top edge, the seal (`public/images/school-logo.png`), the school name and "PWC School System"; footer with the school address (`SCHOOL_ADDRESS`).
+- Mobile: full-width card, larger tap targets, 16px inputs so phones don't zoom in on focus.
+- Files: `resources/views/filament/auth/login-brand.blade.php` and `login-footer.blade.php`, added to the Login page only through scoped render hooks in `AdminPanelProvider`.
+- The same logo file is the browser tab icon and appears on printed documents (report cards, TOR, certificates).
+
+## School theme (whole system)
+- Colors come from the PWC seal: **maroon** is the main color (buttons, links, active menu item, badges, charts) and **warm gray** (Filament "Stone") for text and surfaces; gold is a small accent. Shades: `app/Support/SchoolTheme.php`.
+- **Light mode is the default.** In light mode the sidebar has a light maroon tint with a maroon bar on the active page, the top bar is white, and cards have a light maroon top edge. Users can still switch to dark mode in the user menu (dark mode keeps Filament's dark look with maroon buttons).
+- Theme CSS: `resources/views/filament/compact-theme.blade.php`.

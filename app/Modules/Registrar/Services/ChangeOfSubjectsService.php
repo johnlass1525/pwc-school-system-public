@@ -1,0 +1,338 @@
+<?php
+
+namespace App\Modules\Registrar\Services;
+
+use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\CurriculumSubject;
+use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\LoadOverride;
+use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\SubjectChange;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Change of subjects after enrollment: drop / withdraw (or remove a subject enrolled by mistake),
+ * and add subjects, also from another course, in a chosen section. Every change needs a reason and
+ * is logged in subject_changes (plus the audit log).
+ */
+class ChangeOfSubjectsService
+{
+    /** How a drop shows on the TOR, report card and grade sheet. */
+    public const DROP_REMARKS = [
+        'not_recorded' => 'Do not record grade',
+        'dropped' => 'DRP (dropped)',
+        'withdrawn' => 'W (withdrawn)',
+    ];
+
+    public function __construct(private EnrollmentService $enrollments) {}
+
+    /** Maximum units for the term: an approved override (Override student load), else the curriculum's block load. */
+    public function maxUnits(Enrollment $enrollment): ?float
+    {
+        return $enrollment->max_units !== null ? (float) $enrollment->max_units : $this->curriculumMaxUnits($enrollment);
+    }
+
+    /** Units of the student's own block for the year level and semester (the usual maximum), or null. */
+    public function curriculumMaxUnits(Enrollment $enrollment): ?float
+    {
+        if (! $enrollment->curriculum_id) {
+            return null;
+        }
+
+        $units = CurriculumSubject::query()
+            ->for($enrollment->gradeLevel, $enrollment->term->type, $enrollment->curriculum)
+            ->with('subject')
+            ->get()
+            ->sum(fn (CurriculumSubject $line) => (float) $line->subject->units);
+
+        return $units > 0 ? $units : null;
+    }
+
+    /** Units of the subjects still on the load (dropped / withdrawn not counted). */
+    public function load(Enrollment $enrollment): float
+    {
+        return $this->active($enrollment)->sum(fn (EnrollmentSubject $s) => (float) $s->subject->units);
+    }
+
+    /** @return Collection<int, EnrollmentSubject> */
+    public function active(Enrollment $enrollment): Collection
+    {
+        return $enrollment->subjects()->with(['subject', 'section', 'enrollment'])->get()->reject->isDropped()->values();
+    }
+
+    /** @return Collection<int, ClassSchedule> meetings of a subject in a section this semester */
+    public function schedules(Enrollment $enrollment, Subject|int $subject, ?int $sectionId): Collection
+    {
+        if (! $sectionId) {
+            return collect();
+        }
+
+        return ClassSchedule::query()->with('room')
+            ->where('term_id', $enrollment->term_id)
+            ->where('section_id', $sectionId)
+            ->where('subject_id', $subject instanceof Subject ? $subject->id : $subject)
+            ->orderBy('component')->orderBy('time_from')
+            ->get();
+    }
+
+    /** @return array<int, string> section id => "EIT1A · Lec M-W-F 7:30 AM - 8:30 AM · MG 402" for sections offering the subject */
+    public function sectionOptions(Enrollment $enrollment, Subject $subject): array
+    {
+        return ClassSchedule::query()->with(['section', 'room'])
+            ->where('term_id', $enrollment->term_id)
+            ->where('subject_id', $subject->id)
+            ->orderBy('time_from')
+            ->get()
+            ->groupBy('section_id')
+            ->map(fn (Collection $rows) => $rows->first()->section->name.' · '.$rows
+                ->map(fn (ClassSchedule $s) => trim($s->component->getLabel().' '.$s->schedule_text.($s->room ? ' · '.$s->room->code : '')))
+                ->implode(' / '))
+            ->sort()
+            ->all();
+    }
+
+    /**
+     * Subjects that can be added: from a curriculum (the student's own or another course's), or every
+     * active subject of the department. Subjects already on the load are left out.
+     *
+     * @return array<int, string>
+     */
+    public function subjectOptions(Enrollment $enrollment, ?Curriculum $curriculum, bool $all): array
+    {
+        $taken = $this->active($enrollment)->pluck('subject_id');
+
+        if ($all || ! $curriculum) {
+            return Subject::query()
+                ->where('department', $enrollment->gradeLevel->department)
+                ->where('is_active', true)
+                ->whereNotIn('id', $taken)
+                ->orderBy('code')->get()
+                ->mapWithKeys(fn (Subject $s) => [$s->id => sprintf('%s - %s (%.1f)', $s->code, $s->name, $s->units)])
+                ->all();
+        }
+
+        return $curriculum->subjects()->with(['subject', 'gradeLevel'])
+            ->whereNotIn('subject_id', $taken)
+            ->get()
+            ->sortBy(fn (CurriculumSubject $l) => [$l->termRank(), $l->sort_order])
+            ->mapWithKeys(fn (CurriculumSubject $l) => [$l->subject_id => sprintf('%s, %s · %s - %s (%.1f)',
+                ProspectusService::yearLabel($l->gradeLevel), $l->term_type->getLabel(), $l->subject->code, $l->subject->name, $l->subject->units)])
+            ->all();
+    }
+
+    /**
+     * Classes of the new subject that overlap the student's other classes this semester.
+     *
+     * @return array<int, string>
+     */
+    public function conflicts(Enrollment $enrollment, Subject $subject, ?int $sectionId): array
+    {
+        $new = $this->schedules($enrollment, $subject, $sectionId ?? $enrollment->section_id);
+        if ($new->isEmpty()) {
+            return [];
+        }
+
+        $messages = [];
+        foreach ($this->active($enrollment)->where('subject_id', '!=', $subject->id) as $line) {
+            foreach ($this->schedules($enrollment, $line->subject_id, $line->effectiveSectionId()) as $mine) {
+                foreach ($new as $other) {
+                    $sharesDay = array_intersect($mine->days ?? [], $other->days ?? []) !== [];
+                    $overlaps = $mine->time_from < $other->time_to && $mine->time_to > $other->time_from;
+                    $differentTerms = $mine->subject_term && $other->subject_term && $mine->subject_term !== $other->subject_term;
+                    if ($sharesDay && $overlaps && ! $differentTerms) {
+                        $messages[] = "{$line->subject->code} ({$mine->schedule_text})";
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($messages));
+    }
+
+    /**
+     * @param  array<int, int>  $lineIds  enrollment_subjects ids
+     * @param  string  $remark  key of DROP_REMARKS
+     */
+    public function drop(Enrollment $enrollment, array $lineIds, string $remark, string $reason, ?string $approvedOn = null, bool $errorInEnrollment = false): int
+    {
+        $reason = $this->reason($reason);
+        if (! $errorInEnrollment && ! array_key_exists($remark, self::DROP_REMARKS)) {
+            throw ValidationException::withMessages(['remark' => 'Choose how the drop shows on records.']);
+        }
+
+        $lines = $enrollment->subjects()->with(['subject', 'grades'])->whereIn('id', $lineIds)->get()->reject->isDropped();
+        if ($lines->isEmpty()) {
+            throw ValidationException::withMessages(['subjects' => 'Tick the subjects to drop.']);
+        }
+        if ($errorInEnrollment && ($graded = $lines->first(fn (EnrollmentSubject $l) => $l->grades->isNotEmpty() || $l->final_grade !== null))) {
+            throw ValidationException::withMessages(['subjects' => "{$graded->subject->code} already has grades, so it can't be removed as an enrollment error. Drop or withdraw it instead."]);
+        }
+
+        return DB::transaction(function () use ($enrollment, $lines, $remark, $reason, $approvedOn, $errorInEnrollment) {
+            foreach ($lines as $line) {
+                if ($errorInEnrollment) {
+                    $this->log($enrollment, $line->subject_id, 'remove', null, $line->section_id, $reason, $approvedOn);
+                    $line->delete(); // audited
+                    continue;
+                }
+
+                $line->update([
+                    'remark' => $remark === 'withdrawn' ? SubjectRemark::Withdrawn : SubjectRemark::Dropped,
+                    'hide_on_records' => $remark === 'not_recorded',
+                    'dropped_on' => $approvedOn ?: today()->toDateString(),
+                    'drop_reason' => $reason,
+                ]);
+                $this->log($enrollment, $line->subject_id, $remark === 'withdrawn' ? 'withdraw' : 'drop', $remark, $line->section_id, $reason, $approvedOn);
+            }
+
+            return $lines->count();
+        });
+    }
+
+    /** Undo a drop / withdrawal. */
+    public function restore(EnrollmentSubject $line, string $reason): EnrollmentSubject
+    {
+        $reason = $this->reason($reason);
+        if (! $line->isDropped()) {
+            throw ValidationException::withMessages(['subjects' => 'That subject is not dropped.']);
+        }
+
+        return DB::transaction(function () use ($line, $reason) {
+            $line->update(['remark' => null, 'hide_on_records' => false, 'dropped_on' => null, 'drop_reason' => null]);
+            app(GradingService::class)->recomputeFinal($line->refresh());
+            $this->log($line->enrollment, $line->subject_id, 'restore', null, $line->section_id, $reason, null);
+
+            return $line;
+        });
+    }
+
+    /**
+     * Add a subject (own curriculum, another course, or any subject) in a section.
+     *
+     * @throws ValidationException
+     */
+    public function add(
+        Enrollment $enrollment,
+        Subject $subject,
+        ?Section $section,
+        string $reason,
+        ?string $approvedOn = null,
+        ?string $prerequisiteOverride = null,
+    ): EnrollmentSubject {
+        $reason = $this->reason($reason);
+
+        if ($section && $section->school_year_id !== $enrollment->term->school_year_id) {
+            throw ValidationException::withMessages(['section_id' => 'That section belongs to another school year.']);
+        }
+
+        $existing = $enrollment->subjects()->where('subject_id', $subject->id)->first();
+        if ($existing && ! $existing->isDropped()) {
+            throw ValidationException::withMessages(['subject_id' => "{$subject->code} is already on the load."]);
+        }
+
+        $max = $this->maxUnits($enrollment);
+        $after = $this->load($enrollment) + (float) $subject->units;
+        if ($max !== null && $after > $max) {
+            throw ValidationException::withMessages(['subject_id' => sprintf('The load would be %.1f units, over the maximum of %.1f allowed this term. Raise the maximum on Override student load first.', $after, $max)]);
+        }
+
+        $sectionId = $section?->id;
+        if ($clash = $this->conflicts($enrollment, $subject, $sectionId)) {
+            throw ValidationException::withMessages(['section_id' => 'Schedule conflict with '.implode(', ', $clash).'. Choose another section.']);
+        }
+
+        // 1st / 2nd Term from the class schedule of the chosen section, when it has one.
+        $term = $this->schedules($enrollment, $subject, $sectionId ?? $enrollment->section_id)->first()?->subject_term;
+        $sectionId = $sectionId && $sectionId !== $enrollment->section_id ? $sectionId : null;
+
+        return DB::transaction(function () use ($enrollment, $subject, $sectionId, $reason, $approvedOn, $prerequisiteOverride, $existing, $term) {
+            if ($existing) {
+                // Taking back a dropped subject.
+                $existing->update(['remark' => null, 'hide_on_records' => false, 'dropped_on' => null, 'drop_reason' => null, 'section_id' => $sectionId]);
+                $line = $existing;
+            } else {
+                $this->enrollments->addSubject($enrollment, $subject, $prerequisiteOverride, $term instanceof SubjectTerm ? $term : null);
+                $line = $enrollment->subjects()->where('subject_id', $subject->id)->firstOrFail();
+                if ($sectionId) {
+                    $line->update(['section_id' => $sectionId]);
+                }
+            }
+
+            $this->log($enrollment, $subject->id, 'add', null, $sectionId, $reason, $approvedOn);
+
+            return $line->refresh();
+        });
+    }
+
+    /**
+     * Override student load: set the maximum units for this term (null = back to the curriculum maximum).
+     * Needs the approval details; logged in load_overrides and the audit log.
+     */
+    public function overrideMaxUnits(Enrollment $enrollment, mixed $newMax, ?string $approvalNo, string $approvedBy, string $approvedOn): Enrollment
+    {
+        $new = filled($newMax) ? round((float) $newMax, 1) : null;
+        if ($new !== null && ($new <= 0 || $new > 60)) {
+            throw ValidationException::withMessages(['new_max' => 'Enter between 0.5 and 60 units.']);
+        }
+        $load = $this->load($enrollment);
+        $effective = $new ?? $this->curriculumMaxUnits($enrollment);
+        if ($effective !== null && $effective < $load) {
+            throw ValidationException::withMessages(['new_max' => sprintf('The student already carries %.1f units; the maximum cannot be lower. Drop subjects first.', $load)]);
+        }
+        if (blank(trim($approvedBy))) {
+            throw ValidationException::withMessages(['approved_by' => 'Enter who approved the overload.']);
+        }
+
+        return DB::transaction(function () use ($enrollment, $new, $approvalNo, $approvedBy, $approvedOn) {
+            LoadOverride::query()->create([
+                'enrollment_id' => $enrollment->id,
+                'previous_max' => $this->maxUnits($enrollment),
+                'new_max' => $new,
+                'approval_no' => filled($approvalNo) ? trim($approvalNo) : null,
+                'approved_by' => trim($approvedBy),
+                'approved_on' => $approvedOn,
+                'changed_by' => auth()->id(),
+            ]);
+            $enrollment->update(['max_units' => $new]); // audited
+
+            return $enrollment->refresh();
+        });
+    }
+
+    /** @return Collection<int, SubjectChange> */
+    public function history(Enrollment $enrollment): Collection
+    {
+        return SubjectChange::query()->with(['subject', 'section', 'changer'])->where('enrollment_id', $enrollment->id)->latest('id')->get();
+    }
+
+    private function reason(string $reason): string
+    {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 5) {
+            throw ValidationException::withMessages(['reason' => 'Give the reason (at least 5 characters).']);
+        }
+
+        return $reason;
+    }
+
+    private function log(Enrollment $enrollment, int $subjectId, string $action, ?string $remark, ?int $sectionId, string $reason, ?string $approvedOn): void
+    {
+        SubjectChange::query()->create([
+            'enrollment_id' => $enrollment->id,
+            'subject_id' => $subjectId,
+            'action' => $action,
+            'remark' => $remark,
+            'section_id' => $sectionId,
+            'reason' => mb_substr($reason, 0, 255),
+            'approved_on' => $approvedOn ?: today()->toDateString(),
+            'changed_by' => auth()->id(),
+        ]);
+    }
+}

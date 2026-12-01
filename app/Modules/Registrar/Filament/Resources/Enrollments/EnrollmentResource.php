@@ -91,8 +91,32 @@ class EnrollmentResource extends Resource
                                 ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                             ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
                             ->live()
-                            ->afterStateUpdated(fn (Get $get, Set $set) => self::fillProgramFromStudent($get, $set))
-                            ->helperText('Search by student no. or name. Register new students under Students first.'),
+                            ->afterStateUpdated(function (Get $get, Set $set) {
+                                // Start from the student's school record: year level standing and regularity.
+                                $student = self::student($get);
+                                if ($student?->grade_level_id && ! $get('grade_level_id')) {
+                                    $set('grade_level_id', $student->grade_level_id);
+                                }
+                                if ($student?->regularity) {
+                                    $set('load_type', $student->regularity === \App\Modules\Students\Enums\Regularity::Irregular ? LoadType::Irregular->value : LoadType::Block->value);
+                                }
+                                self::fillProgramFromStudent($get, $set);
+                            })
+                            ->helperText('Search by student no. or name. Register new students under Admission → Registration first.'),
+                        // Enrollment flow: downpayment (cashier) or promissory note comes first.
+                        \Filament\Schemas\Components\Text::make(function (Get $get) {
+                            $student = self::student($get);
+                            $term = $get('term_id') ? Term::query()->find($get('term_id')) : null;
+
+                            return $student && $term ? $term->name.': '.app(\App\Modules\Accounting\Services\EnrollmentClearanceService::class)->summary($student, $term) : '';
+                        })
+                            ->color(function (Get $get) {
+                                $student = self::student($get);
+                                $term = $get('term_id') ? Term::query()->find($get('term_id')) : null;
+
+                                return $student && $term && app(\App\Modules\Accounting\Services\EnrollmentClearanceService::class)->problem($student, $term) ? 'danger' : 'success';
+                            })
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('student_id') && $get('term_id') && config('fees.require_downpayment')),
                     ]),
 
                 SchemaSection::make('Placement')
@@ -148,7 +172,9 @@ class EnrollmentResource extends Resource
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshChosenSubjects($get, $set)),
                         Select::make('section_id')
                             ->label('Section')
-                            ->placeholder('Assign later')
+                            ->placeholder(fn (Get $get) => self::sectionRequired($get) ? 'Choose' : 'Assign later')
+                            ->required(fn (Get $get) => self::sectionRequired($get))
+                            ->helperText(fn (Get $get) => self::sectionRequired($get) ? 'Required for a block-section load: its class program gives the schedule and rooms.' : null)
                             ->options(fn (Get $get) => self::sectionOptions($get)),
                     ]),
 
@@ -189,6 +215,14 @@ class EnrollmentResource extends Resource
                             ).' units'),
                     ]),
             ]);
+    }
+
+    /** Senior High / College block-section load needs its section (see EnrollmentService::enroll). */
+    private static function sectionRequired(Get $get): bool
+    {
+        return config('curriculum.block_requires_section')
+            && (bool) self::level($get)?->department->requiresProgram()
+            && ! self::isIrregular($get);
     }
 
     private static function isIrregular(Get $get): bool

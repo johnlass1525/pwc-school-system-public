@@ -5,7 +5,12 @@ namespace App\Modules\Students\Filament\Resources\Students\Schemas;
 use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Term;
+use App\Modules\Students\Enums\EntryStatus;
 use App\Modules\Students\Enums\GuardianRelationship;
+use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
@@ -29,6 +34,13 @@ class StudentForm
         $state = $get('class_schedule');
 
         return $state instanceof ClassSchedule ? $state : (ClassSchedule::tryFrom((string) $state) ?? ClassSchedule::Regular);
+    }
+
+    private static function entry(Get $get): ?EntryStatus
+    {
+        $state = $get('entry_status');
+
+        return $state instanceof EntryStatus ? $state : EntryStatus::tryFrom((string) $state);
     }
 
     /** Only courses that actually have Evening curricula show the Regular / Evening choice. */
@@ -122,8 +134,11 @@ class StudentForm
 
                 // Senior High strand / College course and the curriculum version the student follows.
                 Section::make('Course and curriculum')
-                    ->description('For Senior High and College students. Leave empty for Nursery to Grade 10.')
+                    ->description(fn (string $operation) => $operation === 'edit'
+                        ? 'Part of the school record: change it under Admission > Change critical info.'
+                        : 'For Senior High and College students. Leave empty for Nursery to Grade 10.')
                     ->columnSpan(1)
+                    ->disabledOn('edit')
                     ->schema([
                         Select::make('program_id')
                             ->label('Course / strand')
@@ -149,6 +164,46 @@ class StudentForm
                             ->required(fn (Get $get) => filled($get('program_id')))
                             ->visible(fn (Get $get) => filled($get('program_id')))
                             ->helperText('Defaults to the newest curriculum open to new students.'),
+                    ]),
+
+                // How the student enters the school. Changed later only via Admission > Change critical info.
+                Section::make('Admission')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'md' => 3])
+                    ->visibleOn('create')
+                    ->schema([
+                        ToggleButtons::make('entry_status')
+                            ->label('Entry status')
+                            ->options(EntryStatus::class)
+                            ->default(EntryStatus::New->value)
+                            ->inline()
+                            ->required()
+                            ->live()
+                            ->columnSpanFull(),
+                        Select::make('grade_level_id')
+                            ->label('Year level')
+                            ->placeholder('Set when enrolled')
+                            ->options(fn (Get $get) => GradeLevel::query()
+                                ->when($get('program_id'), fn ($q, $id) => $q->where('department', Program::query()->whereKey($id)->value('department')))
+                                ->orderBy('sort_order')->pluck('name', 'id')),
+                        ToggleButtons::make('regularity')
+                            ->options(Regularity::class)
+                            ->default(Regularity::Regular->value)
+                            ->inline()
+                            ->required(),
+                        DatePicker::make('admitted_on')->label('Date admitted')->default(now()),
+                        Select::make('entry_term_id')
+                            ->label('Admitted in (S.Y. / semester)')
+                            ->options(fn () => Term::query()->with('schoolYear')->get()
+                                ->sortByDesc(fn (Term $t) => $t->schoolYear->name.$t->type->value)
+                                ->mapWithKeys(fn (Term $t) => [$t->id => $t->name]))
+                            ->default(fn () => Term::query()->where('enrollment_open', true)
+                                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))
+                                ->orderByRaw("case when type = 'full_year' then 1 else 0 end")->value('id')),
+                        TextInput::make('last_school')->label('Last school attended')->maxLength(255),
+                        TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
+                        TextInput::make('previous_course')->label('Previous course / strand')->maxLength(255)
+                            ->visible(fn (Get $get) => in_array(self::entry($get), [EntryStatus::Transferee, EntryStatus::SecondCourser, EntryStatus::Shiftee, EntryStatus::CrossEnrollee, EntryStatus::Returnee], true)),
                     ]),
 
                 // Guardians are entered here only when registering; afterwards use the Guardians tab.

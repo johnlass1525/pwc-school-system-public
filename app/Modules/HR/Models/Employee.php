@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -30,7 +31,7 @@ class Employee extends Model implements AuditableContract
         'biometric_id', 'user_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
         'civil_status', 'address', 'contact_no', 'email', 'photo_path', 'department_id', 'position_id',
         'employment_status', 'date_hired', 'date_separated', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no',
-        'bank_account_no', 'emergency_contact_name', 'emergency_contact_no',
+        'bank_account_no', 'emergency_contact_name', 'emergency_contact_no', 'max_load_units',
     ];
 
     /** Government/bank numbers are encrypted at rest; keep them out of the audit log too. */
@@ -40,6 +41,7 @@ class Employee extends Model implements AuditableContract
     {
         return [
             'birthdate' => 'date',
+            'max_load_units' => 'decimal:1',
             'date_hired' => 'date',
             'date_separated' => 'date',
             'sex' => Sex::class,
@@ -76,6 +78,12 @@ class Employee extends Model implements AuditableContract
     public function contracts(): HasMany
     {
         return $this->hasMany(EmploymentContract::class);
+    }
+
+    /** Subjects this faculty member can teach (Registrar > Subjects faculty can teach). */
+    public function teachableSubjects(): BelongsToMany
+    {
+        return $this->belongsToMany(\App\Modules\Registrar\Models\Subject::class, 'faculty_subjects')->withTimestamps();
     }
 
     /** The contract in force today (latest start date that has not ended). */

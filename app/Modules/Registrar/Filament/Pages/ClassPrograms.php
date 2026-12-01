@@ -281,7 +281,7 @@ class ClassPrograms extends Page implements HasTable
                         Select::make('room_id')
                             ->label('Room no.')
                             ->placeholder('Optional to set')
-                            ->options(fn () => Room::query()->where('is_active', true)->orderBy('code')->get()->mapWithKeys(fn (Room $r) => [$r->id => $r->label]))
+                            ->options(fn () => Room::query()->assignable()->orderBy('building')->orderBy('code')->get()->mapWithKeys(fn (Room $r) => [$r->id => $r->label]))
                             ->searchable(),
                         Select::make('instructor_id')
                             ->label('Instructor')
@@ -396,7 +396,7 @@ class ClassPrograms extends Page implements HasTable
                             TimePicker::make('time_from')->seconds(false)->required(),
                             TimePicker::make('time_to')->seconds(false)->required()->after('time_from'),
                             Select::make('room_id')->label('Room')->placeholder('None')
-                                ->options(fn () => Room::query()->orderBy('code')->get()->mapWithKeys(fn (Room $r) => [$r->id => $r->label])),
+                                ->options(fn () => Room::query()->assignable()->orderBy('building')->orderBy('code')->get()->mapWithKeys(fn (Room $r) => [$r->id => $r->label])),
                             Select::make('instructor_id')->label('Instructor')->placeholder('None')->searchable()
                                 ->options(fn () => Employee::query()->active()->orderBy('last_name')->get()->mapWithKeys(fn (Employee $e) => [$e->id => $e->full_name])),
                             Select::make('offering_type')->options(OfferingType::class)->required(),

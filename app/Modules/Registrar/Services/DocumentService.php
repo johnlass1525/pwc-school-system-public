@@ -87,6 +87,11 @@ class DocumentService
         return $this->pdf('registrar::pdf.prospectus', app(ProspectusService::class)->build($curriculum));
     }
 
+    public function facultyLoadPdf(\App\Modules\HR\Models\Employee $employee, ?Term $term): DomPdf
+    {
+        return $this->pdf('registrar::pdf.faculty-load', app(FacultyLoadService::class)->report($employee, $term));
+    }
+
     public function checklistPdf(Student $student): DomPdf
     {
         return $this->pdf('registrar::pdf.checklist', app(ChecklistService::class)->build($student));

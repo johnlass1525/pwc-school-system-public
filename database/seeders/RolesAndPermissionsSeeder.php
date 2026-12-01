@@ -16,7 +16,8 @@ class RolesAndPermissionsSeeder extends Seeder
 {
     /** @var array<string, array<int, string>> */
     public const PERMISSIONS = [
-        'students' => ['view', 'create', 'update', 'delete'],
+        // critical: change the school record (student ID, entry status, year level, course, regularity)
+        'students' => ['view', 'create', 'update', 'delete', 'critical'],
         // view: see enrollments, sections, setup; setup: school years, grade levels, programs,
         // subjects, curriculum, sections; enroll: enroll/withdraw/change load; grades: encode grades
         // and print report cards; documents: issue transcripts and certificates
@@ -28,16 +29,20 @@ class RolesAndPermissionsSeeder extends Seeder
         // manage: create login accounts, set roles, reset passwords, deactivate
         // (no role has it by default; super admins always can)
         'accounts' => ['manage'],
+        // Fees & Assessment. view: assessments, ledgers, receipts, collection; setup: fee maintenance;
+        // assess: assess enrollments; collect: take payments and re-print ORs; adjust: discounts,
+        // scholarships, charges, refunds; cancel: cancel ORs; promissory: file promissory notes
+        'fees' => ['view', 'setup', 'assess', 'collect', 'adjust', 'cancel', 'promissory'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */
     public const ROLES = [
         'super_admin' => [],
-        'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave'],
-        'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave'],
+        'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave', 'fees.view'],
+        'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave', 'fees.view', 'fees.assess'],
         'teacher' => ['students.view', 'registrar.view', 'registrar.grades', 'hr.file_own_leave'],
-        'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave'],
-        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave'],
+        'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.view', 'fees.collect', 'fees.promissory'],
+        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*'],
         'hr_officer' => ['hr.*'],
         'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave'],
     ];
@@ -49,11 +54,11 @@ class RolesAndPermissionsSeeder extends Seeder
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
-        'school_head' => ['students.*', 'registrar.*', 'hr.*'],
-        'registrar' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection'],
+        'registrar' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.assessment', 'fees.ledger'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests'],
-        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests'],
-        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests'],
+        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.assessment', 'fees.payment', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection'],
+        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.*'],
         'hr_officer' => ['hr.*'],
         'payroll_officer' => ['hr.*'],
     ];

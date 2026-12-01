@@ -3,6 +3,8 @@
 namespace App\Modules\Registrar\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\HR\Models\Employee;
+use App\Modules\Registrar\Filament\Pages\FacultySubjects;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
@@ -39,6 +41,16 @@ class DocumentController extends Controller
         abort_unless(auth()->user()->can('registrar.view'), 403);
 
         return $this->documents->prospectusPdf($curriculum)->stream(Str::slug("prospectus-{$curriculum->code}").'.pdf');
+    }
+
+    /** Subjects a faculty member can teach, and (with ?term=) the classes they handle that semester. */
+    public function facultyLoad(Employee $employee): Response
+    {
+        abort_unless(FacultySubjects::canAccess(), 403);
+        $term = request()->integer('term') ? Term::query()->findOrFail(request()->integer('term')) : null;
+
+        return $this->documents->facultyLoadPdf($employee, $term)
+            ->stream(Str::slug("faculty-load-{$employee->employee_no}".($term ? "-{$term->name}" : '')).'.pdf');
     }
 
     /** Curriculum checklist for advising; not logged (it isn't an official record). */

@@ -35,6 +35,18 @@ class UsernameLoginTest extends TestCase
         $this->get('/admin/login')->assertOk()->assertSee('Username')->assertDontSee('Email address');
     }
 
+    public function test_login_page_is_school_branded(): void
+    {
+        $this->assertFileExists(public_path('images/school-logo.png'));
+
+        $this->get('/admin/login')->assertOk()
+            ->assertSee('images/school-logo.png', false)
+            ->assertSee(config('school.name'))
+            ->assertSee('Welcome back')
+            ->assertSee('--primary-600:'.\App\Support\SchoolTheme::maroon()[600], false) // maroon theme
+            ->assertSee('name="viewport"', false);             // phones scale correctly
+    }
+
     public function test_staff_sign_in_with_username_and_password(): void
     {
         $user = $this->staff();

@@ -11,6 +11,10 @@ return [
     'hours_per_lec_unit' => 18,
     'hours_per_lab_unit' => 18,
 
+    // Senior High / College block-section enrollment must name the section, so class schedules and rooms
+    // apply (Assessment / Certification of Registration). Off in phpunit.xml except where tested.
+    'block_requires_section' => env('REGISTRAR_BLOCK_REQUIRES_SECTION', true),
+
     // Suggestions for a subject's group; any other text can be typed.
     'subject_groups' => [
         'Basic ITE Core Courses',

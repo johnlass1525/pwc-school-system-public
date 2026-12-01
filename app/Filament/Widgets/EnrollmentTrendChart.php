@@ -39,7 +39,7 @@ class EnrollmentTrendChart extends ChartWidget
             'datasets' => [[
                 'label' => 'Enrollments',
                 'data' => array_values($data),
-                'backgroundColor' => '#3b82f6',
+                'backgroundColor' => '#9f2a43',
                 'borderRadius' => 4,
                 'maxBarThickness' => 28,
             ]],

@@ -4,6 +4,8 @@ Status: **built** (v1). Code in `app/Modules/Students/`, migrations in `database
 
 ## Data
 - **students**: student_no (unique, issued by the system), lrn (DepEd LRN, 12 digits, optional, unique), program_id + curriculum_id (Senior High / College course and curriculum version, see registrar.md; on the form: Course → Class Regular/Evening (only for courses with evening curricula) → Curriculum year, listed by year only, e.g. 2025-2026), last/first/middle name, suffix, birthdate, sex, address, contact_no, email, photo_path, status, soft deletes
+- **School record** (on students; changed only on Change critical info.): entry_status (new student, transferee, returnee, shiftee, cross-enrollee, second courser), regularity (regular / irregular), grade_level_id (current year level standing; set automatically to the level of each new enrollment), admitted_on, entry_term_id (S.Y. / semester admitted), last_school, last_school_year, previous_course, entry_remarks
+- **student_record_changes**: every change made on Change critical info.: operation, old and new values, reason, who, when. Not editable.
 - **guardians**: last/first/middle name, contact_no, email, address, occupation, soft deletes
 - **guardian_student** (pivot): relationship (mother, father, guardian, grandparent, sibling, other), is_primary. One guardian can be linked to several students (siblings).
 - **student_number_sequences**: no longer used (was for the old sequential numbers)
@@ -17,10 +19,23 @@ Status: **built** (v1). Code in `app/Modules/Students/`, migrations in `database
 - **Grade level** is not stored on the student. It comes from the student's enrollment (Registrar). The student list has a "Grade level (current school year)" filter, and the profile has an Enrollment history tab.
 
 ## Permissions
-`students.view`, `students.create`, `students.update`, `students.delete`.
+`students.view`, `students.create`, `students.update`, `students.delete`, `students.critical` (change the school record).
 Roles (see `RolesAndPermissionsSeeder`): registrar = all; cashier, accountant = view; super_admin = everything.
 
-## Screens (Filament, menu group "Students")
+## Admission menu
+- **Registration**: register a new student (personal info, contact, photo, course and curriculum, **Admission** details: entry status, year level, regularity, date admitted, S.Y./semester admitted, last school, previous course; parents/guardians).
+- **Student records**: the student list and profiles. The normal Edit page changes personal details only; course and curriculum are locked there.
+- **Change critical info.** (`students.critical`; registrar role): pick a student, see the current school record, then choose an operation (as in the old system):
+  - Change Student ID (unique among all students, 3-20 letters/numbers/dashes, or generate a new one)
+  - Change Student Entry Status Information
+  - Change Student Entry Information (Other): date admitted, S.Y./semester admitted, last school, S.Y. last attended, previous course, remarks
+  - Change Student's Year level Information (must match the course's department)
+  - Manage Student's Course, SY/SEM Information: course + curriculum from now on, and optionally correct one S.Y./semester enrollment (only if it has no grades yet; its subject load is not changed). A year level from another department is cleared.
+  - Manage Student's Regularity Status (the enroll form starts on Irregular load for irregular students)
+  - Every change needs a **reason** and is listed in the page's **Change history** (also in the audit log). The student profile has a "Change critical info." button.
+- The enroll form starts from the student's record: year level and load type (regular → block, irregular → irregular).
+
+## Screens (Filament, menu group "Admission")
 - **Student list**: search by name / student no. / LRN, filter by status, sex, trashed; global search in the top bar
 - **Register student**: personal info, contact, photo, and parents/guardians in one form; redirects to the profile showing the new student number
 - **Student profile**: details, photo, age, and a Parents / guardians tab (add new, link existing, edit, unlink, mark primary)

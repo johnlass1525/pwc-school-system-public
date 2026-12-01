@@ -104,12 +104,14 @@ class SubjectsRelationManager extends RelationManager
                 // Days / time / room of this subject in the student's section (from Class programs).
                 TextColumn::make('schedule')
                     ->label('Schedule')
-                    ->state(fn (EnrollmentSubject $record) => $this->schedules()->get($record->subject_id)
-                        ?->map(fn (ClassSchedule $s) => trim("{$s->component->getLabel()} {$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
+                    ->state(fn (EnrollmentSubject $record) => ($record->section_id
+                            ? app(\App\Modules\Registrar\Services\ChangeOfSubjectsService::class)->schedules($this->enrollment(), $record->subject_id, $record->section_id)->load('room')
+                            : $this->schedules()->get($record->subject_id))
+                        ?->map(fn (ClassSchedule $s) => ($record->section_id ? $record->section?->name.' · ' : '').trim("{$s->component->getLabel()} {$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
                         ->all())
                     ->listWithLineBreaks()
                     ->placeholder('-')
-                    ->visible(fn () => $this->enrollment()->section_id !== null),
+                    ->visible(fn () => $this->enrollment()->section_id !== null || $this->enrollment()->subjects()->whereNotNull('section_id')->exists()),
                 TextColumn::make('subject.units')->label('Units')->visible($department->usesPointScale()),
                 ...$periodColumns,
                 TextColumn::make('final_grade')->label('Final grade')->alignCenter()->numeric($decimals)->weight('bold')->placeholder('-'),
@@ -204,14 +206,14 @@ class SubjectsRelationManager extends RelationManager
                     ->label('Mark INC')
                     ->color('warning')
                     ->visible(fn (EnrollmentSubject $record) => auth()->user()->can('registrar.grades')
-                        && ! in_array($record->remark, [SubjectRemark::Dropped, SubjectRemark::Incomplete], true))
+                        && ! in_array($record->remark, [...SubjectRemark::dropped(), SubjectRemark::Incomplete], true))
                     ->requiresConfirmation()
                     ->action(fn (EnrollmentSubject $record) => $grading->markIncomplete($record)),
                 Action::make('drop')
                     ->label('Drop')
                     ->color('danger')
                     ->visible(fn (EnrollmentSubject $record) => auth()->user()->can('update', $this->enrollment())
-                        && $record->remark !== SubjectRemark::Dropped)
+                        && ! $record->remark?->isDropped())
                     ->requiresConfirmation()
                     ->modalDescription('The subject stays on the record marked DRP.')
                     ->action(fn (EnrollmentSubject $record) => app(EnrollmentService::class)

@@ -34,7 +34,7 @@ class EnrollmentByDepartmentChart extends ChartWidget
             'datasets' => [[
                 'label' => 'Enrolled',
                 'data' => array_values($data),
-                'backgroundColor' => ['#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa'],
+                'backgroundColor' => ['#eb9cab', '#c9a227', '#a8a29e', '#c03d58', '#6e1d30'],
                 'borderWidth' => 0,
             ]],
             'labels' => array_keys($data),

@@ -35,7 +35,7 @@ class TranscriptService
                 'program' => $e->program?->code,
                 'status' => $e->status->getLabel(),
                 'usesPoints' => $usesPoints,
-                'rows' => $e->subjects->sortBy('id')->map(fn (EnrollmentSubject $s) => [
+                'rows' => $e->subjects->reject->hide_on_records->sortBy('id')->map(fn (EnrollmentSubject $s) => [
                     'code' => $s->subject->code,
                     'name' => $s->subject->name,
                     'units' => (float) $s->subject->units,
@@ -50,7 +50,7 @@ class TranscriptService
         $collegeSubjects = $enrollments
             ->filter(fn (Enrollment $e) => $e->gradeLevel->department === Department::College)
             ->flatMap(fn (Enrollment $e) => $e->subjects)
-            ->filter(fn (EnrollmentSubject $s) => $s->final_grade !== null && $s->remark !== SubjectRemark::Dropped);
+            ->filter(fn (EnrollmentSubject $s) => $s->final_grade !== null && ! $s->remark?->isDropped());
 
         return [
             'student' => $student,
