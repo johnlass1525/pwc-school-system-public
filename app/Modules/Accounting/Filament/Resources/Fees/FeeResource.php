@@ -239,19 +239,19 @@ class FeeResource extends Resource
             ])
             ->defaultGroup('grade_level_id')
             ->columns([
-                TextColumn::make('name')->label('Fee name')->searchable()->sortable()->weight('bold')->wrap()
+                TextColumn::make('name')->label('Fee name')->searchable()->sortable()->weight('bold')->wrap()->extraHeaderAttributes(['style' => 'min-width: 16rem'])
                     ->description(fn (Fee $record) => $record->handsOnLabel()),
                 TextColumn::make('amount')->label('Fee')->money('PHP')->sortable()->alignEnd()
                     ->summarize(Sum::make()->label('Total')->money('PHP')),
-                TextColumn::make('basis')->label('Charge type')->badge()->color('gray')->toggleable(),
+                TextColumn::make('basis')->label('Charge type')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('term_type')->label('Sem')->badge()->color('gray')->placeholder('All'),
                 TextColumn::make('charge_to')->label('Charged to')->badge()->color('info')
                     ->formatStateUsing(fn (?FeeChargeTo $state) => $state?->shortLabel())->placeholder('All'),
                 IconColumn::make('charged_once')->label('Once')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Charged only once'),
                 IconColumn::make('foreign_only')->label('Foreign')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Only foreign students'),
                 IconColumn::make('yearly')->label('Yearly')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Charged once a year'),
-                IconColumn::make('is_optional')->label('Optional')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(),
-                IconColumn::make('counts_as_tuition')->label('As tuition')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(),
+                IconColumn::make('is_optional')->label('Optional')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('counts_as_tuition')->label('As tuition')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Active')->boolean(),
                 TextColumn::make('remarks')->placeholder('-')->wrap()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('program.code')->label('Course')->placeholder('All courses')->toggleable(isToggledHiddenByDefault: true),

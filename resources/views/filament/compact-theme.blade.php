@@ -84,6 +84,48 @@
     .pwc-quick:hover { background: rgb(255 255 255 / 0.26); transform: translateY(-1px); }
     .pwc-quick__icon { width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
 
+    /* ---------- Compact tables (every table in the system) ---------- */
+    /* Cell content: 6px x 8px instead of 16px x 12px, and smaller text. */
+    .fi-ta-table :is(.fi-ta-text, .fi-ta-icon, .fi-ta-checkbox, .fi-ta-color, .fi-ta-image, .fi-ta-select, .fi-ta-text-input, .fi-ta-toggle):not(.fi-inline),
+    .fi-ta-table .fi-ta-cell .fi-ta-state-placeholder,
+    .fi-ta-table .fi-ta-cell:has(.fi-ta-actions),
+    .fi-ta-table .fi-ta-cell:has(.fi-ta-record-checkbox),
+    .fi-ta-table .fi-ta-cell.fi-ta-selection-cell,
+    .fi-ta-table .fi-ta-cell.fi-ta-summary-row-heading-cell {
+        padding-block: 0.375rem;
+        padding-inline: 0.5rem;
+    }
+    .fi-ta-table .fi-ta-header-cell { padding-block: 0.5rem; padding-inline: 0.5rem; font-size: 0.75rem; line-height: 1rem; }
+    @media (min-width: 40rem) {
+        .fi-ta-table .fi-ta-header-cell:first-of-type { padding-inline-start: 1rem; }
+        .fi-ta-table .fi-ta-header-cell:last-of-type { padding-inline-end: 1rem; }
+        .fi-ta-table .fi-ta-cell:first-child { padding-inline-start: 0.5rem; }
+        .fi-ta-table .fi-ta-cell:last-child { padding-inline-end: 0.5rem; }
+    }
+    .fi-ta-table .fi-ta-text-item,
+    .fi-ta-table .fi-ta-text-item-label,
+    .fi-ta-table .fi-ta-cell { font-size: 0.8125rem; line-height: 1.15rem; }
+    .fi-ta-table .fi-ta-text-description { font-size: 0.75rem; line-height: 1rem; }
+    .fi-ta-table .fi-ta-icon .fi-icon { width: 1.125rem; height: 1.125rem; }
+    .fi-ta-table .fi-badge { padding-block: 0.0625rem; padding-inline: 0.375rem; font-size: 0.6875rem; line-height: 1rem; min-height: 0; }
+    .fi-ta-table .fi-ta-actions { gap: 0.5rem; }
+    .fi-ta-table .fi-ta-actions .fi-link { font-size: 0.75rem; }
+    .fi-ta-table .fi-ta-actions .fi-icon { width: 1rem; height: 1rem; }
+    /* Group headers ("Year level: All year") and summaries (totals). */
+    .fi-ta-table .fi-ta-group-header { padding-block: 0.375rem; padding-inline: 0.75rem; font-size: 0.75rem; }
+    .fi-ta-table .fi-ta-group-header-cell,
+    .fi-ta-table .fi-ta-summary-row .fi-ta-cell,
+    .fi-ta-table .fi-ta-summary-header-cell { padding-block: 0.25rem; font-size: 0.75rem; }
+    .fi-ta-table .fi-ta-summary-row .fi-ta-text:not(.fi-inline) { padding-block: 0.25rem; }
+    /* Toolbar, filters and pagination around the table. */
+    .fi-ta-header-toolbar { padding-block: 0.5rem; }
+    .fi-ta-filters-above-content-ctn { padding: 0.75rem 1rem; }
+    .fi-ta-ctn .fi-pagination { padding-block: 0.5rem; }
+    .fi-ta-ctn .fi-pagination-overview, .fi-ta-ctn .fi-pagination-item-label { font-size: 0.75rem; }
+    /* Light zebra striping so long rows are easy to follow. */
+    html:not(.dark) .fi-ta-table > tbody > .fi-ta-row:nth-child(even) { background: #fbf8f8; }
+    .dark .fi-ta-table > tbody > .fi-ta-row:nth-child(even) { background: rgb(255 255 255 / 0.02); }
+
     /* Tighter stat cards */
     .fi-wi-stats-overview-stat { padding: 1rem 1.125rem; }
     .fi-wi-stats-overview-stat-value { font-size: 1.625rem; }

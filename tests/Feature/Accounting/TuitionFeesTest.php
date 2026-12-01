@@ -60,6 +60,8 @@ class TuitionFeesTest extends RegistrarTestCase
         $this->assertSame(['550.00', '500.00', '350.00'], [$this->tuition($evening, 'COL1')->amount, $this->tuition($evening, 'COL2')->amount, $this->tuition($evening, 'COL5')->amount]);
         $this->assertSame(['34628.00', '35534.00', '36301.00'], [$this->tuition(null, 'G1')->amount, $this->tuition(null, 'G7')->amount, $this->tuition(null, 'G11')->amount]);
         $this->assertSame('16037.00', $this->tuition(null, 'G11', 'public_school')->amount);
+        $this->assertSame(['Pre-Nursery', '35473.00'], [$this->level('PN')->name, $this->tuition(null, 'PN')->amount]);
+        $this->assertSame('PN', \App\Modules\Registrar\Models\GradeLevel::query()->orderBy('sort_order')->value('code'));
 
         // Assessments: per unit for college (3 units), yearly for Senior High, the (Public) rate for public school students.
         $this->assertSame(['Tuition (3 units × 791.03)' => 2373.09], $this->charged($bsit, 'COL1', TermType::FirstSemester));

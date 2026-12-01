@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *   yet are picked up when this seeder is run again after they are added.
  * Basic ed (constants below): a yearly tuition per grade level for all strands, charged once a school year
  * (Senior High enrolls per semester); Senior High students from a public school get the "(Public)" rate.
- * Not loaded (no matching level / class in the system): Pre-Nursery, Sunday High, Ciudades.
+ * One rate per grade level for everyone: the old list's Sunday High and Ciudades rates are not used.
  * Safe to re-run.
  */
 class TuitionFees20262027Seeder extends Seeder
@@ -35,7 +35,7 @@ class TuitionFees20262027Seeder extends Seeder
 
     /** grade level code => yearly tuition */
     public const BASIC_ED = [
-        'NUR' => 35473, 'K' => 35473,
+        'PN' => 35473, 'NUR' => 35473, 'K' => 35473,
         'G1' => 34628, 'G2' => 34628, 'G3' => 34628, 'G4' => 34628, 'G5' => 34628, 'G6' => 34628,
         'G7' => 35534, 'G8' => 35534, 'G9' => 35534, 'G10' => 35534,
         'G11' => 36301, 'G12' => 36301,

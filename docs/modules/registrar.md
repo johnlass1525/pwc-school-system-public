@@ -14,7 +14,7 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 
 ## Data
 - **school_years** (one is current), **terms** (full_year, first_semester, second_semester, summer; enrollment_open flag). A new school year automatically gets all four terms.
-- **grade_levels**: seeded Nursery to College 4th year (`GradeLevelSeeder`)
+- **grade_levels**: seeded Pre-Nursery (code PN, added 2026-12-01), Nursery to College 5th year (`GradeLevelSeeder`)
 - **programs**: SHS strands and college degree programs
 - **subjects**: per department; code, title, **subject group** (e.g. Basic ITE Core Courses, General Education Courses, PE, NSTP), **lecture/lab hours** and **lecture/lab units**. `units` = lec + lab units (used for GWA, units earned, transcripts). Hours are pre-filled from units (`config/curriculum.php`: 18 hours per unit). Also **category** (Lecture, Lec./Lab., or the hands-on category laboratory fees are tied to in the old system, e.g. "PE 1", "Capstone Project") and **min / max students per class**.
   - **College subject listing** (2026-12-01): the old system's listing (E:\LIST SUBJECTS.pdf, 2,453 rows) is in `database/data/college-subject-listing-2026-12-01.csv` and loaded by `CollegeSubjectListSeeder`: codes already here get the listing's title, group, category and class size (units kept); new codes are added as College subjects with **0 units** (the listing has none; set lec/lab units on the Subjects page or in the curriculum builder). Codes match ignoring case and extra spaces, but not all spaces ("BACC 108" Thesis 1 ≠ "BACC108" Feasibility Study). GEHU 212A is listed twice; the first title is kept. Subjects not on the listing (basic ed and the sample GE1, GE4, EDUC101, PE1, GEEL 001A/002A, GEPE 003) were left unchanged.

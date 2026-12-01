@@ -6,7 +6,7 @@ use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\GradeLevel;
 use Illuminate\Database\Seeder;
 
-/** Nursery to College 4th year. Safe to re-run. */
+/** Pre-Nursery to College 5th year. Safe to re-run. */
 class GradeLevelSeeder extends Seeder
 {
     public function run(): void
@@ -36,5 +36,8 @@ class GradeLevelSeeder extends Seeder
                 ['name' => $name, 'department' => $department, 'sort_order' => ($order + 1) * 10],
             );
         }
+
+        // Pre-Nursery, before Nursery (added later, so the other levels keep their sort order).
+        GradeLevel::query()->updateOrCreate(['code' => 'PN'], ['name' => 'Pre-Nursery', 'department' => Department::Preschool, 'sort_order' => 5]);
     }
 }
