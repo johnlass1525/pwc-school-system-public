@@ -84,6 +84,59 @@ class FeeResource extends Resource
                 ->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"])->all();
     }
 
+    /**
+     * Year levels for the Fees page: Senior High split by strand ("Grade 11 - Academics" = "{level id}-{program id}"),
+     * the other levels as they are. Pass a program to label only its own levels.
+     *
+     * @return array<string, string>
+     */
+    public static function yearLevelOptions(?int $programId = null, ?string $department = null): array
+    {
+        $strands = Program::query()->where('department', Department::SeniorHigh)
+            ->where(fn ($q) => $q->where('is_active', true)->when($programId, fn ($q) => $q->orWhere('id', $programId)))
+            ->orderBy('code')->get();
+        $program = $programId ? Program::query()->find($programId) : null;
+        $options = [];
+
+        foreach (GradeLevel::query()->orderBy('sort_order')->get() as $level) {
+            $levelDepartment = $level->department->value;
+            if (($department && $levelDepartment !== $department) || ($program && $level->department !== $program->department)) {
+                continue;
+            }
+            if ($level->department !== Department::SeniorHigh) {
+                $options[(string) $level->id] = $level->name;
+            } elseif ($program) {
+                $options[(string) $level->id] = "{$level->name} - {$program->name}";
+            } else {
+                foreach ($strands as $strand) {
+                    $options["{$level->id}-{$strand->id}"] = "{$level->name} - {$strand->name}";
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    /** "{level}-{program}" from yearLevelOptions() => [level id, program id]; a plain level id => [id, null]. */
+    public static function splitYearLevel(?string $value): array
+    {
+        if ($value === null || $value === '' || $value === self::ALL) {
+            return [null, null];
+        }
+        [$level, $program] = array_pad(explode('-', $value, 2), 2, null);
+
+        return [(int) $level, $program !== null ? (int) $program : null];
+    }
+
+    /** Course for a new fee: the Year level filter's strand, else the Course filter. */
+    public static function defaultProgramId(mixed $livewire): ?int
+    {
+        [, $strand] = self::splitYearLevel(self::filterValue($livewire, 'grade_level_id'));
+        $course = self::filterValue($livewire, 'program_id');
+
+        return $strand ?? ($course && $course !== self::DEFAULT_LIST ? (int) $course : null);
+    }
+
     /** Value of a table filter on the Fees page (for form defaults). */
     public static function filterValue(mixed $livewire, string $filter): ?string
     {
@@ -155,7 +208,7 @@ class FeeResource extends Resource
                         ->label('Course / strand')
                         ->placeholder('All courses (default list)')
                         ->options(fn () => Program::query()->orderBy('department')->orderBy('code')->get()->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"]))
-                        ->default(fn ($livewire) => ($v = self::filterValue($livewire, 'program_id')) && $v !== self::DEFAULT_LIST ? (int) $v : null)
+                        ->default(fn ($livewire) => self::defaultProgramId($livewire))
                         ->searchable()
                         ->live()
                         ->afterStateUpdated(fn (Set $set, $state) => $state ? $set('department', Program::query()->find($state)?->department) : null)
@@ -163,17 +216,29 @@ class FeeResource extends Resource
                     Select::make('department')
                         ->options(Department::class)
                         ->placeholder('All departments')
-                        ->default(fn ($livewire) => ($v = self::filterValue($livewire, 'program_id')) && $v !== self::DEFAULT_LIST ? Program::query()->find($v)?->department : null)
+                        ->default(fn ($livewire) => ($p = self::defaultProgramId($livewire)) ? Program::query()->find($p)?->department : null)
                         ->disabled(fn (Get $get) => filled($get('program_id')))
                         ->dehydrated()
                         ->live(),
                     Select::make('grade_level_id')
                         ->label('Year level')
                         ->placeholder('All year')
-                        ->default(fn ($livewire) => ($v = self::filterValue($livewire, 'grade_level_id')) && $v !== self::ALL ? (int) $v : null)
-                        ->options(fn (Get $get) => GradeLevel::query()
-                            ->when($get('department'), fn ($q, $d) => $q->where('department', $d instanceof Department ? $d->value : $d))
-                            ->orderBy('sort_order')->pluck('name', 'id')),
+                        ->helperText('Senior High: the grade and strand, e.g. Grade 11 - Tech Pro.')
+                        ->default(fn ($livewire) => self::splitYearLevel(self::filterValue($livewire, 'grade_level_id'))[0])
+                        ->options(fn (Get $get) => self::yearLevelOptions(
+                            filled($get('program_id')) ? (int) $get('program_id') : null,
+                            ($d = $get('department')) instanceof Department ? $d->value : $d,
+                        ))
+                        ->live()
+                        // "Grade 11 - Tech Pro" chosen without a course: set the strand and keep the grade level.
+                        ->afterStateUpdated(function (Set $set, $state) {
+                            [$level, $program] = self::splitYearLevel((string) $state);
+                            if ($program) {
+                                $set('program_id', $program);
+                                $set('department', Department::SeniorHigh);
+                                $set('grade_level_id', $level);
+                            }
+                        }),
                     Select::make('term_type')
                         ->label('Semester')
                         ->options(TermType::class)
@@ -234,8 +299,10 @@ class FeeResource extends Resource
             ->groups([
                 Group::make('grade_level_id')
                     ->label('Year level')
-                    ->getTitleFromRecordUsing(fn (Fee $record) => $record->gradeLevel?->name ?? 'All year')
-                    ->orderQueryUsing(fn (Builder $query, string $direction) => $query->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id', $direction)),
+                    ->getKeyFromRecordUsing(fn (Fee $record) => $record->grade_level_id.'-'.($record->gradeLevel?->department === Department::SeniorHigh ? $record->program_id : ''))
+                    ->getTitleFromRecordUsing(fn (Fee $record) => ($record->gradeLevel?->name ?? 'All year')
+                        .($record->gradeLevel?->department === Department::SeniorHigh && $record->program ? ' - '.$record->program->name : ''))
+                    ->orderQueryUsing(fn (Builder $query, string $direction) => $query->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id', $direction)->orderBy('program_id')),
             ])
             ->defaultGroup('grade_level_id')
             ->columns([
@@ -267,18 +334,26 @@ class FeeResource extends Resource
                     ->options(fn () => self::courseOptions())
                     ->default(self::DEFAULT_LIST)
                     ->searchable()
-                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
-                        null, '' => $query,
-                        self::DEFAULT_LIST => $query->whereNull('program_id'),
-                        default => $query->where('program_id', $data['value']),
-                    }),
+                    // A Senior High year level ("Grade 11 - Tech Pro") already picks the strand.
+                    ->query(fn (Builder $query, array $data, $livewire) => self::splitYearLevel(self::filterValue($livewire, 'grade_level_id'))[1]
+                        ? $query
+                        : match ($data['value'] ?? null) {
+                            null, '' => $query,
+                            self::DEFAULT_LIST => $query->whereNull('program_id'),
+                            default => $query->where('program_id', $data['value']),
+                        }),
                 SelectFilter::make('grade_level_id')
                     ->label('Year level')
-                    ->options(fn () => [self::ALL => 'All year only'] + GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')->all())
-                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
-                        null, '' => $query,
-                        self::ALL => $query->whereNull('grade_level_id'),
-                        default => $query->where('grade_level_id', $data['value']),
+                    ->options(fn () => [self::ALL => 'All year only'] + self::yearLevelOptions())
+                    ->searchable()
+                    ->query(function (Builder $query, array $data) {
+                        if (($data['value'] ?? null) === self::ALL) {
+                            return $query->whereNull('grade_level_id');
+                        }
+                        [$level, $program] = self::splitYearLevel($data['value'] ?? null);
+
+                        return $query->when($level, fn ($q) => $q->where('grade_level_id', $level))
+                            ->when($program, fn ($q) => $q->where('program_id', $program));
                     }),
                 SelectFilter::make('term_type')
                     ->label('Semester')

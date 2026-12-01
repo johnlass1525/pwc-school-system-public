@@ -77,7 +77,7 @@ class ManageFees extends ManageRecords
                 ->color('gray')
                 ->url(fn () => route('fees-documents.fee-list', array_filter([
                     'school_year' => $this->filter('school_year_id') ?? FeeResource::currentSchoolYearId(),
-                    'course' => $this->filter('program_id') ?? FeeResource::DEFAULT_LIST,
+                    'course' => FeeResource::defaultProgramId($this) ?? FeeResource::DEFAULT_LIST,
                     'category' => $this->activeTab,
                 ])), shouldOpenInNewTab: true),
             ActionGroup::make([
@@ -108,6 +108,11 @@ class ManageFees extends ManageRecords
 
     public function getSubheading(): ?string
     {
+        [$level, $strand] = FeeResource::splitYearLevel($this->filter('grade_level_id'));
+        if ($strand) {
+            return 'Fees of '.(FeeResource::yearLevelOptions()["{$level}-{$strand}"] ?? 'the chosen strand');
+        }
+
         $course = $this->filter('program_id');
         if (! $course || $course === FeeResource::DEFAULT_LIST) {
             return 'Showing the "All courses" default list. Choose a course / strand to set up its own fees.';

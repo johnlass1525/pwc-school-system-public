@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\FeeChargeTo;
 use App\Modules\Accounting\Models\Fee;
+use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\SchoolYear;
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * "Tech Pro" (the same list) with its "(Public)" list. Other Grade 11 / 12 lists, Sunday High and Ciudades are
  * not used (as decided by the school, 2026-12-01).
  *
- * Loaded as the "All courses" list per grade level (all strands), charged once a school year. Senior High:
+ * Loaded as the "All courses" list per grade level, charged once a school year; Senior High: the list of each
+ * active strand (Academics, Tech Pro), and
  * the regular list only to students not from a public school, the "(Public)" list only to public school students.
  * SUM = summer term only. This replaces the earlier basic ed miscellaneous fees of these grade levels. Safe to re-run.
  */
@@ -61,30 +63,34 @@ class BedMiscFees20262027Seeder extends Seeder
                     continue;
                 }
                 $levelIds[$level->id] = true;
-                $fee = Fee::query()->updateOrCreate([
-                    'school_year_id' => $year->id,
-                    'category' => FeeCategory::Miscellaneous,
-                    'name' => $row['name'],
-                    'program_id' => null,
-                    'grade_level_id' => $level->id,
-                    'charge_to' => FeeChargeTo::tryFrom($row['charge_to']),
-                    'term_type' => $row['sem'] === 'SUM' ? TermType::Summer : null,
-                ], [
-                    'department' => $level->department,
-                    'basis' => FeeBasis::Fixed,
-                    'amount' => (float) $row['amount'],
-                    'foreign_only' => $row['foreign_only'] === '1',
-                    'yearly' => true,
-                    'is_active' => true,
-                    'subject_id' => null,
-                    'subject_category' => null,
-                ]);
-                $kept[] = $fee->id;
+                // Senior High: the list of each strand (Academics, Tech Pro); other levels: all students.
+                $programs = $level->department === Department::SeniorHigh ? TuitionFees20262027Seeder::seniorHighStrands() : [null];
+                foreach ($programs as $programId) {
+                    $fee = Fee::query()->updateOrCreate([
+                        'school_year_id' => $year->id,
+                        'category' => FeeCategory::Miscellaneous,
+                        'name' => $row['name'],
+                        'program_id' => $programId,
+                        'grade_level_id' => $level->id,
+                        'charge_to' => FeeChargeTo::tryFrom($row['charge_to']),
+                        'term_type' => $row['sem'] === 'SUM' ? TermType::Summer : null,
+                    ], [
+                        'department' => $level->department,
+                        'basis' => FeeBasis::Fixed,
+                        'amount' => (float) $row['amount'],
+                        'foreign_only' => $row['foreign_only'] === '1',
+                        'yearly' => true,
+                        'is_active' => true,
+                        'subject_id' => null,
+                        'subject_category' => null,
+                    ]);
+                    $kept[] = $fee->id;
+                }
             }
 
-            // Basic ed miscellaneous fees of these grade levels that are not on the list.
+            // Miscellaneous fees of these grade levels that are not on the list (e.g. earlier "All courses" Senior High rows).
             Fee::query()->where('school_year_id', $year->id)->where('category', FeeCategory::Miscellaneous)
-                ->whereNull('program_id')->whereIn('grade_level_id', array_keys($levelIds))
+                ->whereIn('grade_level_id', array_keys($levelIds))
                 ->whereNotIn('id', $kept)->get()->each->delete();
         });
     }

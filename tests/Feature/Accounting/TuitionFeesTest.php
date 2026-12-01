@@ -58,8 +58,12 @@ class TuitionFeesTest extends RegistrarTestCase
         $this->assertSame('791.03', $this->tuition($bsed)->amount); // from BSED:::MATHEMATICS / VALUES EDUCATION
         $this->assertNull($this->tuition($evening)); // the all-years 550 is replaced by rates per year level
         $this->assertSame(['550.00', '500.00', '350.00'], [$this->tuition($evening, 'COL1')->amount, $this->tuition($evening, 'COL2')->amount, $this->tuition($evening, 'COL5')->amount]);
-        $this->assertSame(['34628.00', '35534.00', '36301.00'], [$this->tuition(null, 'G1')->amount, $this->tuition(null, 'G7')->amount, $this->tuition(null, 'G11')->amount]);
-        $this->assertSame('16037.00', $this->tuition(null, 'G11', 'public_school')->amount);
+        $this->assertSame(['34628.00', '35534.00'], [$this->tuition(null, 'G1')->amount, $this->tuition(null, 'G7')->amount]);
+        // Senior High: each strand's own Grade 11 / 12 tuition, regular and (Public).
+        $this->assertNull($this->tuition(null, 'G11'));
+        $this->assertSame(['36301.00', '16037.00', '15779.00'], [
+            $this->tuition($stem, 'G11', 'private_school')->amount, $this->tuition($stem, 'G11', 'public_school')->amount, $this->tuition($stem, 'G12', 'public_school')->amount,
+        ]);
         $this->assertSame(['Pre-Nursery', '35473.00'], [$this->level('PN')->name, $this->tuition(null, 'PN')->amount]);
         $this->assertSame('PN', \App\Modules\Registrar\Models\GradeLevel::query()->orderBy('sort_order')->value('code'));
 

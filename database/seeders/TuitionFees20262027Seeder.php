@@ -47,6 +47,19 @@ class TuitionFees20262027Seeder extends Seeder
     /** @var array<int, string> courses in the system that got their own tuition: "BSIT - EP: 550/500/450/400/350" */
     public array $loaded = [];
 
+    /**
+     * Senior High strands that get their own Grade 11 / 12 fees: the active ones (Academics, Tech Pro);
+     * [null] = the "All courses" list when there are none.
+     *
+     * @return array<int, int|null>
+     */
+    public static function seniorHighStrands(): array
+    {
+        $ids = Program::query()->where('department', Department::SeniorHigh)->where('is_active', true)->orderBy('code')->pluck('id')->all();
+
+        return $ids ?: [null];
+    }
+
     public static function key(string $code): string
     {
         return mb_strtoupper(preg_replace('/\s+/', '', $code));
@@ -129,19 +142,35 @@ class TuitionFees20262027Seeder extends Seeder
                 $this->loaded[] = $program->code.': '.($rate['all'] !== null ? number_format($rate['all'], 2) : implode(' / ', array_map(fn ($a) => number_format($a, 2), $rate['years'])));
             }
 
-            // Basic ed: yearly tuition per grade level, all strands.
+            // Basic ed: yearly tuition per grade level. Senior High: per strand (Academics, Tech Pro), regular for
+            // students not from a public school and (Public) for public school students.
+            $strands = self::seniorHighStrands();
+            $shsKept = [];
             foreach (self::BASIC_ED as $code => $amount) {
-                if ($levelId = $levels[$code] ?? null) {
-                    $department = GradeLevel::query()->find($levelId)->department;
+                if (! ($levelId = $levels[$code] ?? null)) {
+                    continue;
+                }
+                $department = GradeLevel::query()->find($levelId)->department;
+                if ($department !== Department::SeniorHigh) {
                     $tuition(['department' => $department, 'grade_level_id' => $levelId], ['basis' => FeeBasis::Fixed, 'amount' => $amount, 'yearly' => true]);
+
+                    continue;
+                }
+                foreach ($strands as $programId) {
+                    $public = self::SHS_PUBLIC[$code] ?? null;
+                    $shsKept[] = $tuition(['department' => $department, 'grade_level_id' => $levelId, 'program_id' => $programId, 'charge_to' => $public ? FeeChargeTo::NotPublicSchool : null],
+                        ['basis' => FeeBasis::Fixed, 'amount' => $amount, 'yearly' => true])->id;
+                    if ($public) {
+                        $shsKept[] = $tuition(['department' => $department, 'grade_level_id' => $levelId, 'program_id' => $programId, 'charge_to' => FeeChargeTo::PublicSchool],
+                            ['basis' => FeeBasis::Fixed, 'amount' => $public, 'yearly' => true, 'remarks' => 'SHS voucher (public school)'])->id;
+                    }
                 }
             }
-            foreach (self::SHS_PUBLIC as $code => $amount) {
-                if ($levelId = $levels[$code] ?? null) {
-                    $tuition(['department' => Department::SeniorHigh, 'grade_level_id' => $levelId, 'charge_to' => FeeChargeTo::PublicSchool],
-                        ['basis' => FeeBasis::Fixed, 'amount' => $amount, 'yearly' => true, 'remarks' => 'SHS voucher (public school)']);
-                }
-            }
+
+            // Senior High tuition not of these strands (e.g. the earlier "All courses" Grade 11 / 12 rows).
+            Fee::query()->where('school_year_id', $year->id)->where('category', FeeCategory::Tuition)
+                ->whereIn('grade_level_id', array_filter([$levels['G11'] ?? null, $levels['G12'] ?? null]))
+                ->whereNotIn('id', $shsKept)->get()->each->delete();
         });
 
         $this->command?->info('Tuition loaded. Courses with their own tuition: '.(implode('; ', $this->loaded) ?: 'none'));

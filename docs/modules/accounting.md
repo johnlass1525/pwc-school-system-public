@@ -132,6 +132,12 @@ no miscellaneous fees yet. Loaded as the "All courses" list per grade level (all
 not from a public school (fee parameter "Only students not from a public school"), the (Public) list only for
 students from a public school.
 
+**Senior High fees per strand** (2026-12-01): Grade 11 / 12 tuition and miscellaneous fees are the own list of each
+active strand (Academics, Tech Pro), not the "All courses" list; the regular rows are "Only students not from a public
+school" and the (Public) rows "Only students from a public school". On the Fees page the **Year level** dropdown lists
+Senior High as "Grade 11 - Academics", "Grade 11 - Tech Pro", "Grade 12 - Academics", "Grade 12 - Tech Pro" (filter value
+"{level id}-{program id}"; choosing one also picks the strand); group headings and the subheading say the strand too.
+
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,
 cash deposit, old student account management (importing old balances), school facilities ledger,

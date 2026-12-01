@@ -39,7 +39,11 @@ class BedMiscFeesTest extends RegistrarTestCase
         $this->seed(BedMiscFees20262027Seeder::class);
         $this->seed(BedMiscFees20262027Seeder::class); // safe to re-run
 
-        $this->assertSame(491, Fee::query()->where('category', FeeCategory::Miscellaneous)->count());
+        // 430 Pre-Nursery to Grade 10 fees, and the Grade 11 lists (31 + 30) for each strand, Academics and Tech Pro.
+        $this->assertSame(430 + 2 * 61, Fee::query()->where('category', FeeCategory::Miscellaneous)->count());
+        $techPro = \App\Modules\Registrar\Models\Program::query()->where('code', 'TECH PRO')->sole();
+        $this->assertSame(61, Fee::query()->where('program_id', $techPro->id)->where('grade_level_id', $this->level('G11')->id)->count());
+        $this->assertSame(0, Fee::query()->whereNull('program_id')->where('grade_level_id', $this->level('G11')->id)->count());
         $this->assertSame(16916.25, round((float) Fee::query()->where('grade_level_id', $this->level('G1')->id)->sum('amount'), 2));
         $this->assertTrue(Fee::query()->where('grade_level_id', $this->level('PN')->id)->where('name', 'Campus ministry')->sole()->term_type === TermType::Summer);
         $this->assertTrue(Fee::query()->where('grade_level_id', $this->level('G7')->id)->where('name', 'Foreign Students Fee')->sole()->foreign_only);
@@ -48,8 +52,7 @@ class BedMiscFeesTest extends RegistrarTestCase
         $this->assertSame($this->listTotal('Grade 7'), $this->miscCharged('G7', TermType::FullYear, $this->fullYear));
 
         // Grade 11: the regular list, or the (Public) list for a public school student.
-        $stem = $this->program('STEM', Department::SeniorHigh);
-        $this->assertSame(10781.0 - 1000.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, [], $stem));
-        $this->assertSame(5710.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, ['public_school' => true], $stem));
+        $this->assertSame(10781.0 - 1000.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, [], $techPro));
+        $this->assertSame(5710.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, ['public_school' => true], $techPro));
     }
 }
