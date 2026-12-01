@@ -96,6 +96,49 @@ class TuitionFees20262027Seeder extends Seeder
         return $own + $majors;
     }
 
+    /**
+     * The tuition row of a course (program): same code (and the same major, when both have one); else the longest
+     * listed course its code starts with, with the same major (e.g. "BSBA - EP FM" major Financial Management ->
+     * "BSBA - EP" / FINANCIAL MANAGEMENT); else the longest listed course without a major it starts with.
+     *
+     * @return array{course: string, basis: string, all: ?float, years: array<int, float>}|null
+     */
+    public static function rateFor(Program $program): ?array
+    {
+        static $rows = null;
+        if ($rows === null) {
+            $handle = fopen(database_path(self::FILE), 'r');
+            $header = fgetcsv($handle, escape: '\\');
+            $rows = [];
+            while (($line = fgetcsv($handle, escape: '\\')) !== false) {
+                $r = array_combine($header, $line);
+                $rows[] = [
+                    'course' => $r['course'], 'key' => self::key($r['course']), 'major' => self::majorKey($r['major']), 'basis' => $r['basis'],
+                    'all' => $r['all'] !== '' ? (float) $r['all'] : null,
+                    'years' => collect(range(1, 6))->mapWithKeys(fn ($y) => [$y => $r["y{$y}"]])->filter(fn ($v) => $v !== '')->map(fn ($v) => (float) $v)->all(),
+                ];
+            }
+            fclose($handle);
+        }
+
+        $code = self::key($program->code);
+        $major = self::majorKey((string) $program->major);
+        $longest = fn (array $found) => $found ? collect($found)->sortByDesc(fn ($r) => strlen($r['key']))->first() : null;
+
+        $exact = array_filter($rows, fn ($r) => $r['key'] === $code && ($r['major'] === '' || $major === '' || $r['major'] === $major));
+        if ($exact) {
+            return collect($exact)->sortByDesc(fn ($r) => $r['major'] === $major)->first();
+        }
+
+        return $longest(array_filter($rows, fn ($r) => $major !== '' && $r['major'] === $major && str_starts_with($code, $r['key'])))
+            ?? $longest(array_filter($rows, fn ($r) => $r['major'] === '' && str_starts_with($code, $r['key'])));
+    }
+
+    private static function majorKey(string $major): string
+    {
+        return preg_replace('/[^A-Z]/', '', mb_strtoupper($major));
+    }
+
     public function run(): void
     {
         $year = SchoolYear::query()->where('name', '2026-2027')->first();
@@ -118,9 +161,8 @@ class TuitionFees20262027Seeder extends Seeder
             $tuition(['department' => Department::College], ['basis' => FeeBasis::PerUnit, 'amount' => self::COLLEGE_RATE]);
 
             // Courses in the system with a row in the list: their own tuition.
-            $rates = self::collegeRates();
             foreach (Program::query()->where('department', Department::College)->get() as $program) {
-                $rate = $rates[self::key($program->code)] ?? null;
+                $rate = self::rateFor($program);
                 if (! $rate) {
                     continue;
                 }

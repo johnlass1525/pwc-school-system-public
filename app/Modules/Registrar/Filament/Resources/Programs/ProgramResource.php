@@ -44,12 +44,20 @@ class ProgramResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    public const CLASSIFICATIONS = ['Associate', 'Baccalaureate', 'CPCD', 'Diploma', 'TVET', 'Vocational', 'Senior High School'];
+
+    public const OFFERINGS = ['College', 'Senior High School', 'Technical Vocational Education and Training', 'Lithan'];
+
     public static function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                TextInput::make('code')->required()->maxLength(20)->unique(ignoreRecord: true)->placeholder('STEM, BSEd'),
+                TextInput::make('code')->required()->maxLength(60)->unique(ignoreRecord: true)->placeholder('BSIT, BSBA MM, ACADEMICS'),
                 TextInput::make('name')->required()->maxLength(255),
+                TextInput::make('major')->maxLength(150),
+                Select::make('classification')->options(array_combine(self::CLASSIFICATIONS, self::CLASSIFICATIONS)),
+                Select::make('offering')->label('College offering')->options(array_combine(self::OFFERINGS, self::OFFERINGS)),
+                Select::make('class_schedule')->label('Class')->options(\App\Modules\Registrar\Enums\ClassSchedule::class),
                 Select::make('department')
                     ->options([
                         Department::SeniorHigh->value => Department::SeniorHigh->getLabel().' (strand)',
@@ -65,8 +73,11 @@ class ProgramResource extends Resource
         return $table
             ->defaultSort('code')
             ->columns([
-                TextColumn::make('code')->searchable()->sortable(),
-                TextColumn::make('name')->searchable(),
+                TextColumn::make('code')->searchable()->sortable()->weight('bold'),
+                TextColumn::make('name')->searchable()->wrap()->description(fn (Program $record) => $record->major ? "Major: {$record->major}" : null),
+                TextColumn::make('classification')->badge()->color('gray')->placeholder('-')->toggleable(),
+                TextColumn::make('offering')->label('Offering')->placeholder('-')->toggleable(),
+                TextColumn::make('class_schedule')->label('Class')->badge()->placeholder('-'),
                 TextColumn::make('department')->badge()->color('gray'),
                 IconColumn::make('is_active')->label('Active')->boolean(),
             ])
@@ -75,6 +86,9 @@ class ProgramResource extends Resource
                     Department::SeniorHigh->value => Department::SeniorHigh->getLabel(),
                     Department::College->value => Department::College->getLabel(),
                 ]),
+                SelectFilter::make('offering')->options(array_combine(self::OFFERINGS, self::OFFERINGS)),
+                SelectFilter::make('class_schedule')->label('Class')->options(\App\Modules\Registrar\Enums\ClassSchedule::class),
+                SelectFilter::make('is_active')->label('Active')->options(['1' => 'Active', '0' => 'Inactive']),
                 TrashedFilter::make(),
             ])
             ->recordActions([

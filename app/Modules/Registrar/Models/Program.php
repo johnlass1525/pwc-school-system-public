@@ -14,12 +14,13 @@ class Program extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['code', 'name', 'department', 'is_active'];
+    protected $fillable = ['code', 'name', 'major', 'classification', 'offering', 'class_schedule', 'department', 'is_active'];
 
     protected function casts(): array
     {
         return [
             'department' => Department::class,
+            'class_schedule' => \App\Modules\Registrar\Enums\ClassSchedule::class,
             'is_active' => 'boolean',
         ];
     }
