@@ -4,19 +4,17 @@ namespace App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers;
 
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentService;
-use App\Modules\Registrar\Services\PrerequisiteService;
 use App\Modules\Registrar\Services\GradingService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\IconColumn;
 use Illuminate\Validation\ValidationException;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -62,18 +60,6 @@ class SubjectsRelationManager extends RelationManager
     }
 
     private ?\Illuminate\Support\Collection $scheduleCache = null;
-
-    /** Unmet prerequisite codes of a subject for this student, or '' if none. */
-    private function unmetFor(mixed $subjectId): string
-    {
-        $subject = $subjectId ? Subject::find($subjectId) : null;
-        if (! $subject) {
-            return '';
-        }
-
-        return PrerequisiteService::codes(app(PrerequisiteService::class)
-            ->unmetForSubject($this->enrollment()->student, $this->enrollment()->curriculum, $subject));
-    }
 
     public function table(Table $table): Table
     {
@@ -124,50 +110,13 @@ class SubjectsRelationManager extends RelationManager
                     ->visible(fn () => $this->enrollment()->subjects()->whereNotNull('prerequisite_override')->exists()),
             ])
             ->headerActions([
+                // Adding goes through Registrar → Add subjects, which checks the maximum units (overload),
+                // schedule conflicts and prerequisites, and records the change of subjects.
                 Action::make('addSubject')
                     ->label('Add subject')
                     ->icon(Heroicon::OutlinedPlus)
-                    ->visible(fn () => auth()->user()->can('update', $this->enrollment()))
-                    ->schema([
-                        Select::make('subject_id')
-                            ->label('Subject')
-                            ->searchable()
-                            ->required()
-                            ->live()
-                            ->options(fn () => Subject::query()
-                                ->where('department', $department)
-                                ->where('is_active', true)
-                                ->whereNotIn('id', $this->enrollment()->subjects()->pluck('subject_id'))
-                                ->orderBy('code')
-                                ->get()
-                                ->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])),
-                        TextInput::make('prerequisite_override')
-                            ->label('Reason for overriding prerequisites')
-                            ->placeholder('e.g. credited from previous school, petitioned subject')
-                            ->maxLength(255)
-                            ->visible(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
-                            ->required(fn (Get $get) => $this->unmetFor($get('subject_id')) !== '')
-                            ->helperText(fn (Get $get) => ($u = $this->unmetFor($get('subject_id'))) ? "Not yet passed: {$u}. The reason is saved to the audit log." : null),
-                        ToggleButtons::make('term')
-                            ->label('Term')
-                            ->options(SubjectTerm::class)
-                            ->inline()
-                            ->visible($usesTerms)
-                            ->helperText('Leave unselected to use the term set in the curriculum (or whole semester).'),
-                    ])
-                    ->action(function (array $data, Action $action) {
-                        try {
-                            app(EnrollmentService::class)->addSubject(
-                                $this->enrollment(),
-                                Subject::query()->findOrFail($data['subject_id']),
-                                $data['prerequisite_override'] ?? null,
-                                $data['term'] ?? null,
-                            );
-                        } catch (ValidationException $e) {
-                            Notification::make()->danger()->title('Subject not added')->body(collect($e->errors())->flatten()->first())->send();
-                            $action->halt();
-                        }
-                    }),
+                    ->visible(fn () => AddSubjects::canAccess() && auth()->user()->can('update', $this->enrollment()))
+                    ->url(fn () => AddSubjects::getUrl(['enrollment' => $this->enrollment()->id])),
             ])
             ->recordActions([
                 Action::make('setTerm')

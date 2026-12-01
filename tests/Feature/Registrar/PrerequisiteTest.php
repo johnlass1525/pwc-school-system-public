@@ -116,9 +116,11 @@ class PrerequisiteTest extends RegistrarTestCase
             $this->assertStringContainsString('PE1', $e->errors()['prerequisite_override'][0]);
         }
 
+        // The enrollment's Add subject button opens Registrar → Add subjects (maximum units, conflicts, prerequisites).
         Livewire::test(SubjectsRelationManager::class, ['ownerRecord' => $second, 'pageClass' => ViewEnrollment::class])
-            ->callTableAction('addSubject', data: ['subject_id' => $this->subject('PE2')->id, 'prerequisite_override' => 'Credited from previous school'])
-            ->assertHasNoTableActionErrors();
+            ->assertTableActionHasUrl('addSubject', \App\Modules\Registrar\Filament\Pages\AddSubjects::getUrl(['enrollment' => $second->id]));
+
+        app(EnrollmentService::class)->addSubject($second, $this->subject('PE2'), 'Credited from previous school');
 
         $pe2 = $second->subjects()->where('subject_id', $this->subject('PE2')->id)->sole();
         $this->assertSame('Credited from previous school', $pe2->prerequisite_override);
