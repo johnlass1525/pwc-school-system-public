@@ -1,0 +1,492 @@
+section,grade_level,charge_to,name,amount,sem,foreign_only
+Pre-Nursery,PN,,Audio- visual,650.00,REG,0
+Pre-Nursery,PN,,Automation Fee,450.00,REG,0
+Pre-Nursery,PN,,Campus ministry,50.00,SUM,0
+Pre-Nursery,PN,,Culture & Arts,300.00,REG,0
+Pre-Nursery,PN,,Development Fee,872.00,REG,0
+Pre-Nursery,PN,,Educational Shows and Events,300.00,REG,0
+Pre-Nursery,PN,,Energy Fee,1050.00,REG,0
+Pre-Nursery,PN,,Foreign Students Fee,1100.00,REG,1
+Pre-Nursery,PN,,General Fund Fee,342.00,REG,0
+Pre-Nursery,PN,,Guidance Fee,440.00,REG,0
+Pre-Nursery,PN,,Institutional Services Fee,420.00,REG,0
+Pre-Nursery,PN,,Instructional Materials Fee,1943.00,REG,0
+Pre-Nursery,PN,,Insurance Fee,120.00,REG,0
+Pre-Nursery,PN,,Library Fee,650.00,REG,0
+Pre-Nursery,PN,,Medico-Dental Fee,782.00,REG,0
+Pre-Nursery,PN,,Museum,50.00,REG,0
+Pre-Nursery,PN,,Nutrition Fee,2100.00,REG,0
+Pre-Nursery,PN,,Publications,315.00,REG,0
+Pre-Nursery,PN,,Registration Fee,567.00,REG,0
+Pre-Nursery,PN,,Sportsfest contribution,84.00,REG,0
+Pre-Nursery,PN,,Sportsfest T-shirt,250.00,REG,0
+Pre-Nursery,PN,,Student Activity,200.00,REG,0
+Pre-Nursery,PN,,Testpapers Fee,147.00,REG,0
+Nursery,NUR,,Audio- visual,650.00,REG,0
+Nursery,NUR,,Automation Fee,450.00,REG,0
+Nursery,NUR,,Culture & Arts,300.00,REG,0
+Nursery,NUR,,Development Fee,872.00,REG,0
+Nursery,NUR,,Educational Shows and Events,300.00,REG,0
+Nursery,NUR,,Energy Fee,1050.00,REG,0
+Nursery,NUR,,Foreign Students Fee,1100.00,REG,1
+Nursery,NUR,,General Fund Fee,325.00,REG,0
+Nursery,NUR,,Guidance Fee,440.00,REG,0
+Nursery,NUR,,Institutional Services Fee,420.00,REG,0
+Nursery,NUR,,Instructional Materials Fee,1850.00,REG,0
+Nursery,NUR,,Insurance Fee,120.00,REG,0
+Nursery,NUR,,Library Fee,650.00,REG,0
+Nursery,NUR,,Medico-Dental Fee,782.00,REG,0
+Nursery,NUR,,Museum,50.00,REG,0
+Nursery,NUR,,Nutrition Fee,2100.00,REG,0
+Nursery,NUR,,Publications,315.00,REG,0
+Nursery,NUR,,Registration Fee,567.00,REG,0
+Nursery,NUR,,Sportsfest contribution,84.00,REG,0
+Nursery,NUR,,Sportsfest T-shirt,250.00,REG,0
+Nursery,NUR,,Student Activity,200.00,REG,0
+Nursery,NUR,,Testpapers Fee,147.00,REG,0
+Kinder,K,,Audio Visual,650.00,REG,0
+Kinder,K,,Automation Fee,450.00,REG,0
+Kinder,K,,Campus Ministry fee,50.00,REG,0
+Kinder,K,,Computer Fee,900.00,REG,0
+Kinder,K,,Culture & Arts,300.00,REG,0
+Kinder,K,,Development Fee,872.00,REG,0
+Kinder,K,,Educational Shows and Events,300.00,REG,0
+Kinder,K,,Energy Fee,1050.00,REG,0
+Kinder,K,,Foreign Students Fee,1100.00,REG,1
+Kinder,K,,General Fund Fee,342.00,REG,0
+Kinder,K,,Guidance Fee,440.00,REG,0
+Kinder,K,,Guidance Testing Fee,626.00,REG,0
+Kinder,K,,Institutional Services Fee,420.00,REG,0
+Kinder,K,,Instructional Materials Fee,1943.00,REG,0
+Kinder,K,,Insurance Fee,120.00,REG,0
+Kinder,K,,Library Fee,650.00,REG,0
+Kinder,K,,Medico-Dental Fee,782.00,REG,0
+Kinder,K,,Museum,50.00,REG,0
+Kinder,K,,Nutrition Fee,2100.00,REG,0
+Kinder,K,,Publications,315.00,REG,0
+Kinder,K,,Recognition fee,500.00,REG,0
+Kinder,K,,Registration Fee,567.00,REG,0
+Kinder,K,,Scouting,200.00,REG,0
+Kinder,K,,Sportsfest contribution,84.00,REG,0
+Kinder,K,,Sportsfest T-shirt,250.00,REG,0
+Kinder,K,,Student Activity,200.00,REG,0
+Kinder,K,,Testpapers Fee,147.00,REG,0
+Grade 1,G1,,Athletics,315.00,REG,0
+Grade 1,G1,,Audio Visual,650.00,REG,0
+Grade 1,G1,,Automation Fee,450.00,REG,0
+Grade 1,G1,,Campus ministry,50.00,REG,0
+Grade 1,G1,,Community Outreach Fee,125.00,REG,0
+Grade 1,G1,,Computer Fee,2000.00,REG,0
+Grade 1,G1,,Culture & Arts,300.00,REG,0
+Grade 1,G1,,DACS Fee,125.00,REG,0
+Grade 1,G1,,Development Fee,1028.00,REG,0
+Grade 1,G1,,Educational Shows and Events,300.00,REG,0
+Grade 1,G1,,Energy Fee,1575.00,REG,0
+Grade 1,G1,,Foreign Students Fee,1100.00,REG,1
+Grade 1,G1,,General Fund Fee,342.00,REG,0
+Grade 1,G1,,Guidance Fee,385.00,REG,0
+Grade 1,G1,,Guidance Testing Fee,710.00,REG,0
+Grade 1,G1,,Institutional Services Fee,525.00,REG,0
+Grade 1,G1,,Instructional Materials Fee,1376.00,REG,0
+Grade 1,G1,,Insurance Fee,120.00,REG,0
+Grade 1,G1,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 1,G1,,Library Fee,850.00,REG,0
+Grade 1,G1,,Medico-Dental Fee,782.00,REG,0
+Grade 1,G1,,Museum,50.00,REG,0
+Grade 1,G1,,Publications,315.00,REG,0
+Grade 1,G1,,Recollection fee,250.00,REG,0
+Grade 1,G1,,Registration Fee,567.00,REG,0
+Grade 1,G1,,Robotics,800.00,REG,0
+Grade 1,G1,,Scouting,200.00,REG,0
+Grade 1,G1,,Speechfest contribution,84.00,REG,0
+Grade 1,G1,,Sportsfest contribution,84.00,REG,0
+Grade 1,G1,,Sportsfest T-shirt,250.00,REG,0
+Grade 1,G1,,Student Activity,200.00,REG,0
+Grade 1,G1,,Student government fee,100.00,REG,0
+Grade 1,G1,,Testpapers Fee,383.25,REG,0
+Grade 2,G2,,Athletics,315.00,REG,0
+Grade 2,G2,,Audio Visual,650.00,REG,0
+Grade 2,G2,,Automation Fee,450.00,REG,0
+Grade 2,G2,,Campus ministry,50.00,REG,0
+Grade 2,G2,,Community Outreach Fee,125.00,REG,0
+Grade 2,G2,,Computer Fee,2000.00,REG,0
+Grade 2,G2,,Culture & Arts,300.00,REG,0
+Grade 2,G2,,DACS Fee,125.00,REG,0
+Grade 2,G2,,Development Fee,1028.00,REG,0
+Grade 2,G2,,Educational Shows and Events,300.00,REG,0
+Grade 2,G2,,Energy Fee,1575.00,REG,0
+Grade 2,G2,,Foreign Students Fee,1100.00,REG,1
+Grade 2,G2,,General Fund Fee,342.00,REG,0
+Grade 2,G2,,Guidance Fee,385.00,REG,0
+Grade 2,G2,,Guidance Testing Fee,710.00,REG,0
+Grade 2,G2,,Institutional Services Fee,525.00,REG,0
+Grade 2,G2,,Instructional Materials Fee,1376.00,REG,0
+Grade 2,G2,,Insurance Fee,120.00,REG,0
+Grade 2,G2,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 2,G2,,Library Fee,850.00,REG,0
+Grade 2,G2,,Medico-Dental Fee,782.00,REG,0
+Grade 2,G2,,Museum,50.00,REG,0
+Grade 2,G2,,Publications,315.00,REG,0
+Grade 2,G2,,Recollection fee,250.00,REG,0
+Grade 2,G2,,Registration Fee,567.00,REG,0
+Grade 2,G2,,Robotics,800.00,REG,0
+Grade 2,G2,,Scouting,200.00,REG,0
+Grade 2,G2,,Speechfest contribution,84.00,REG,0
+Grade 2,G2,,Sportsfest contribution,84.00,REG,0
+Grade 2,G2,,Sportsfest T-shirt,250.00,REG,0
+Grade 2,G2,,Student Activity,200.00,REG,0
+Grade 2,G2,,Student government fee,100.00,REG,0
+Grade 2,G2,,Testpapers Fee,383.25,REG,0
+Grade 3,G3,,Athletics,315.00,REG,0
+Grade 3,G3,,Audio Visual,650.00,REG,0
+Grade 3,G3,,Automation Fee,450.00,REG,0
+Grade 3,G3,,Campus ministry,50.00,REG,0
+Grade 3,G3,,Community Outreach Fee,125.00,REG,0
+Grade 3,G3,,Computer Fee,2000.00,REG,0
+Grade 3,G3,,Culture & Arts,300.00,REG,0
+Grade 3,G3,,DACS Fee,125.00,REG,0
+Grade 3,G3,,Development Fee,1028.00,REG,0
+Grade 3,G3,,Educational Shows and Events,300.00,REG,0
+Grade 3,G3,,Energy Fee,1575.00,REG,0
+Grade 3,G3,,Foreign Students Fee,1100.00,REG,1
+Grade 3,G3,,General Fund Fee,342.00,REG,0
+Grade 3,G3,,Guidance Fee,385.00,REG,0
+Grade 3,G3,,Guidance Testing Fee,834.00,REG,0
+Grade 3,G3,,Institutional Services Fee,525.00,REG,0
+Grade 3,G3,,Instructional Materials Fee,1376.00,REG,0
+Grade 3,G3,,Insurance Fee,120.00,REG,0
+Grade 3,G3,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 3,G3,,Library Fee,850.00,REG,0
+Grade 3,G3,,Medico-Dental Fee,782.00,REG,0
+Grade 3,G3,,Museum,50.00,REG,0
+Grade 3,G3,,Publications,315.00,REG,0
+Grade 3,G3,,Recollection fee,250.00,REG,0
+Grade 3,G3,,Registration Fee,567.00,REG,0
+Grade 3,G3,,Robotics,800.00,REG,0
+Grade 3,G3,,Science Laboratory Fee,115.00,REG,0
+Grade 3,G3,,Scouting,200.00,REG,0
+Grade 3,G3,,Speechfest contribution,84.00,REG,0
+Grade 3,G3,,Sportsfest contribution,84.00,REG,0
+Grade 3,G3,,Sportsfest T-shirt,250.00,REG,0
+Grade 3,G3,,Student Activity,200.00,REG,0
+Grade 3,G3,,Student government fee,100.00,REG,0
+Grade 3,G3,,Testpapers Fee,383.25,REG,0
+Grade 4,G4,,Athletics,315.00,REG,0
+Grade 4,G4,,Audio Visual,650.00,REG,0
+Grade 4,G4,,Automation Fee,450.00,REG,0
+Grade 4,G4,,Campus ministry,50.00,REG,0
+Grade 4,G4,,Community Outreach Fee,125.00,REG,0
+Grade 4,G4,,Computer Fee,2000.00,REG,0
+Grade 4,G4,,Culture & Arts,300.00,REG,0
+Grade 4,G4,,DACS Fee,125.00,REG,0
+Grade 4,G4,,Development Fee,1028.00,REG,0
+Grade 4,G4,,Educational Shows and Events,300.00,REG,0
+Grade 4,G4,,Energy Fee,1575.00,REG,0
+Grade 4,G4,,Foreign Students Fee,1100.00,REG,1
+Grade 4,G4,,General Fund Fee,342.00,REG,0
+Grade 4,G4,,Guidance Fee,385.00,REG,0
+Grade 4,G4,,Guidance Testing Fee,868.00,REG,0
+Grade 4,G4,,HE Laboratory Fee,360.00,REG,0
+Grade 4,G4,,Institutional Services Fee,525.00,REG,0
+Grade 4,G4,,Instructional Materials Fee,1376.00,REG,0
+Grade 4,G4,,Insurance Fee,120.00,REG,0
+Grade 4,G4,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 4,G4,,Library Fee,850.00,REG,0
+Grade 4,G4,,Medico-Dental Fee,782.00,REG,0
+Grade 4,G4,,Museum,50.00,REG,0
+Grade 4,G4,,Publications,315.00,REG,0
+Grade 4,G4,,Recollection fee,250.00,REG,0
+Grade 4,G4,,Registration Fee,567.00,REG,0
+Grade 4,G4,,Research Fee,50.00,REG,0
+Grade 4,G4,,Robotics,800.00,REG,0
+Grade 4,G4,,Science Laboratory Fee,115.00,REG,0
+Grade 4,G4,,Scouting,200.00,REG,0
+Grade 4,G4,,Speechfest contribution,84.00,REG,0
+Grade 4,G4,,Sportsfest contribution,84.00,REG,0
+Grade 4,G4,,Sportsfest T-shirt,250.00,REG,0
+Grade 4,G4,,Student Activity,200.00,REG,0
+Grade 4,G4,,Student government fee,100.00,REG,0
+Grade 4,G4,,Testpapers Fee,383.25,REG,0
+Grade 5,G5,,Athletics,315.00,REG,0
+Grade 5,G5,,Audio Visual,650.00,REG,0
+Grade 5,G5,,Automation Fee,450.00,REG,0
+Grade 5,G5,,Campus ministry,50.00,REG,0
+Grade 5,G5,,Community Outreach Fee,125.00,REG,0
+Grade 5,G5,,Computer Fee,2900.00,REG,0
+Grade 5,G5,,Culture & Arts,300.00,REG,0
+Grade 5,G5,,DACS Fee,125.00,REG,0
+Grade 5,G5,,Development Fee,1028.00,REG,0
+Grade 5,G5,,Educational Shows and Events,300.00,REG,0
+Grade 5,G5,,Energy Fee,1575.00,REG,0
+Grade 5,G5,,Foreign Students Fee,1100.00,REG,1
+Grade 5,G5,,General Fund Fee,342.00,REG,0
+Grade 5,G5,,Guidance Fee,385.00,REG,0
+Grade 5,G5,,Guidance Testing Fee,870.00,REG,0
+Grade 5,G5,,HE Laboratory Fee,360.00,REG,0
+Grade 5,G5,,Institutional Services Fee,525.00,REG,0
+Grade 5,G5,,Instructional Materials Fee,1376.00,REG,0
+Grade 5,G5,,Insurance Fee,120.00,REG,0
+Grade 5,G5,,Internet Fee,600.00,REG,0
+Grade 5,G5,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 5,G5,,Library Fee,850.00,REG,0
+Grade 5,G5,,Medico-Dental Fee,782.00,REG,0
+Grade 5,G5,,Museum,50.00,REG,0
+Grade 5,G5,,Publications,315.00,REG,0
+Grade 5,G5,,Recollection fee,250.00,REG,0
+Grade 5,G5,,Registration Fee,567.00,REG,0
+Grade 5,G5,,Research Fee,140.00,REG,0
+Grade 5,G5,,Robotics,2000.00,REG,0
+Grade 5,G5,,Science Laboratory Fee,335.00,REG,0
+Grade 5,G5,,Scouting,200.00,REG,0
+Grade 5,G5,,Speechfest contribution,84.00,REG,0
+Grade 5,G5,,Sportsfest contribution,84.00,REG,0
+Grade 5,G5,,Sportsfest T-shirt,250.00,REG,0
+Grade 5,G5,,Student Activity,200.00,REG,0
+Grade 5,G5,,Student government fee,100.00,REG,0
+Grade 5,G5,,Testpapers Fee,383.25,REG,0
+Grade 6,G6,,Alumni Fee,100.00,REG,0
+Grade 6,G6,,Athletics,315.00,REG,0
+Grade 6,G6,,Audio Visual,650.00,REG,0
+Grade 6,G6,,Automation Fee,450.00,REG,0
+Grade 6,G6,,Campus ministry,50.00,REG,0
+Grade 6,G6,,Community Outreach Fee,125.00,REG,0
+Grade 6,G6,,Computer Fee,2900.00,REG,0
+Grade 6,G6,,Culture & Arts,300.00,REG,0
+Grade 6,G6,,DACS Fee,125.00,REG,0
+Grade 6,G6,,Development Fee,1028.00,REG,0
+Grade 6,G6,,Educational Shows and Events,300.00,REG,0
+Grade 6,G6,,Energy Fee,1575.00,REG,0
+Grade 6,G6,,Foreign Students Fee,1100.00,REG,1
+Grade 6,G6,,General Fund Fee,342.00,REG,0
+Grade 6,G6,,Graduation Fee,1200.00,REG,0
+Grade 6,G6,,Guidance Fee,385.00,REG,0
+Grade 6,G6,,Guidance Testing Fee,882.00,REG,0
+Grade 6,G6,,HE Laboratory Fee,360.00,REG,0
+Grade 6,G6,,Institutional Services Fee,525.00,REG,0
+Grade 6,G6,,Instructional Materials Fee,1376.00,REG,0
+Grade 6,G6,,Insurance Fee,120.00,REG,0
+Grade 6,G6,,Internet Fee,600.00,REG,0
+Grade 6,G6,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 6,G6,,Library Fee,850.00,REG,0
+Grade 6,G6,,Medico-Dental Fee,782.00,REG,0
+Grade 6,G6,,Museum,50.00,REG,0
+Grade 6,G6,,Publications,315.00,REG,0
+Grade 6,G6,,Recollection fee,250.00,REG,0
+Grade 6,G6,,Registration Fee,567.00,REG,0
+Grade 6,G6,,Research Fee,140.00,REG,0
+Grade 6,G6,,Robotics,2000.00,REG,0
+Grade 6,G6,,Science Laboratory Fee,335.00,REG,0
+Grade 6,G6,,Scouting,200.00,REG,0
+Grade 6,G6,,Speechfest contribution,84.00,REG,0
+Grade 6,G6,,Sportsfest contribution,84.00,REG,0
+Grade 6,G6,,Sportsfest T-shirt,250.00,REG,0
+Grade 6,G6,,Student Activity,200.00,REG,0
+Grade 6,G6,,Student government fee,100.00,REG,0
+Grade 6,G6,,Testpapers Fee,383.25,REG,0
+Grade 7,G7,,Athletics,498.00,REG,0
+Grade 7,G7,,Audio Visual,650.00,REG,0
+Grade 7,G7,,Automation Fee,450.00,REG,0
+Grade 7,G7,,Campus ministry,50.00,REG,0
+Grade 7,G7,,CEPT (Robotics Fee),2000.00,REG,0
+Grade 7,G7,,Community Outreach Fee,175.00,REG,0
+Grade 7,G7,,Computer Fee,2900.00,REG,0
+Grade 7,G7,,Culture & Arts,300.00,REG,0
+Grade 7,G7,,DACS Fee,175.00,REG,0
+Grade 7,G7,,Development Fee,1336.00,REG,0
+Grade 7,G7,,Educational Shows and Events,300.00,REG,0
+Grade 7,G7,,Energy Fee,1575.00,REG,0
+Grade 7,G7,,Foreign Students Fee,1100.00,REG,1
+Grade 7,G7,,General Fund Fee,342.00,REG,0
+Grade 7,G7,,Guidance Fee,545.00,REG,0
+Grade 7,G7,,Guidance Testing Fee,824.00,REG,0
+Grade 7,G7,,HE Laboratory Fee,360.00,REG,0
+Grade 7,G7,,Institutional Services Fee,550.00,REG,0
+Grade 7,G7,,Instructional Materials Fee,1376.00,REG,0
+Grade 7,G7,,Insurance Fee,120.00,REG,0
+Grade 7,G7,,Internet Fee,600.00,REG,0
+Grade 7,G7,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 7,G7,,Library Fee,875.00,REG,0
+Grade 7,G7,,Medico-Dental Fee,782.00,REG,0
+Grade 7,G7,,Museum,50.00,REG,0
+Grade 7,G7,,Publications,312.00,REG,0
+Grade 7,G7,,Recollection fee,250.00,REG,0
+Grade 7,G7,,Registration Fee,665.00,REG,0
+Grade 7,G7,,Research Fee,140.00,REG,0
+Grade 7,G7,,Science Laboratory Fee,750.00,REG,0
+Grade 7,G7,,Scouting,200.00,REG,0
+Grade 7,G7,,Sportsfest contribution,150.00,REG,0
+Grade 7,G7,,Sportsfest T-shirt,250.00,REG,0
+Grade 7,G7,,Student Activity,200.00,REG,0
+Grade 7,G7,,Student government fee,100.00,REG,0
+Grade 7,G7,,Testpapers Fee,384.00,REG,0
+Grade 8,G8,,Athletics,498.00,REG,0
+Grade 8,G8,,Audio Visual,650.00,REG,0
+Grade 8,G8,,Automation Fee,450.00,REG,0
+Grade 8,G8,,Campus ministry,50.00,REG,0
+Grade 8,G8,,CEPT (Robotics Fee),2000.00,REG,0
+Grade 8,G8,,Community Outreach Fee,175.00,REG,0
+Grade 8,G8,,Computer Fee,2900.00,REG,0
+Grade 8,G8,,Culture & Arts,300.00,REG,0
+Grade 8,G8,,DACS Fee,175.00,REG,0
+Grade 8,G8,,Development Fee,1336.00,REG,0
+Grade 8,G8,,Educational Shows and Events,300.00,REG,0
+Grade 8,G8,,Energy Fee,1575.00,REG,0
+Grade 8,G8,,Foreign Students Fee,1100.00,REG,1
+Grade 8,G8,,General Fund Fee,342.00,REG,0
+Grade 8,G8,,Guidance Fee,465.00,REG,0
+Grade 8,G8,,Guidance Testing Fee,893.00,REG,0
+Grade 8,G8,,HE Laboratory Fee,360.00,REG,0
+Grade 8,G8,,Institutional Services Fee,550.00,REG,0
+Grade 8,G8,,Instructional Materials Fee,1376.00,REG,0
+Grade 8,G8,,Insurance Fee,120.00,REG,0
+Grade 8,G8,,Internet Fee,600.00,REG,0
+Grade 8,G8,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 8,G8,,Library Fee,875.00,REG,0
+Grade 8,G8,,Medico-Dental Fee,782.00,REG,0
+Grade 8,G8,,Museum,50.00,REG,0
+Grade 8,G8,,Publications,312.00,REG,0
+Grade 8,G8,,Recollection fee,250.00,REG,0
+Grade 8,G8,,Registration Fee,665.00,REG,0
+Grade 8,G8,,Research Fee,140.00,REG,0
+Grade 8,G8,,Science Laboratory Fee,750.00,REG,0
+Grade 8,G8,,Scouting,200.00,REG,0
+Grade 8,G8,,Sportsfest contribution,150.00,REG,0
+Grade 8,G8,,Sportsfest T-shirt,250.00,REG,0
+Grade 8,G8,,Student Activity,200.00,REG,0
+Grade 8,G8,,Student government fee,100.00,REG,0
+Grade 8,G8,,Testpapers Fee,384.00,REG,0
+Grade 9,G9,,Athletics,498.00,REG,0
+Grade 9,G9,,Audio Visual,650.00,REG,0
+Grade 9,G9,,Automation Fee,450.00,REG,0
+Grade 9,G9,,Campus ministry,50.00,REG,0
+Grade 9,G9,,CEPT (Robotics Fee),2000.00,REG,0
+Grade 9,G9,,Community Outreach Fee,175.00,REG,0
+Grade 9,G9,,Computer Fee,2900.00,REG,0
+Grade 9,G9,,Culture & Arts,300.00,REG,0
+Grade 9,G9,,DACS Fee,175.00,REG,0
+Grade 9,G9,,Development Fee,1336.00,REG,0
+Grade 9,G9,,Educational Shows and Events,300.00,REG,0
+Grade 9,G9,,Energy Fee,1575.00,REG,0
+Grade 9,G9,,Foreign Students Fee,1100.00,REG,1
+Grade 9,G9,,General Fund Fee,342.00,REG,0
+Grade 9,G9,,Guidance Fee,465.00,REG,0
+Grade 9,G9,,Guidance Testing Fee,1078.00,REG,0
+Grade 9,G9,,HE Laboratory Fee,360.00,REG,0
+Grade 9,G9,,Institutional Services Fee,550.00,REG,0
+Grade 9,G9,,Instructional Materials Fee,1376.00,REG,0
+Grade 9,G9,,Insurance Fee,120.00,REG,0
+Grade 9,G9,,Internet Fee,600.00,REG,0
+Grade 9,G9,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 9,G9,,Library Fee,875.00,REG,0
+Grade 9,G9,,Medico-Dental Fee,782.00,REG,0
+Grade 9,G9,,Museum,50.00,REG,0
+Grade 9,G9,,Publications,312.00,REG,0
+Grade 9,G9,,Recollection fee,250.00,REG,0
+Grade 9,G9,,Registration Fee,665.00,REG,0
+Grade 9,G9,,Research Fee,140.00,REG,0
+Grade 9,G9,,Science Laboratory Fee,750.00,REG,0
+Grade 9,G9,,Scouting,200.00,REG,0
+Grade 9,G9,,Sportsfest contribution,150.00,REG,0
+Grade 9,G9,,Sportsfest T-shirt,250.00,REG,0
+Grade 9,G9,,Student Activity,200.00,REG,0
+Grade 9,G9,,Student government fee,100.00,REG,0
+Grade 9,G9,,Testpapers Fee,384.00,REG,0
+Grade 10,G10,,Athletics,498.00,REG,0
+Grade 10,G10,,Audio Visual,650.00,REG,0
+Grade 10,G10,,Automation Fee,450.00,REG,0
+Grade 10,G10,,Campus ministry,50.00,REG,0
+Grade 10,G10,,CEPT (Robotics Fee),2000.00,REG,0
+Grade 10,G10,,Community Outreach Fee,175.00,REG,0
+Grade 10,G10,,Completion Ceremony,1200.00,REG,0
+Grade 10,G10,,Computer Fee,2900.00,REG,0
+Grade 10,G10,,Culture & Arts,300.00,REG,0
+Grade 10,G10,,DACS Fee,110.00,SUM,0
+Grade 10,G10,,DACS Fee,175.00,REG,0
+Grade 10,G10,,Development Fee,1336.00,REG,0
+Grade 10,G10,,Educational Shows and Events,300.00,REG,0
+Grade 10,G10,,Energy Fee,1575.00,REG,0
+Grade 10,G10,,Foreign Students Fee,1100.00,REG,1
+Grade 10,G10,,General Fund Fee,342.00,REG,0
+Grade 10,G10,,Guidance Fee,465.00,REG,0
+Grade 10,G10,,Guidance Testing Fee,1272.00,REG,0
+Grade 10,G10,,HE Laboratory Fee,360.00,REG,0
+Grade 10,G10,,Institutional Services Fee,550.00,REG,0
+Grade 10,G10,,Instructional Materials Fee,1376.00,REG,0
+Grade 10,G10,,Insurance Fee,120.00,REG,0
+Grade 10,G10,,Internet Fee,600.00,REG,0
+Grade 10,G10,,Knowledge Management Platform with Formative Assessment,525.00,REG,0
+Grade 10,G10,,Library Fee,875.00,REG,0
+Grade 10,G10,,Medico-Dental Fee,782.00,REG,0
+Grade 10,G10,,Museum,50.00,REG,0
+Grade 10,G10,,Publications,312.00,REG,0
+Grade 10,G10,,Recollection fee,250.00,REG,0
+Grade 10,G10,,Registration Fee,665.00,REG,0
+Grade 10,G10,,Research Fee,140.00,REG,0
+Grade 10,G10,,Science Laboratory Fee,750.00,REG,0
+Grade 10,G10,,Scouting,200.00,REG,0
+Grade 10,G10,,Sportsfest contribution,150.00,REG,0
+Grade 10,G10,,Sportsfest T-shirt,250.00,REG,0
+Grade 10,G10,,Student Activity,200.00,REG,0
+Grade 10,G10,,Student government fee,100.00,REG,0
+Grade 10,G10,,Testpapers Fee,384.00,REG,0
+Grade 11 - Academics,G11,private_school,Athletics,194.00,REG,0
+Grade 11 - Academics,G11,private_school,Audio- visual,180.00,REG,0
+Grade 11 - Academics,G11,private_school,Automation Fee,334.00,REG,0
+Grade 11 - Academics,G11,private_school,Community Outreach Fee,30.00,REG,0
+Grade 11 - Academics,G11,private_school,Computer Fee,731.00,REG,0
+Grade 11 - Academics,G11,private_school,Culture & Arts,63.00,REG,0
+Grade 11 - Academics,G11,private_school,DACS Fee,90.00,REG,0
+Grade 11 - Academics,G11,private_school,Development Fee,684.00,REG,0
+Grade 11 - Academics,G11,private_school,Energy Fee,499.00,REG,0
+Grade 11 - Academics,G11,private_school,Foreign Students Fee,1000.00,REG,1
+Grade 11 - Academics,G11,private_school,General Fund Fee,328.00,REG,0
+Grade 11 - Academics,G11,private_school,Guidance Fee,633.00,REG,0
+Grade 11 - Academics,G11,private_school,I.D Fee,150.00,REG,0
+Grade 11 - Academics,G11,private_school,Institutional Services Fee,591.00,REG,0
+Grade 11 - Academics,G11,private_school,Instructional Materials Fee,189.00,REG,0
+Grade 11 - Academics,G11,private_school,Insurance Fee,180.00,REG,0
+Grade 11 - Academics,G11,private_school,Internet Fee,390.00,REG,0
+Grade 11 - Academics,G11,private_school,Library Fee,595.00,REG,0
+Grade 11 - Academics,G11,private_school,Medico-Dental Fee,510.00,REG,0
+Grade 11 - Academics,G11,private_school,Museum Fee,25.00,REG,0
+Grade 11 - Academics,G11,private_school,Placement Fee,250.00,REG,0
+Grade 11 - Academics,G11,private_school,Publications,180.00,REG,0
+Grade 11 - Academics,G11,private_school,Recollection Fee,250.00,REG,0
+Grade 11 - Academics,G11,private_school,Registration Fee,530.00,REG,0
+Grade 11 - Academics,G11,private_school,Research Fee,210.00,REG,0
+Grade 11 - Academics,G11,private_school,Science Laboratory Fee,675.00,REG,0
+Grade 11 - Academics,G11,private_school,Student Activity,100.00,REG,0
+Grade 11 - Academics,G11,private_school,Student Council Fee,95.00,REG,0
+Grade 11 - Academics,G11,private_school,Testpapers Fee,221.00,REG,0
+Grade 11 - Academics,G11,private_school,Vocational laboratory,574.00,REG,0
+Grade 11 - Academics,G11,private_school,Workshop,300.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Athletics Fee,112.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Audio Visual Fee,79.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Automation Fee,222.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Community Outreach Fee,19.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Computer Fee,442.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Culture and Arts Fee,37.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,DACS Fee,56.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Development Fee,400.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Energy Fee,475.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,General Fund Fee,137.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Guidance Fee,383.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,I.D Fee,150.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Institutional Services Fee,360.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Instructional Materials Fee,113.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Insurance Fee,120.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Internet Fee,172.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Library Fee,343.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Medico-Dental Fee,224.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Museum Fee,6.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Placement Fee,155.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Publications Fee,79.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Recollection Fee,174.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Registration Fee,306.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Research Fee,130.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Science Laboratory Fee,297.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Student Activity,46.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Student Council Fee,40.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Testpapers Fee,130.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Vocational laboratory,317.00,REG,0
+Grade 11 - Academics (Public),G11,public_school,Workshop,186.00,REG,0

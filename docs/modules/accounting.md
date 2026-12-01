@@ -122,6 +122,16 @@ lists (E:\TUITION FEE.pdf, E:\TUITION FEE BED.pdf):
   Sunday High (7,600) and Ciudades (34,374 / 34,628) rates are not used. The 2027-2028 copy still has the old BSIT
   tuition (550).
 
+**Basic ed miscellaneous fees 2026-2027** (`database/seeders/BedMiscFees20262027Seeder.php`, loaded 2026-12-01) from
+E:\MISC FOR BED.pdf, kept in `database/data/misc-bed-2026-2027.csv` (491 fees): Pre-Nursery to Grade 10 (e.g. Grade 1
+16,916.25; Grade 10 23,537.00) and Grade 11 "Academics" / "Tech Pro" (the same list, 10,781.00) with its "(Public)"
+list (5,710.00). As decided by the school: the other Grade 11 / 12 lists (ABM, HUMSS, STEM, TVET, HE, ICT, IA, Arts and
+Design), Sunday High and Ciudades are not used. The PDF has no Grade 12 "Tech Pro" / "Academics" lists, so Grade 12 has
+no miscellaneous fees yet. Loaded as the "All courses" list per grade level (all strands), charged once a school year;
+"Foreign Students Fee" only for foreign students; SUM = summer only. Senior High: the regular list only for students
+not from a public school (fee parameter "Only students not from a public school"), the (Public) list only for
+students from a public school.
+
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,
 cash deposit, old student account management (importing old balances), school facilities ledger,

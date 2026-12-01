@@ -87,6 +87,7 @@ class AssessmentService
             FeeChargeTo::Old => $this->isOldStudent($enrollment),
             FeeChargeTo::Returnee => $returnee,
             FeeChargeTo::PublicSchool => (bool) $enrollment->student?->public_school,
+            FeeChargeTo::NotPublicSchool => ! $enrollment->student?->public_school,
         };
     }
 
