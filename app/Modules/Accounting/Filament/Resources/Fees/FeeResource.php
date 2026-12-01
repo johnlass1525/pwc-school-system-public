@@ -78,11 +78,10 @@ class FeeResource extends Resource
     /** @return array<string, string> course filter / copy options: default list first, then "BSIT - Bachelor of ..." */
     public static function courseOptions(): array
     {
-        return [
-            self::DEFAULT_LIST => 'All courses (default list)',
-            ...Program::query()->orderBy('department')->orderBy('code')->get()
-                ->mapWithKeys(fn (Program $p) => [(string) $p->id => "{$p->code} - {$p->name}"])->all(),
-        ];
+        // "+" keeps the program ids as keys (spreading "..." would renumber them 0, 1, 2...).
+        return [self::DEFAULT_LIST => 'All courses (default list)']
+            + Program::query()->orderBy('department')->orderBy('code')->get()
+                ->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"])->all();
     }
 
     /** Value of a table filter on the Fees page (for form defaults). */
@@ -265,7 +264,7 @@ class FeeResource extends Resource
                     }),
                 SelectFilter::make('grade_level_id')
                     ->label('Year level')
-                    ->options(fn () => [self::ALL => 'All year only', ...GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => $n])->all()])
+                    ->options(fn () => [self::ALL => 'All year only'] + GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')->all())
                     ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
                         null, '' => $query,
                         self::ALL => $query->whereNull('grade_level_id'),

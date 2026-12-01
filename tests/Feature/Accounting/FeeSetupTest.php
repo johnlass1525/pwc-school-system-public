@@ -144,6 +144,16 @@ class FeeSetupTest extends RegistrarTestCase
         $this->fee(['name' => 'Library Fee', 'amount' => 405]);
         $this->fee(['name' => 'Athletics Fee', 'amount' => 325, 'program_id' => $this->bsit->id]);
 
+        // The course filter's values are the program ids (not renumbered 0, 1, 2...).
+        $stem = $this->program('STEM', Department::SeniorHigh);
+        $options = FeeResource::courseOptions();
+        $this->assertSame("STEM - {$stem->name}", $options[$stem->id]);
+        $this->assertSame("BSIT - {$this->bsit->name}", $options[$this->bsit->id]);
+        Livewire::test(ManageFees::class)
+            ->set('activeTab', FeeCategory::Miscellaneous->value)
+            ->filterTable('program_id', (string) $stem->id)
+            ->assertCanNotSeeTableRecords(Fee::query()->where('program_id', $this->bsit->id)->get());
+
         Livewire::test(ManageFees::class)
             ->set('activeTab', FeeCategory::Miscellaneous->value)
             ->assertCanSeeTableRecords(Fee::query()->whereNull('program_id')->get())
