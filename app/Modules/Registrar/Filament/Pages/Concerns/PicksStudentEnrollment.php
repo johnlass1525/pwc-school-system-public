@@ -11,7 +11,9 @@ use App\Modules\Students\Models\Student;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use App\Support\Forms\YearSemesterPicker;
 
 /**
  * Student ID + school year / term picker shared by the change-of-subjects pages.
@@ -79,21 +81,26 @@ trait PicksStudentEnrollment
                     ->orderBy('last_name')->limit(20)->get()
                     ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                 ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
-                ->afterStateUpdated(function (Set $set, $state) {
-                    $set('enrollment_id', $state ? $this->latestEnrollmentId((int) $state) : null);
+                ->afterStateUpdated(function (Set $set, Get $get, $state) {
+                    $id = $state ? $this->latestEnrollmentId((int) $state) : null;
+                    $set('enrollment_id', $id);
+                    $set(YearSemesterPicker::yearField('enrollment_id'), YearSemesterPicker::yearOf($this->enrollmentItems()($get), $id));
                     $this->afterPick();
                 }),
-            Select::make('enrollment_id')
-                ->label('School year / term')
-                ->placeholder('Choose')
-                ->options(fn () => Enrollment::query()->with('term')
-                    ->where('student_id', $this->data['student_id'] ?? 0)
-                    ->where('status', EnrollmentStatus::Enrolled)
-                    ->latest('id')->get()
-                    ->mapWithKeys(fn (Enrollment $e) => [$e->id => $e->term->name]))
-                ->live()
-                ->afterStateUpdated(fn () => $this->afterPick()),
+            ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', $this->enrollmentItems()),
+                fn (Select $semester) => $semester
+                    ->live()
+                    ->afterStateUpdated(fn () => $this->afterPick())),
         ];
+    }
+
+    /** The student's enrollments as school year + semester items. */
+    private function enrollmentItems(): \Closure
+    {
+        return YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
+            ->where('student_id', $this->data['student_id'] ?? 0)
+            ->where('status', EnrollmentStatus::Enrolled)
+            ->get());
     }
 
     /** Called when the student or the semester changes. */

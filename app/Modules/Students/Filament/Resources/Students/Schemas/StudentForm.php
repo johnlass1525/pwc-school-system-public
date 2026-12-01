@@ -198,14 +198,10 @@ class StudentForm
                             ->inline()
                             ->required(),
                         DatePicker::make('admitted_on')->label('Date admitted')->default(now()),
-                        Select::make('entry_term_id')
-                            ->label('Admitted in (S.Y. / semester)')
-                            ->options(fn () => Term::query()->with('schoolYear')->get()
-                                ->sortByDesc(fn (Term $t) => $t->schoolYear->name.$t->type->value)
-                                ->mapWithKeys(fn (Term $t) => [$t->id => $t->name]))
-                            ->default(fn () => Term::query()->where('enrollment_open', true)
+                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('entry_term_id', \App\Support\Forms\YearSemesterPicker::terms(), 'Admitted in (semester)'),
+                            fn (Select $term) => $term->default(fn () => Term::query()->where('enrollment_open', true)
                                 ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))
-                                ->orderByRaw("case when type = 'full_year' then 1 else 0 end")->value('id')),
+                                ->orderByRaw("case when type = 'full_year' then 1 else 0 end")->value('id'))),
                         TextInput::make('last_school')->label('Last school attended')->maxLength(255),
                         TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
                         \Filament\Forms\Components\Toggle::make('public_school')

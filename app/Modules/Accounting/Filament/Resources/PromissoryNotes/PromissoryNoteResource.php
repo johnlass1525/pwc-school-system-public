@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\PromissoryStatus;
 use App\Modules\Accounting\Models\PromissoryNote;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\Term;
+use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Students\Models\Student;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -60,10 +61,10 @@ class PromissoryNoteResource extends Resource
                     ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                 ->getOptionLabelUsing(fn ($value) => ($s = Student::withTrashed()->find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
                 ->disabledOn('edit'),
-            Select::make('term_id')->label('School year / term')->required()
-                ->options(fn () => self::termOptions())
-                ->default(fn () => Term::query()->where('enrollment_open', true)->latest('id')->value('id'))
-                ->disabledOn('edit'),
+            ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms()),
+                fn (Select $term) => $term->required()
+                    ->default(fn () => Term::query()->where('enrollment_open', true)->latest('id')->value('id'))
+                    ->disabledOn('edit')),
             TextInput::make('amount')->label('Amount promised (downpayment)')->numeric()->required()->minValue(0.01)->prefix('₱'),
             DatePicker::make('promised_on')->label('To be paid on or before')->required()->minDate(fn (string $operation) => $operation === 'create' ? today() : null),
             TextInput::make('reason')->required()->maxLength(255)->placeholder('Waiting for the scholarship release')->columnSpanFull(),
@@ -92,7 +93,8 @@ class PromissoryNoteResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->options(PromissoryStatus::class)->default(PromissoryStatus::Active->value),
-                SelectFilter::make('term_id')->label('Term')->options(fn () => self::termOptions()),
+                YearSemesterPicker::schoolYearFilter(),
+                YearSemesterPicker::semesterFilter(),
             ])
             ->recordActions([
                 Action::make('settle')->label('Mark settled')->icon(Heroicon::OutlinedCheck)->color('success')

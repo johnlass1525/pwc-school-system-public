@@ -14,6 +14,7 @@ use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Term;
+use App\Support\Forms\YearSemesterPicker;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -269,8 +270,9 @@ class PaymentModification extends Page implements HasTable
         return $this->operation('changeMode', 'mode', Heroicon::OutlinedArrowsRightLeft)
             ->fillForm(fn () => ['enrollment_id' => count($this->assessedTerms()) === 1 ? array_key_first($this->assessedTerms()) : null])
             ->schema([
-                Select::make('enrollment_id')->label('Term account')->options(fn () => $this->assessedTerms())->required()->live()
-                    ->helperText('The OR\'s terms that are assessed.'),
+                ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
+                        ->whereIn('id', array_keys($this->assessedTerms()))->get())),
+                    fn (Select $semester) => $semester->required()->live()->helperText('The OR\'s terms that are assessed.')),
                 Select::make('payment_scheme_id')->label('Correct payment mode')->placeholder('Full payment')
                     ->options(fn (Get $get) => ($e = Enrollment::query()->with('term')->find($get('enrollment_id')))
                         ? PaymentScheme::query()->where('school_year_id', $e->term->school_year_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id') : []),
@@ -285,16 +287,28 @@ class PaymentModification extends Page implements HasTable
                 'Payment mode changed'));
     }
 
+    /** @return array<int, int> terms a payment line can be moved to: payable terms and the student's enrolled terms */
+    private function correctableTermIds(): array
+    {
+        $p = $this->payment();
+        if (! $p) {
+            return [];
+        }
+
+        return array_values(array_unique([
+            ...array_keys(app(PaymentService::class)->payableTerms($p->student)),
+            ...Enrollment::query()->where('student_id', $p->student_id)->pluck('term_id')->all(),
+        ]));
+    }
+
     public function changeTermAction(): Action
     {
         return $this->operation('changeTerm', 'term', Heroicon::OutlinedAcademicCap)
             ->schema([
                 $this->lineField(),
-                Select::make('term_id')->label('Correct school year / term')->required()->searchable()
-                    ->options(fn () => app(PaymentService::class)->payableTerms($this->payment()->student)
-                        + Enrollment::query()->with('term')->where('student_id', $this->payment()->student_id)->get()
-                            ->mapWithKeys(fn (Enrollment $e) => [$e->term_id => $e->term->name])->all())
-                    ->helperText('A term the student is enrolled and assessed in: paid on that account. Otherwise: a downpayment for it.'),
+                ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(scope: fn ($query) => $query->whereIn('terms.id', $this->correctableTermIds()))),
+                    fn (Select $term) => $term->required()
+                        ->helperText('A term the student is enrolled and assessed in: paid on that account. Otherwise: a downpayment for it.')),
                 $this->reasonField(),
             ])
             ->action(fn (array $data, Action $action) => $this->run($action,

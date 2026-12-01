@@ -190,13 +190,12 @@ class ClassPrograms extends Page implements HasTable
                             ->required()
                             ->live()
                             ->afterStateUpdated($reset(['section_id', 'subject_id'])),
-                        Select::make('term_id')
-                            ->label('Class program for school year')
-                            ->options(fn () => EnrollmentResource::termOptions()->reject(fn ($label) => str_contains($label, 'Full year')))
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated($reset(['section_id', 'subject_id']))
-                            ->columnSpan(2),
+                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id',
+                            \App\Support\Forms\YearSemesterPicker::terms(filter: fn (\App\Modules\Registrar\Models\Term $t) => $t->type !== \App\Modules\Registrar\Enums\TermType::FullYear)),
+                            fn (Select $term) => $term
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated($reset(['section_id', 'subject_id']))),
                         ToggleButtons::make('subject_term')
                             ->label('Term')
                             ->options(SubjectTerm::class)

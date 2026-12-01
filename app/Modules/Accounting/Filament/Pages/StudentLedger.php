@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Filament\Pages;
 
+use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Enums\ClassSchedule as ClassScheduleEnum;
@@ -17,6 +18,7 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -60,6 +62,12 @@ class StudentLedger extends Page
             'from_start' => false,
             'show' => 'all',
         ]);
+    }
+
+    /** The student's enrollments as school year + semester items. */
+    private function enrollmentItems(): \Closure
+    {
+        return YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')->where('student_id', $this->data['student_id'] ?? 0)->get());
     }
 
     private function latestEnrollmentId(int $studentId): ?int
@@ -162,17 +170,14 @@ class StudentLedger extends Page
                         ->orderBy('last_name')->limit(20)->get()
                         ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                     ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
-                    ->afterStateUpdated(function (Set $set, $state) {
+                    ->afterStateUpdated(function (Set $set, Get $get, $state) {
                         $this->memo = [];
-                        $set('enrollment_id', $state ? $this->latestEnrollmentId((int) $state) : null);
+                        $id = $state ? $this->latestEnrollmentId((int) $state) : null;
+                        $set('enrollment_id', $id);
+                        $set(YearSemesterPicker::yearField('enrollment_id'), YearSemesterPicker::yearOf($this->enrollmentItems()($get), $id));
                     }),
-                Select::make('enrollment_id')
-                    ->label('SY-term')
-                    ->placeholder('Choose')
-                    ->options(fn () => Enrollment::query()->with('term')->where('student_id', $this->data['student_id'] ?? 0)
-                        ->latest('term_id')->get()->mapWithKeys(fn (Enrollment $e) => [$e->id => $e->term->name]))
-                    ->live()
-                    ->afterStateUpdated(fn () => $this->memo = []),
+                ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', $this->enrollmentItems()),
+                    fn (Select $semester) => $semester->live()->afterStateUpdated(fn () => $this->memo = [])),
                 Toggle::make('from_start')->label('Show ledger from start')->live()->afterStateUpdated(fn () => $this->memo = []),
                 ToggleButtons::make('show')->label('Show')->inline()->live()
                     ->options(['all' => 'All', 'tuition' => 'Only tuition', 'non_tuition' => 'Only non-tuition'])

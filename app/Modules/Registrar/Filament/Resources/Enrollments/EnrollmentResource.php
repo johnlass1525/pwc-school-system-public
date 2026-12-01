@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
@@ -123,15 +124,13 @@ class EnrollmentResource extends Resource
                     ->columnSpanFull()
                     ->columns(2)
                     ->schema([
-                        Select::make('term_id')
-                            ->label('Term')
-                            ->options(fn () => self::termOptions())
+                        ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(), 'Semester / term'), fn (Select $term) => $term
                             ->default(fn () => Term::query()->where('enrollment_open', true)
                                 ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'))
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn (Set $set) => $set('section_id', null))
-                            ->helperText('Nursery to Grade 10: Full year. Senior High and College: a semester.'),
+                            ->helperText('Nursery to Grade 10: Full year. Senior High and College: a semester.')),
                         Select::make('grade_level_id')
                             ->label('Grade level')
                             ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id'))
@@ -370,7 +369,7 @@ class EnrollmentResource extends Resource
                     ->default(fn () => SchoolYear::current()?->id)
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
                         fn (Builder $q, $year) => $q->whereHas('term', fn (Builder $t) => $t->where('school_year_id', $year)))),
-                SelectFilter::make('term_id')->label('Term')->options(fn () => self::termOptions()),
+                YearSemesterPicker::semesterFilter(),
                 SelectFilter::make('grade_level_id')
                     ->label('Grade level')
                     ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')),

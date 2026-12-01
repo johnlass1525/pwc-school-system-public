@@ -31,14 +31,15 @@ class ViewSection extends ViewRecord
             ->where('school_year_id', $this->record->school_year_id)
             ->whereHas('enrollments', fn ($q) => $q->where('section_id', $this->record->id))
             ->get()
-            ->mapWithKeys(fn (Term $t) => [$t->id => $t->name])
+            ->sortBy(fn (Term $t) => array_search($t->type, \App\Modules\Registrar\Enums\TermType::cases(), true))
+            ->mapWithKeys(fn (Term $t) => [$t->id => $t->type->getLabel()])
             ->all();
     }
 
     private function termField(): Select
     {
         return Select::make('term_id')
-            ->label('Term')
+            ->label(fn () => 'Semester ('.$this->record->schoolYear?->name.')')
             ->options(fn () => $this->termOptions())
             ->default(fn () => array_key_first($this->termOptions()))
             ->required();

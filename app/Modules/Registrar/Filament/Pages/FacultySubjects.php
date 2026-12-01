@@ -95,7 +95,7 @@ class FacultySubjects extends Page implements HasTable
 
     public function form(Schema $schema): Schema
     {
-        return $schema->statePath('data')->columns(['default' => 1, 'md' => 2])->components([
+        return $schema->statePath('data')->columns(['default' => 1, 'md' => 3])->components([
             Select::make('employee_id')
                 ->label('Employee')
                 ->placeholder('Search by employee ID or name')
@@ -109,15 +109,12 @@ class FacultySubjects extends Page implements HasTable
                     ->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->employee_no} - {$e->full_name}"]))
                 ->getOptionLabelUsing(fn ($value) => ($e = Employee::find($value)) ? "{$e->employee_no} - {$e->full_name}" : null)
                 ->afterStateUpdated(fn () => $this->resetTable()),
-            Select::make('term_id')
-                ->label('School year / semester')
-                ->placeholder('Optional')
-                ->options(fn () => Term::query()->with('schoolYear')
-                    ->whereIn('type', ['first_semester', 'second_semester', 'summer'])->get()
-                    ->sortByDesc(fn (Term $t) => $t->schoolYear->name.$t->type->value)
-                    ->mapWithKeys(fn (Term $t) => [$t->id => $t->name]))
-                ->live()
-                ->afterStateUpdated(fn () => $this->resetTable()),
+            ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id',
+                \App\Support\Forms\YearSemesterPicker::terms(filter: fn (Term $t) => in_array($t->type->value, ['first_semester', 'second_semester', 'summer'], true))),
+                fn (\Filament\Forms\Components\Select $term) => $term
+                    ->placeholder('Optional')
+                    ->live()
+                    ->afterStateUpdated(fn () => $this->resetTable())),
         ]);
     }
 

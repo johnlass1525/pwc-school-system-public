@@ -16,6 +16,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -44,6 +45,12 @@ class FeeAdjustmentResource extends Resource
 
     protected static ?string $modelLabel = 'fee adjustment';
 
+    /** The chosen student's enrollments as school year + semester items. */
+    private static function enrollmentItems(): \Closure
+    {
+        return YearSemesterPicker::enrollments(fn (Get $get) => Enrollment::query()->with('term.schoolYear')->where('student_id', $get('student_id') ?? 0)->get());
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(['default' => 1, 'md' => 2])->components([
@@ -59,14 +66,14 @@ class FeeAdjustmentResource extends Resource
                     ->whereHas('enrollments')->orderBy('last_name')->limit(20)->get()
                     ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
                 ->getOptionLabelUsing(fn ($value) => ($s = Student::withTrashed()->find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
-                ->afterStateUpdated(fn (Set $set, $state) => $set('enrollment_id', $state ? Enrollment::query()->where('student_id', $state)->latest('id')->value('id') : null))
+                ->afterStateUpdated(function (Set $set, Get $get, $state) {
+                    $id = $state ? Enrollment::query()->where('student_id', $state)->latest('id')->value('id') : null;
+                    $set('enrollment_id', $id);
+                    $set(YearSemesterPicker::yearField('enrollment_id'), YearSemesterPicker::yearOf(self::enrollmentItems()($get), $id));
+                })
                 ->disabledOn('edit'),
-            Select::make('enrollment_id')
-                ->label('School year / term')
-                ->required()
-                ->options(fn (Get $get) => Enrollment::query()->with('term')->where('student_id', $get('student_id') ?? 0)->latest('id')->get()
-                    ->mapWithKeys(fn (Enrollment $e) => [$e->id => $e->term->name]))
-                ->disabledOn('edit'),
+            ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', self::enrollmentItems()),
+                fn (Select $semester) => $semester->required()->disabledOn('edit')),
             Select::make('type')->options(AdjustmentType::class)->required()->default(AdjustmentType::Discount->value),
             TextInput::make('percent')
                 ->label('Percent of tuition (optional)')

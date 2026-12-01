@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Filament\Pages;
 
+use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Accounting\Enums\PaymentMethod;
 use App\Modules\Accounting\Models\Payment as PaymentModel;
 use App\Modules\Accounting\Services\LedgerService;
@@ -60,7 +61,7 @@ class Payment extends Page
     public function mount(): void
     {
         $this->form->fill($this->blank(request()->integer('student') ?: null));
-        $this->data['term_id'] = request()->integer('term') ?: $this->defaultTermId();
+        $this->setTerm(request()->integer('term') ?: $this->defaultTermId());
         $this->data['payer'] = $this->student()?->full_name;
     }
 
@@ -145,7 +146,7 @@ class Payment extends Page
                 ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
                 ->afterStateUpdated(function () {
                     $this->memo = [];
-                    $this->data['term_id'] = $this->defaultTermId();
+                    $this->setTerm($this->defaultTermId());
                     $this->data['payer'] = $this->student()?->full_name;
                 }),
 
@@ -167,10 +168,9 @@ class Payment extends Page
                         ->label('Amount paid on account')
                         ->helperText('Tuition and fees, or the downpayment before enrollment. Without a term it goes to the oldest balance first.')
                         ->numeric()->minValue(0)->step(0.01)->prefix('₱'),
-                    Select::make('term_id')
-                        ->label('Term to pay / downpayment for')
-                        ->placeholder('Oldest balance first')
-                        ->options(fn () => ($s = $this->student()) ? app(PaymentService::class)->payableTerms($s) : []),
+                    ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(
+                        scope: fn ($query) => $query->whereIn('terms.id', ($s = $this->student()) ? array_keys(app(PaymentService::class)->payableTerms($s)) : []))),
+                        fn (Select $term) => $term->label('Semester to pay / downpayment for')->placeholder('Oldest balance first')),
                     Select::make('method')->label('Paid by')->options(PaymentMethod::class)->required()->live(),
 
                     TextInput::make('check_no')->label('Check no.')->maxLength(50)
@@ -222,6 +222,15 @@ class Payment extends Page
         ]);
     }
 
+    /** Set the term to pay and its school year dropdown. */
+    private function setTerm(?int $termId): void
+    {
+        $this->data['term_id'] = $termId;
+        $this->data[YearSemesterPicker::yearField('term_id')] = $termId
+            ? \App\Modules\Registrar\Models\Term::query()->with('schoolYear')->find($termId)?->schoolYear?->name
+            : \App\Modules\Registrar\Models\SchoolYear::query()->where('is_current', true)->value('name');
+    }
+
     public function pay(): void
     {
         abort_unless(self::canAccess(), 403);
@@ -244,7 +253,7 @@ class Payment extends Page
         $this->lastPaymentId = $payment->id;
         $this->memo = [];
         $this->form->fill([...$this->blank($student->id), 'payer' => $data['payer'] ?? null]);
-        $this->data['term_id'] = $this->defaultTermId();
+        $this->setTerm($this->defaultTermId());
 
         Notification::make()->success()
             ->title("OR {$payment->or_no} saved")

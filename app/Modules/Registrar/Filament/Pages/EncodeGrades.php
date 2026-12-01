@@ -68,14 +68,13 @@ class EncodeGrades extends Page
             ->statePath('data')
             ->components([
                 SchemaSection::make()
-                    ->columns(5)
+                    ->columns(6)
                     ->schema([
-                        Select::make('term_id')
-                            ->label('School year / semester')
-                            ->options(fn () => EnrollmentResource::termOptions())
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(fn () => $this->resetFrom('term_id')),
+                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id', \App\Support\Forms\YearSemesterPicker::terms()),
+                            fn (Select $term) => $term
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn () => $this->resetFrom('term_id'))),
                         Select::make('section_id')
                             ->label('Section')
                             ->options(fn (Get $get) => $this->sectionOptions($get('term_id')))

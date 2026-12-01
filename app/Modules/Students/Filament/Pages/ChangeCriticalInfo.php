@@ -251,10 +251,7 @@ class ChangeCriticalInfo extends Page implements HasTable
             ->schema([
                 Grid::make(2)->schema([
                     DatePicker::make('admitted_on')->label('Date admitted'),
-                    Select::make('entry_term_id')->label('Admitted in (S.Y. / semester)')
-                        ->options(fn () => Term::query()->with('schoolYear')->get()
-                            ->sortByDesc(fn (Term $t) => $t->schoolYear->name.$t->type->value)
-                            ->mapWithKeys(fn (Term $t) => [$t->id => $t->name])),
+                    ...\App\Support\Forms\YearSemesterPicker::make('entry_term_id', \App\Support\Forms\YearSemesterPicker::terms(), 'Admitted in (semester)'),
                     TextInput::make('last_school')->label('Last school attended')->maxLength(255)->columnSpanFull(),
                     TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
                     \Filament\Forms\Components\Toggle::make('public_school')->label('From a public school (SHS voucher tuition)'),
@@ -309,16 +306,14 @@ class ChangeCriticalInfo extends Page implements HasTable
                             : [])
                         ->required(fn (Get $get) => filled($get('program_id')))
                         ->disabled(fn (Get $get) => blank($get('program_id'))),
-                    Select::make('enrollment_id')
-                        ->label('Also correct this S.Y. / semester\'s enrollment')
-                        ->placeholder('No, only from now on')
-                        ->options(fn () => Enrollment::query()->with(['term', 'program'])
-                            ->where('student_id', $this->student()?->id ?? 0)
-                            ->whereDoesntHave('subjects.grades')
-                            ->latest('id')->get()
-                            ->mapWithKeys(fn (Enrollment $e) => [$e->id => $e->term->name.' · '.($e->program?->code ?? $e->gradeLevel->name)]))
-                        ->helperText('Only semesters without encoded grades. The subject load stays as it is.')
-                        ->columnSpanFull(),
+                    ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('enrollment_id',
+                            \App\Support\Forms\YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
+                                ->where('student_id', $this->student()?->id ?? 0)
+                                ->whereDoesntHave('subjects.grades')->get()),
+                            'Also correct this semester\'s enrollment'),
+                        fn (Select $semester) => $semester
+                            ->placeholder('No, only from now on')
+                            ->helperText('Only semesters without encoded grades. The subject load stays as it is.')),
                 ]),
                 $this->reasonField(),
             ])
