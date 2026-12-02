@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Modules\Accounting\Services;
+
+use App\Modules\Accounting\Models\AssessmentInstallment;
+use App\Modules\Students\Models\Student;
+use Illuminate\Support\Collection;
+
+/**
+ * Installment Fees (Payment menu): a term account's installment schedule with what is still unpaid. Payments and
+ * discounts are applied to the installments in order (downpayment first); added charges (fee adjustments) are
+ * one more row. The remaining amounts add up to the account balance.
+ */
+class InstallmentService
+{
+    public function __construct(private LedgerService $ledger) {}
+
+    /**
+     * Assessed term accounts that still have a balance, oldest first, each with its schedule.
+     *
+     * @return Collection<int, array{account: array<string, mixed>, rows: array<int, array<string, mixed>>, due_now: float}>
+     */
+    public function openAccounts(Student $student): Collection
+    {
+        return $this->ledger->accounts($student)
+            ->filter(fn (array $a) => $a['balance'] > 0 && $a['enrollment']->assessment !== null)
+            ->map(fn (array $a) => ['account' => $a, ...$this->schedule($a)])
+            ->values();
+    }
+
+    /**
+     * @param  array{enrollment: \App\Modules\Registrar\Models\Enrollment, assessed: float, adjustments: float, paid: float, balance: float}  $account
+     * @return array{rows: array<int, array{label: string, due_on: ?\Carbon\CarbonInterface, amount: float, paid: float, remaining: float, status: string}>, due_now: float}
+     */
+    public function schedule(array $account): array
+    {
+        $installments = $account['enrollment']->assessment?->installments()->orderBy('sequence')->get() ?? collect();
+        $steps = $installments->map(fn (AssessmentInstallment $i) => ['label' => $i->label, 'due_on' => $i->due_on, 'amount' => (float) $i->amount])->all();
+        if ($steps === []) {
+            $steps[] = ['label' => 'Full payment', 'due_on' => null, 'amount' => (float) $account['assessed']];
+        }
+        if ($account['adjustments'] > 0) {
+            $steps[] = ['label' => 'Added charges', 'due_on' => null, 'amount' => (float) $account['adjustments']];
+        }
+
+        // What the student has paid, plus discounts given after the assessment, covers the installments in order.
+        $credit = round($account['paid'] + max(0, -$account['adjustments']), 2);
+        $rows = [];
+        foreach ($steps as $step) {
+            $applied = round(min($credit, $step['amount']), 2);
+            $credit = round($credit - $applied, 2);
+            $remaining = round($step['amount'] - $applied, 2);
+            $rows[] = [
+                ...$step,
+                'paid' => $applied,
+                'remaining' => $remaining,
+                'status' => match (true) {
+                    $remaining <= 0 => 'Paid',
+                    $step['due_on'] === null || ! $step['due_on']->isFuture() => 'Due',
+                    default => 'Not yet due',
+                },
+            ];
+        }
+
+        $dueNow = round(collect($rows)->where('status', 'Due')->sum('remaining'), 2);
+        if ($dueNow <= 0) {
+            $dueNow = (float) (collect($rows)->firstWhere('status', 'Not yet due')['remaining'] ?? 0);
+        }
+
+        return ['rows' => $rows, 'due_now' => min($dueNow, (float) $account['balance'])];
+    }
+}

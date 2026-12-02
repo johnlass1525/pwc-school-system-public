@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountService;
+use Composer\InstalledVersions;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -33,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (self::MODULES as $module) {
             $this->loadViewsFrom(app_path("Modules/{$module}/Resources/views"), strtolower($module));
         }
+
+        $this->loadViewsFrom(InstalledVersions::getInstallPath('filament/filament').'/resources/views', 'filament-panels-stock');
 
         // Super admins pass every policy check.
         Gate::before(fn ($user) => $user->hasRole('super_admin') ? true : null);

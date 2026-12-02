@@ -32,6 +32,7 @@ class Fee extends Model implements AuditableContract
         'school_year_id', 'category', 'name', 'basis', 'amount', 'department', 'program_id', 'grade_level_id',
         'subject_id', 'counts_as_tuition', 'is_active',
         'term_type', 'charge_to', 'foreign_only', 'yearly', 'charged_once', 'is_optional', 'remarks', 'subject_category',
+        'pay_at_cashier',
     ];
 
     protected function casts(): array
@@ -49,6 +50,7 @@ class Fee extends Model implements AuditableContract
             'yearly' => 'boolean',
             'charged_once' => 'boolean',
             'is_optional' => 'boolean',
+            'pay_at_cashier' => 'boolean',
         ];
     }
 

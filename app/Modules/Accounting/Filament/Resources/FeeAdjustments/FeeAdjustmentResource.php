@@ -13,7 +13,6 @@ use Filament\Schemas\Components\View;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Students\Models\Student;
-use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -41,13 +40,13 @@ class FeeAdjustmentResource extends Resource
 
     protected static ?string $model = FeeAdjustment::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
-
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?int $navigationSort = 40;
+    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
 
-    protected static ?string $navigationLabel = 'Fee adjustments';
+    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['fee_adjustments'];
+
+    protected static ?string $navigationLabel = 'Fee Adjustments';
 
     protected static ?string $modelLabel = 'fee adjustment';
 
@@ -119,6 +118,12 @@ class FeeAdjustmentResource extends Resource
             'existing' => $service->discounts($e, $record?->id),
             'new' => $new,
         ];
+    }
+
+    /** Listed under Fees & Assessment > Payment. */
+    public static function getNavigationItems(): array
+    {
+        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
     }
 
     public static function form(Schema $schema): Schema

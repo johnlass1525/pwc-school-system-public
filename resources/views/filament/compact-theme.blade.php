@@ -26,6 +26,15 @@
     }
     .dark .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: rgb(255 255 255 / 0.08); }
 
+    .pwc-sidebar-section-toggle { cursor: pointer; list-style: none; }
+    .pwc-sidebar-section-toggle::-webkit-details-marker { display: none; }
+    .pwc-sidebar-section-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    .pwc-sidebar-section-chevron { display: flex; flex: none; }
+    .pwc-sidebar-section-chevron .fi-icon { width: 0.875rem; height: 0.875rem; }
+    .pwc-sidebar-section[open] .pwc-sidebar-section-chevron { transform: rotate(180deg); }
+    .pwc-sidebar-section-items { margin-block-start: 0.125rem; padding-inline-start: 1rem; }
+    .pwc-sidebar-section .fi-sidebar-item-label { white-space: normal; }
+
     /* ---------- Light maroon & gray theme (light mode only; dark mode keeps Filament's dark look) ---------- */
     html:not(.dark) .fi-body { background: #f6f4f3; }
     html:not(.dark) .fi-sidebar {

@@ -52,6 +52,8 @@ class AssessmentService
             ->with(['subject', 'program', 'gradeLevel'])
             ->where('school_year_id', $yearId)
             ->where('is_active', true)
+            // Paid at the cashier when needed (Other School Fees page), never assessed.
+            ->where('pay_at_cashier', false)
             ->where(fn ($q) => $q->whereNull('department')->orWhere('department', $department?->value))
             ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $enrollment->program_id))
             ->where(fn ($q) => $q->whereNull('grade_level_id')->orWhere('grade_level_id', $enrollment->grade_level_id))

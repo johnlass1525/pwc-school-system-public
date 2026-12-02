@@ -49,6 +49,16 @@ class Assessment extends Page
         return PageAccess::allows(static::class) && (bool) auth()->user()?->can('fees.view');
     }
 
+    /** Also listed under Fees & Assessment > Payment as Re-print Student Assessment (Print assessment is on this page). */
+    public static function getNavigationItems(): array
+    {
+        return [
+            ...parent::getNavigationItems(),
+            \App\Modules\Accounting\Filament\PaymentMenu::parent(),
+            \App\Modules\Accounting\Filament\PaymentMenu::link('Re-print Student Assessment', 'reprint_assessment', static::getUrl(), fn (): bool => false),
+        ];
+    }
+
     public static function canAssess(): bool
     {
         return (bool) auth()->user()?->can('fees.assess');

@@ -15,7 +15,6 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Term;
 use App\Support\Forms\YearSemesterPicker;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -48,13 +47,13 @@ class PaymentModification extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
+    protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Fee maintenance';
+    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
 
-    protected static ?int $navigationSort = 50;
+    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['modifications'];
 
-    protected static ?string $navigationLabel = 'Payment modification';
+    protected static ?string $navigationLabel = 'Modifications';
 
     protected static ?string $title = 'Payment modification';
 
@@ -62,6 +61,12 @@ class PaymentModification extends Page implements HasTable
 
     /** @var array<string, mixed> */
     public ?array $data = [];
+
+    /** Listed under Fees & Assessment > Payment. */
+    public static function getNavigationItems(): array
+    {
+        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
+    }
 
     public static function canAccess(): bool
     {

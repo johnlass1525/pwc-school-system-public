@@ -18,6 +18,23 @@ except in tests/Feature/Accounting/EnrollmentFlowTest.php).
 ## Pages
 The sidebar has two groups right after **Admission**, following the old system's menu:
 
+**Fees & Assessment > Payment** is a dropdown (a sub module, styled like Edtr: click to open or close, open while one of its pages is shown, pages listed without tree dots) with its pages in the old system's PAYMENT order (user decisions 2026-12-02, `App\Modules\Accounting\Filament\PaymentMenu`; the dropdown is the shared sidebar section view, turned on by the `data-sidebar-section` attribute):
+
+| Under Payment | Opens |
+|---|---|
+| **Assessed Fees (Enrollment)** | The Payment (cashier) page below (title "Assessed fees (Enrollment)", still at `/admin/payment`). |
+| **Installment Fees** | Pay the remaining balance of an assessed term. Shows each term with a balance and its installment schedule (downpayment, then the scheme's installments; added charges as one more row): amount, paid, remaining, status Paid / Due / Not yet due. Payments and later discounts are applied to the installments in order. Pick the term, the amount defaults to what is due now (or the next installment), then the OR. `InstallmentService`. |
+| **Other School Fees** | Pay fees from the school year's list of other school fees (books, uniforms, tours, IDs...): add fees, quantity, amount (list price × qty; fees listed at ₱1.00 / ₱0.00 have the amount typed in), one OR with a line per fee (non-tuition). `OtherSchoolFeeService`. The list is the Other school fees of Fees setup marked **Paid at the cashier when needed** (`fees.pay_at_cashier`), which are never assessed. 2026-2027: 412 fees from the old system's list (E:\OTHER SCHOOL FEES.pdf, `database/data/other-school-fees-2026-2027.csv`, `OtherSchoolFees20262027Seeder`); 258 are listed at ₱1.00 and 18 at ₱0.00. |
+| **Check Payment Mgmt** | Official receipts filtered to check payments. |
+| **Credit Card/E-Pay Mgmt** | Official receipts filtered to card / e-pay payments. |
+| **Fee Adjustments** | Fee adjustments. |
+| **Modifications** | Payment modification (moved here from Fee maintenance). |
+| **Cancel OR** | Official receipts filtered to valid ORs (Cancel OR action); shown only with `fees.cancel`. |
+| **Re-print OR** | Official receipts (all), with Re-print OR. |
+| **Re-print Student Assessment** | The Assessment page (Print assessment). |
+
+Each entry shows only to users who may open its page; the Payment menu shows when at least one does. Installment Fees and Other School Fees use the same access as Assessed Fees (Enrollment) (cashier, `fees.collect`). Not built yet from the old menu: Multiple Payment, Tuition-NonTuition Payment, School Facilities Fees, Back Accounts, Educational Plans, Refund/Debit/Credit.
+
 | Group | Page | What it does |
 |---|---|---|
 | Fees & Assessment | **Assessment** | Assess an enrollment: tuition, miscellaneous, other charges, other school fees, school facilities fees, payment scheme, installments. Prints the Certification of Registration. |

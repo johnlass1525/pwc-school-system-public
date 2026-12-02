@@ -265,6 +265,10 @@ class FeeResource extends Resource
                     Checkbox::make('is_optional')
                         ->label('Optional fee')
                         ->helperText('Not charged automatically; ticked per student on the Assessment page.'),
+                    Checkbox::make('pay_at_cashier')
+                        ->label('Paid at the cashier when needed')
+                        ->helperText('Never assessed; picked on Payment > Other School Fees (e.g. books, uniforms, tours).')
+                        ->visible(fn (Get $get) => self::category($get) === FeeCategory::OtherSchoolFee),
                     Checkbox::make('counts_as_tuition')
                         ->label('Set as tuition')
                         ->helperText('Counted and discounted as tuition (payment scheme discount).')
@@ -317,6 +321,8 @@ class FeeResource extends Resource
                 IconColumn::make('charged_once')->label('Once')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Charged only once'),
                 IconColumn::make('foreign_only')->label('Foreign')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Only foreign students'),
                 IconColumn::make('yearly')->label('Yearly')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->tooltip('Charged once a year'),
+                IconColumn::make('pay_at_cashier')->label('At cashier')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')
+                    ->tooltip('Paid at the cashier when needed, not assessed')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_optional')->label('Optional')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('counts_as_tuition')->label('As tuition')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Active')->boolean(),

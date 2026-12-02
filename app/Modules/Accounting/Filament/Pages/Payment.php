@@ -9,7 +9,6 @@ use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Students\Models\Student;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -34,15 +33,15 @@ use UnitEnum;
  */
 class Payment extends Page
 {
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
-
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?int $navigationSort = 20;
+    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
 
-    protected static ?string $navigationLabel = 'Payment';
+    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['assessed_fees'];
 
-    protected static ?string $title = 'Payment';
+    protected static ?string $navigationLabel = 'Assessed Fees (Enrollment)';
+
+    protected static ?string $title = 'Assessed fees (Enrollment)';
 
     protected static ?string $slug = 'payment';
 
@@ -52,6 +51,12 @@ class Payment extends Page
     public ?int $lastPaymentId = null;
 
     private array $memo = [];
+
+    /** Listed under Fees & Assessment > Payment. */
+    public static function getNavigationItems(): array
+    {
+        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
+    }
 
     public static function canAccess(): bool
     {
