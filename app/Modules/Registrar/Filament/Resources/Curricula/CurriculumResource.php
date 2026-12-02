@@ -84,6 +84,8 @@ class CurriculumResource extends Resource
                             ->required()
                             ->searchable()
                             ->live()
+                            // Senior High uses Private / Public, college Regular / Evening.
+                            ->afterStateUpdated(fn (Set $set, $state) => $set('class_schedule', ClassSchedule::defaultFor(self::departmentOf($state))->value))
                             ->disabledOn('edit')
                             ->columnSpanFull(),
                         TextInput::make('major')
@@ -95,12 +97,14 @@ class CurriculumResource extends Resource
                             ->disabledOn('edit'),
                         ToggleButtons::make('class_schedule')
                             ->label('Class')
-                            ->options(ClassSchedule::class)
+                            ->options(fn (Get $get) => ClassSchedule::optionsFor(self::departmentOf($get('program_id'))))
                             ->default(ClassSchedule::Regular->value)
                             ->inline()
                             ->required()
                             ->disabledOn('edit')
-                            ->helperText('Regular runs up to 4th year; Evening up to 5th year.'),
+                            ->helperText(fn (Get $get) => self::departmentOf($get('program_id')) === Department::SeniorHigh
+                                ? 'Private: students from a private school; Public: students from a public school (SHS voucher).'
+                                : 'Regular runs up to 4th year; Evening up to 5th year.'),
                         Grid::make(2)->schema([
                             TextInput::make('year_from')
                                 ->label('Curriculum year')
@@ -138,6 +142,11 @@ class CurriculumResource extends Resource
                             ->color('gray'),
                     ]),
             ]);
+    }
+
+    private static function departmentOf(mixed $programId): ?Department
+    {
+        return $programId ? Program::query()->find($programId)?->department : null;
     }
 
     /** "2018 - 2019 · 2021 - 2022 (major in English)" links for the chosen course. */

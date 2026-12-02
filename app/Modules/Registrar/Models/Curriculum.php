@@ -85,7 +85,7 @@ class Curriculum extends Model implements AuditableContract
         $schedule = $schedule instanceof ClassSchedule ? $schedule : (ClassSchedule::tryFrom((string) $schedule) ?? ClassSchedule::Regular);
         $majorCode = $major ? '-'.strtoupper(collect(preg_split('/\s+/', trim($major)))->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) : '';
         $from = $schoolYear ? explode('-', $schoolYear)[0] : now()->year;
-        $evening = $schedule === ClassSchedule::Evening ? 'Evening ' : '';
+        $evening = $schedule === ClassSchedule::Regular ? '' : $schedule->getLabel().' '; // "Evening", "Private", "Public"
 
         return [
             'code' => mb_substr(strtoupper($program->code).$majorCode.$schedule->codePart().'-'.$from, 0, 30),

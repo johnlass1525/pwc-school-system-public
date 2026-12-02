@@ -29,11 +29,28 @@ use Filament\Schemas\Schema;
 
 class StudentForm
 {
+    /** The curriculum class: Senior High from the last school (Private / Public), college from Regular / Evening. */
     private static function schedule(Get $get): ClassSchedule
     {
+        if (self::isSeniorHigh($get('program_id'))) {
+            $public = $get('public_school');
+            if ($public === null) { // not on the form (editing): keep the current curriculum's class
+                $current = ClassSchedule::tryFrom((string) ($get('class_schedule') instanceof ClassSchedule ? $get('class_schedule')->value : $get('class_schedule')));
+
+                return in_array($current, [ClassSchedule::Private, ClassSchedule::Public], true) ? $current : ClassSchedule::Private;
+            }
+
+            return filter_var($public, FILTER_VALIDATE_BOOLEAN) ? ClassSchedule::Public : ClassSchedule::Private;
+        }
+
         $state = $get('class_schedule');
 
         return $state instanceof ClassSchedule ? $state : (ClassSchedule::tryFrom((string) $state) ?? ClassSchedule::Regular);
+    }
+
+    private static function isSeniorHigh(mixed $programId): bool
+    {
+        return filled($programId) && Program::query()->find($programId)?->department === \App\Modules\Registrar\Enums\Department::SeniorHigh;
     }
 
     private static function entry(Get $get): ?EntryStatus
@@ -43,11 +60,15 @@ class StudentForm
         return $state instanceof EntryStatus ? $state : EntryStatus::tryFrom((string) $state);
     }
 
-    /** Only courses that actually have Evening curricula show the Regular / Evening choice. */
+    /**
+     * The course has curricula of a second class (Evening for college, Public for Senior High), so the curriculum list
+     * is narrowed to the student's class. Only college shows the Regular / Evening choice; Senior High follows the
+     * last school (Private / Public).
+     */
     private static function programHasEvening(mixed $programId): bool
     {
         return filled($programId)
-            && Curriculum::query()->where('program_id', $programId)->where('class_schedule', ClassSchedule::Evening)->exists();
+            && Curriculum::query()->where('program_id', $programId)->whereIn('class_schedule', [ClassSchedule::Evening, ClassSchedule::Public])->exists();
     }
 
     /**
@@ -155,7 +176,8 @@ class StudentForm
                         // Regular or Evening set of the course; only used to narrow the curriculum list.
                         ToggleButtons::make('class_schedule')
                             ->label('Class')
-                            ->options(ClassSchedule::class)
+                            ->options(ClassSchedule::optionsFor(\App\Modules\Registrar\Enums\Department::College))
+                            ->enum(ClassSchedule::class)
                             ->default(ClassSchedule::Regular->value)
                             ->inline()
                             ->dehydrated(false)
@@ -163,7 +185,7 @@ class StudentForm
                                 ? $component->state($record->curriculum->class_schedule->value) : null)
                             ->live()
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::pickDefaultCurriculum($get, $set))
-                            ->visible(fn (Get $get) => self::programHasEvening($get('program_id'))),
+                            ->visible(fn (Get $get) => self::programHasEvening($get('program_id')) && ! self::isSeniorHigh($get('program_id'))),
                         Select::make('curriculum_id')
                             ->label('Curriculum year')
                             ->options(fn (Get $get, ?Student $record) => self::curriculumYearOptions($get, $record))
@@ -210,7 +232,10 @@ class StudentForm
                             ->icons([])
                             ->default(false)
                             ->inline()
-                            ->helperText('Senior High: Public = charged the "(Public)" fees (SHS voucher); Private = the regular fees.'),
+                            ->live()
+                            // Senior High: the Private / Public curriculum of the strand follows the last school.
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::isSeniorHigh($get('program_id')) ? self::pickDefaultCurriculum($get, $set) : null)
+                            ->helperText('Senior High: Public = the Public curriculum and the "(Public)" fees (SHS voucher); Private = the Private curriculum and regular fees.'),
                         TextInput::make('previous_course')->label('Previous course / strand')->maxLength(255)
                             ->visible(fn (Get $get) => in_array(self::entry($get), [EntryStatus::Transferee, EntryStatus::SecondCourser, EntryStatus::Shiftee, EntryStatus::CrossEnrollee, EntryStatus::Returnee], true)),
                     ]),
