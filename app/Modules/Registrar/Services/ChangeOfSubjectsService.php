@@ -107,12 +107,15 @@ class ChangeOfSubjectsService
     public function subjectOptions(Enrollment $enrollment, ?Curriculum $curriculum, bool $all): array
     {
         $taken = $this->active($enrollment)->pluck('subject_id');
+        // Senior High / College: only subjects a section offers this semester (see EnrollmentService::requiresSchedule).
+        $scheduled = EnrollmentService::requiresSchedule($enrollment->gradeLevel) ? EnrollmentService::scheduledSubjectIds($enrollment->term) : null;
 
         if ($all || ! $curriculum) {
             return Subject::query()
                 ->where('department', $enrollment->gradeLevel->department)
                 ->where('is_active', true)
                 ->whereNotIn('id', $taken)
+                ->when($scheduled !== null, fn ($q) => $q->whereIn('id', $scheduled))
                 ->orderBy('code')->get()
                 ->mapWithKeys(fn (Subject $s) => [$s->id => sprintf('%s - %s (%.1f)', $s->code, $s->name, $s->units)])
                 ->all();
@@ -120,11 +123,22 @@ class ChangeOfSubjectsService
 
         return $curriculum->subjects()->with(['subject', 'gradeLevel'])
             ->whereNotIn('subject_id', $taken)
+            ->when($scheduled !== null, fn ($q) => $q->whereIn('subject_id', $scheduled))
             ->get()
             ->sortBy(fn (CurriculumSubject $l) => [$l->termRank(), $l->sort_order])
             ->mapWithKeys(fn (CurriculumSubject $l) => [$l->subject_id => sprintf('%s, %s · %s - %s (%.1f)',
                 ProspectusService::yearLabel($l->gradeLevel), $l->term_type->getLabel(), $l->subject->code, $l->subject->name, $l->subject->units)])
             ->all();
+    }
+
+    /**
+     * True when the subject may only be added in a section with its class schedule and the chosen section
+     * (or, with none chosen, the student's own section) has none.
+     */
+    public function needsScheduledSection(Enrollment $enrollment, Subject $subject, ?int $sectionId): bool
+    {
+        return EnrollmentService::requiresSchedule($enrollment->gradeLevel)
+            && $this->schedules($enrollment, $subject, $sectionId ?? $enrollment->section_id)->isEmpty();
     }
 
     /**
@@ -244,6 +258,11 @@ class ChangeOfSubjectsService
         }
 
         $sectionId = $section?->id;
+        if ($this->needsScheduledSection($enrollment, $subject, $sectionId)) {
+            throw ValidationException::withMessages(['section_id' => ($sectionId ? 'That section has' : 'The student\'s own section has')
+                ." no class schedule for {$subject->code} this semester. Choose a section that offers it."]);
+        }
+
         if ($clash = $this->conflicts($enrollment, $subject, $sectionId)) {
             throw ValidationException::withMessages(['section_id' => 'Schedule conflict with '.implode(', ', $clash).'. Choose another section.']);
         }

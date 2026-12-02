@@ -55,6 +55,7 @@ class CreateEnrollment extends CreateRecord
         }
 
         $this->skipped = $service->skippedSubjects();
+        $this->unscheduled = $service->unscheduledSubjects();
 
         return $enrollment;
     }
@@ -62,17 +63,27 @@ class CreateEnrollment extends CreateRecord
     /** @var array<string, string> subjects left out for unmet prerequisites */
     public array $skipped = [];
 
+    /** @var array<int, string> subjects left out because no class schedule offers them */
+    public array $unscheduled = [];
+
     protected function getCreatedNotification(): ?Notification
     {
-        if ($this->skipped === []) {
+        if ($this->skipped === [] && $this->unscheduled === []) {
             return Notification::make()->success()->title('Student enrolled');
         }
 
-        $lines = collect($this->skipped)->map(fn ($needs, $code) => "{$code} (needs {$needs})")->implode(', ');
+        $body = [];
+        if ($this->skipped !== []) {
+            $lines = collect($this->skipped)->map(fn ($needs, $code) => "{$code} (needs {$needs})")->implode(', ');
+            $body[] = "Prerequisites not yet passed: {$lines}. Use Add subject with an override reason if the student may take them.";
+        }
+        if ($this->unscheduled !== []) {
+            $body[] = 'No class schedule in the section: '.implode(', ', $this->unscheduled).'. Add them on Add subjects once a section offers them.';
+        }
 
         return Notification::make()->warning()->persistent()
             ->title('Student enrolled; some subjects were left out')
-            ->body("Prerequisites not yet passed: {$lines}. Use Add subject with an override reason if the student may take them.");
+            ->body(implode(' ', $body));
     }
 
     protected function getRedirectUrl(): string

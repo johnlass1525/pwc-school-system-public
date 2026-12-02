@@ -15,6 +15,10 @@ return [
     // apply (Assessment / Certification of Registration). Off in phpunit.xml except where tested.
     'block_requires_section' => env('REGISTRAR_BLOCK_REQUIRES_SECTION', true),
 
+    // Senior High / College enrollment and Add subjects offer only subjects with a class schedule this semester
+    // (a section offers them on Class programs). Off in phpunit.xml except where tested.
+    'subjects_require_schedule' => env('REGISTRAR_SUBJECTS_REQUIRE_SCHEDULE', true),
+
     // Suggestions for a subject's group; any other text can be typed.
     'subject_groups' => [
         'Basic ITE Core Courses',

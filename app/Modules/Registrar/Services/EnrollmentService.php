@@ -8,6 +8,7 @@ use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\Enrollment;
@@ -28,7 +29,36 @@ class EnrollmentService
     /** @var array<string, string> subjects left out of the last enroll() for unmet prerequisites */
     private array $skipped = [];
 
+    /** @var array<int, string> subject codes left out of the last enroll() for having no class schedule */
+    private array $unscheduled = [];
+
     public function __construct(private PrerequisiteService $prerequisites) {}
+
+    /**
+     * Senior High and College enroll only subjects with a class schedule this semester (a section offers them),
+     * when curriculum.subjects_require_schedule is on.
+     */
+    public static function requiresSchedule(GradeLevel|Department|null $level): bool
+    {
+        $department = $level instanceof GradeLevel ? $level->department : $level;
+
+        return (bool) config('curriculum.subjects_require_schedule') && (bool) $department?->requiresProgram();
+    }
+
+    /**
+     * Subjects with a class schedule this semester, in the given section or in any section.
+     *
+     * @return Collection<int, int> subject ids
+     */
+    public static function scheduledSubjectIds(Term $term, ?Section $section = null): Collection
+    {
+        return ClassSchedule::query()
+            ->where('term_id', $term->id)
+            ->when($section, fn ($q) => $q->where('section_id', $section->id))
+            ->distinct()
+            ->pluck('subject_id')
+            ->map(fn ($id) => (int) $id);
+    }
 
     /**
      * Enroll a student for a term and load the subjects from the curriculum.
@@ -82,13 +112,21 @@ class EnrollmentService
 
             // Load the term's subjects; leave out those whose prerequisites aren't passed yet.
             $this->skipped = [];
+            $this->unscheduled = [];
             $passed = $curriculum ? $this->prerequisites->passedSubjectIds($student) : collect();
+            // Only subjects the section's class program schedules (any section when none is chosen yet).
+            $scheduled = self::requiresSchedule($level) ? self::scheduledSubjectIds($term, $section) : null;
 
             CurriculumSubject::query()
                 ->for($level, $term->type, $curriculum)
                 ->with(['subject', 'prerequisites'])
                 ->get()
-                ->each(function (CurriculumSubject $row) use ($enrollment, $student, $passed) {
+                ->each(function (CurriculumSubject $row) use ($enrollment, $student, $passed, $scheduled) {
+                    if ($scheduled !== null && ! $scheduled->contains($row->subject_id)) {
+                        $this->unscheduled[] = $row->subject->code;
+
+                        return;
+                    }
                     $unmet = $this->prerequisites->unmet($student, $row, $passed);
                     if ($unmet->isNotEmpty()) {
                         $this->skipped[$row->subject->code] = PrerequisiteService::codes($unmet);
@@ -97,6 +135,11 @@ class EnrollmentService
                     }
                     $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id], ['term' => $row->term]);
                 });
+
+            if ($this->unscheduled !== [] && ! $enrollment->subjects()->exists()) {
+                throw ValidationException::withMessages(['section_id' => ($section ? "Section {$section->name} has" : 'No section has')
+                    .' no class schedule yet for this year level\'s subjects this semester. Set up its class program first.']);
+            }
 
             if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
@@ -125,12 +168,14 @@ class EnrollmentService
     public function offerableSubjects(Student $student, Curriculum $curriculum, Term $term, ?GradeLevel $level = null): Collection
     {
         $passed = $this->prerequisites->passedSubjectIds($student);
+        $scheduled = self::requiresSchedule($level ?? $curriculum->program?->department) ? self::scheduledSubjectIds($term) : null;
 
         return $curriculum->subjects()
             ->with(['subject', 'gradeLevel', 'prerequisites'])
             ->where('term_type', $term->type)
             ->get()
             ->reject(fn (CurriculumSubject $line) => $passed->contains($line->subject_id))
+            ->reject(fn (CurriculumSubject $line) => $scheduled !== null && ! $scheduled->contains($line->subject_id))
             ->sortBy(fn (CurriculumSubject $line) => [$line->termRank(), $line->sort_order, $line->id])
             ->map(fn (CurriculumSubject $line) => [
                 'line' => $line,
@@ -174,7 +219,7 @@ class EnrollmentService
         foreach ($subjectIds as $id) {
             if (! $offer->has($id)) {
                 $code = Subject::query()->whereKey($id)->value('code') ?? "#{$id}";
-                $problems[] = "{$code} is not offered this semester in the student's curriculum (or was already passed)";
+                $problems[] = "{$code} is not offered this semester in the student's curriculum (already passed, or no section has a class schedule for it)";
             } elseif ($offer[$id]['unmet'] !== '') {
                 $problems[] = "{$offer[$id]['line']->subject->code} needs {$offer[$id]['unmet']}";
             }
@@ -219,6 +264,7 @@ class EnrollmentService
             }
 
             $this->skipped = [];
+            $this->unscheduled = [];
 
             if ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id) {
                 $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]);
@@ -327,6 +373,12 @@ class EnrollmentService
     public function skippedSubjects(): array
     {
         return $this->skipped;
+    }
+
+    /** @return array<int, string> codes of block subjects left out because no class schedule offers them */
+    public function unscheduledSubjects(): array
+    {
+        return $this->unscheduled;
     }
 
     /** Dropped subjects stay on record with a DRP remark; they are not deleted. */

@@ -204,6 +204,9 @@ class AddSubjects extends Page implements HasTable
                         ->native()
                         ->key(fn (Get $get) => 'add-section-'.md5((string) $get('subject_id')))
                         ->options(fn (Get $get) => $this->sections($get))
+                        // The student's own section will do only if it has this subject's schedule.
+                        ->required(fn (Get $get) => ($e = $this->enrollment()) && ($s = $this->subject($get))
+                            && $service->needsScheduledSection($e, $s, null))
                         ->helperText(fn (Get $get) => $this->subject($get) && $this->sections($get) === []
                             ? 'No class schedule for this subject this semester yet (set it up on Class programs).' : 'Sections with a class schedule for this subject this semester.')
                         ->live()
