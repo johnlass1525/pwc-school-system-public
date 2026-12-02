@@ -70,6 +70,25 @@ class ClassScheduleTest extends RegistrarTestCase
         $this->assertSame('M-W-F 7:30 AM - 8:30 AM', $s->schedule_text);
     }
 
+    public function test_a_section_has_one_schedule_per_subject_and_part(): void
+    {
+        [, , $a, $b] = $this->base();
+        $service = app(ClassScheduleService::class);
+        $lec = $service->save($this->slot(['section_id' => $a->id]));
+
+        // A second ITCC 001 lecture in BSIT 1-A, even at another time, is refused.
+        $this->rejects($this->slot(['section_id' => $a->id, 'days' => ['T', 'TH'], 'time_from' => '13:00', 'time_to' => '16:00']), 'subject_id', 'already has a Lec schedule in BSIT 1-A');
+
+        // Its laboratory part, another section, and editing the same schedule are still fine.
+        $service->save($this->slot(['section_id' => $a->id, 'component' => 'lab', 'days' => ['T'], 'time_from' => '13:00', 'time_to' => '16:00']));
+        $service->save($this->slot(['section_id' => $b->id]));
+        $lec = $lec->fresh();
+        $service->save([...$lec->only($lec->getFillable()), 'days' => ['T', 'TH'], 'time_from' => '08:00', 'time_to' => '10:00'], $lec);
+
+        $this->assertSame(2, ClassSchedule::query()->where('section_id', $a->id)->count());
+        $this->assertSame('T-TH 8:00 AM - 10:00 AM', $lec->fresh()->schedule_text);
+    }
+
     public function test_section_room_and_instructor_conflicts_are_rejected(): void
     {
         [, , $a, $b, $room] = $this->base();
@@ -86,7 +105,7 @@ class ClassScheduleTest extends RegistrarTestCase
 
         // No clash: back-to-back time, or different days.
         app(ClassScheduleService::class)->save($this->slot(['section_id' => $b->id, 'room_id' => $room->id, 'time_from' => '08:30', 'time_to' => '09:30']));
-        app(ClassScheduleService::class)->save($this->slot(['section_id' => $b->id, 'room_id' => $room->id, 'days' => ['T', 'TH']]));
+        app(ClassScheduleService::class)->save($this->slot(['section_id' => $b->id, 'subject_id' => $gecc, 'room_id' => $room->id, 'days' => ['T', 'TH']]));
         $this->assertSame(3, ClassSchedule::query()->count());
     }
 

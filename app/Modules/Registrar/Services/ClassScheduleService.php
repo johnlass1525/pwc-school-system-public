@@ -76,6 +76,21 @@ class ClassScheduleService
         ];
     }
 
+    /**
+     * The schedule a section already has for the subject's lecture or laboratory part this semester. A section
+     * holds one schedule per subject and part (one Lec, one Lab), so a subject never shows several class times.
+     */
+    public function duplicate(array $data, ?int $exceptId = null): ?ClassSchedule
+    {
+        return ClassSchedule::query()->with(['subject', 'section'])
+            ->where('term_id', $data['term_id'])
+            ->where('section_id', $data['section_id'])
+            ->where('subject_id', $data['subject_id'])
+            ->where('component', $data['component'] instanceof \BackedEnum ? $data['component']->value : $data['component'])
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->first();
+    }
+
     /** Rooms with "Check room conflict" off (e.g. a court or library) may hold several classes at once. */
     private function roomChecked(mixed $roomId): bool
     {
@@ -109,6 +124,11 @@ class ClassScheduleService
         $term = Term::query()->find($data['term_id']);
         if ($section && $term && $section->school_year_id !== $term->school_year_id) {
             $errors['section_id'] = 'The section belongs to a different school year.';
+        }
+
+        if ($existing = $this->duplicate($data, $schedule?->id)) {
+            $errors['subject_id'] = sprintf('%s already has a %s schedule in %s this semester (%s). Edit that schedule instead of adding another.',
+                $existing->subject->code, $existing->component->getLabel(), $existing->section->name, $existing->schedule_text);
         }
 
         if ($errors) {

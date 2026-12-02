@@ -54,7 +54,6 @@ class FacultySubjectsTest extends RegistrarTestCase
         $save = fn (array $d) => app(ClassScheduleService::class)->save($d);
 
         $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id]));                                   // lec 2
-        $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id, 'days' => ['T'], 'time_from' => '07:30', 'time_to' => '09:00'])); // 2nd lec meeting: +0
         $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id, 'component' => 'lab', 'days' => ['S'], 'time_from' => '08:00', 'time_to' => '11:00'])); // lab 1
         $save($this->slot('GECC 001', ['instructor_id' => $this->teacher->id, 'section_id' => $this->sectionB->id, 'days' => ['T', 'TH', 'SAT']])); // 3
 
