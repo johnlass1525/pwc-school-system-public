@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Pages;
 
+use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
@@ -15,6 +16,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -54,12 +56,23 @@ class EncodeGrades extends Page
         return \App\Modules\Accounts\Support\PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.grades');
     }
 
+    /**
+     * The levels encoded separately: chosen first, they decide the terms, sections and grading scale offered.
+     *
+     * @var array<string, array{label: string, departments: array<int, Department>}>
+     */
+    public const LEVELS = [
+        'college' => ['label' => 'College', 'departments' => [Department::College]],
+        'senior_high' => ['label' => 'Senior High School', 'departments' => [Department::SeniorHigh]],
+        'basic' => ['label' => 'Pre-Nursery to Grade 10', 'departments' => [Department::Preschool, Department::Elementary, Department::JuniorHigh]],
+    ];
+
     public function mount(): void
     {
-        $this->form->fill([
-            'term_id' => Term::query()->where('enrollment_open', true)
-                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'),
-        ]);
+        $level = request()->query('level');
+        $level = is_string($level) && isset(self::LEVELS[$level]) ? $level : null;
+
+        $this->form->fill(['level' => $level, 'term_id' => $this->defaultTermId($level)]);
     }
 
     public function form(Schema $schema): Schema
@@ -68,16 +81,29 @@ class EncodeGrades extends Page
             ->statePath('data')
             ->components([
                 SchemaSection::make()
-                    ->columns(6)
                     ->schema([
-                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id', \App\Support\Forms\YearSemesterPicker::terms()),
+                        ToggleButtons::make('level')
+                            ->label('Encode grades for')
+                            ->options(collect(self::LEVELS)->map(fn (array $level) => $level['label'])->all())
+                            ->inline()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn ($state) => $this->chooseLevel($state)),
+                    ]),
+                SchemaSection::make()
+                    ->columns(6)
+                    ->visible(fn (Get $get) => filled($get('level')))
+                    ->schema([
+                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id', \App\Support\Forms\YearSemesterPicker::terms(
+                            filter: fn (Term $term, Get $get) => $this->levelAccepts($get('level'), $term))),
                             fn (Select $term) => $term
+                                ->label(fn (Get $get) => $get('level') === 'basic' ? 'Term' : 'Semester')
                                 ->required()
                                 ->live()
                                 ->afterStateUpdated(fn () => $this->resetFrom('term_id'))),
                         Select::make('section_id')
                             ->label('Section')
-                            ->options(fn (Get $get) => $this->sectionOptions($get('term_id')))
+                            ->options(fn (Get $get) => $this->sectionOptions($get('term_id'), $get('level')))
                             ->searchable()
                             ->required()
                             ->live()
@@ -237,17 +263,54 @@ class EncodeGrades extends Page
         $this->rows = [];
     }
 
+    /** A new level starts over: its current term, no section, subject or grades yet. */
+    private function chooseLevel(mixed $level): void
+    {
+        $termId = $this->defaultTermId(is_string($level) ? $level : null);
+        $this->data['term_id'] = $termId;
+        $this->data[\App\Support\Forms\YearSemesterPicker::yearField('term_id')] = $termId ? Term::with('schoolYear')->find($termId)?->schoolYear->name : null;
+        $this->resetFrom('term_id');
+    }
+
+    /** @return array<int, Department> */
+    private function departmentsOf(mixed $level): array
+    {
+        return self::LEVELS[$level]['departments'] ?? [];
+    }
+
+    /** College and Senior High encode per semester; Pre-Nursery to Grade 10 per school year. */
+    private function levelAccepts(mixed $level, Term $term): bool
+    {
+        $departments = $this->departmentsOf($level);
+
+        return $departments !== [] && $departments[0]->acceptsTerm($term->type);
+    }
+
+    /** The open term of the current school year that the level encodes in. */
+    private function defaultTermId(?string $level): ?int
+    {
+        if ($level === null) {
+            return null;
+        }
+
+        return Term::query()->where('enrollment_open', true)
+            ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))
+            ->get()
+            ->first(fn (Term $term) => $this->levelAccepts($level, $term))?->id;
+    }
+
     /** @return Collection<int, string> */
-    private function sectionOptions(?string $termId): Collection
+    private function sectionOptions(?string $termId, mixed $level = null): Collection
     {
         $term = $termId ? Term::find($termId) : null;
-        if (! $term) {
+        if (! $term || $this->departmentsOf($level) === []) {
             return collect();
         }
 
         return Section::query()
             ->with('gradeLevel')
             ->where('school_year_id', $term->school_year_id)
+            ->whereHas('gradeLevel', fn ($q) => $q->whereIn('department', $this->departmentsOf($level)))
             ->whereHas('enrollments', fn ($q) => $q->where('term_id', $term->id))
             ->get()
             ->sortBy(fn (Section $s) => [$s->gradeLevel->sort_order, $s->name])

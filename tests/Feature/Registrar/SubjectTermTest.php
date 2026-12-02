@@ -116,7 +116,7 @@ class SubjectTermTest extends RegistrarTestCase
         app(EnrollmentService::class)->enroll(Student::factory()->create(['curriculum_id' => $curriculum->id]), $this->firstSem, $this->level('COL1'), $bsit, $section);
 
         $page = Livewire::test(EncodeGrades::class)
-            ->fillForm(['term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_term' => 1])
+            ->fillForm(['level' => 'college', 'term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_term' => 1])
             ->assertFormFieldIsVisible('subject_term');
 
         // The subject list (a searchable select) only offers 1st Term subjects.

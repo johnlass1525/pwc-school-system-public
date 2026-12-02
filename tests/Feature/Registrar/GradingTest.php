@@ -162,7 +162,7 @@ class GradingTest extends RegistrarTestCase
         $bMath = $b->subjects()->where('subject_id', $math->id)->sole();
 
         $page = Livewire::test(EncodeGrades::class)
-            ->fillForm(['term_id' => $this->fullYear->id, 'section_id' => $section->id, 'subject_id' => $math->id, 'period' => 'q1'])
+            ->fillForm(['level' => 'basic', 'term_id' => $this->fullYear->id, 'section_id' => $section->id, 'subject_id' => $math->id, 'period' => 'q1'])
             ->assertSet('rows', fn ($rows) => count($rows) === 2)
             ->assertSee($a->student->student_no)   // inputs are actually rendered
             ->assertSee($b->student->student_no)
