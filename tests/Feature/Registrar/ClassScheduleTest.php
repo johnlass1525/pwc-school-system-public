@@ -70,23 +70,23 @@ class ClassScheduleTest extends RegistrarTestCase
         $this->assertSame('M-W-F 7:30 AM - 8:30 AM', $s->schedule_text);
     }
 
-    public function test_a_section_has_one_schedule_per_subject_and_part(): void
+    public function test_a_section_has_one_schedule_per_subject_lecture_and_laboratory_together(): void
     {
         [, , $a, $b] = $this->base();
         $service = app(ClassScheduleService::class);
-        $lec = $service->save($this->slot(['section_id' => $a->id]));
+        $class = $service->save($this->slot(['section_id' => $a->id, 'days' => ['T', 'TH', 'SAT'], 'time_from' => '19:05', 'time_to' => '21:05']));
 
-        // A second ITCC 001 lecture in BSIT 1-A, even at another time, is refused.
-        $this->rejects($this->slot(['section_id' => $a->id, 'days' => ['T', 'TH'], 'time_from' => '13:00', 'time_to' => '16:00']), 'subject_id', 'already has a Lec schedule in BSIT 1-A');
+        // ITCC 001 (2/1 units) is one class: no separate Lab schedule, and no second schedule at another time.
+        $this->rejects($this->slot(['section_id' => $a->id, 'component' => 'lab', 'days' => ['M'], 'time_from' => '13:00', 'time_to' => '16:00']), 'subject_id', 'already has a schedule in BSIT 1-A');
+        $this->rejects($this->slot(['section_id' => $a->id, 'days' => ['W'], 'time_from' => '13:00', 'time_to' => '16:00']), 'subject_id', 'already has a schedule in BSIT 1-A');
 
-        // Its laboratory part, another section, and editing the same schedule are still fine.
-        $service->save($this->slot(['section_id' => $a->id, 'component' => 'lab', 'days' => ['T'], 'time_from' => '13:00', 'time_to' => '16:00']));
+        // Another section, and editing the same schedule, are fine.
         $service->save($this->slot(['section_id' => $b->id]));
-        $lec = $lec->fresh();
-        $service->save([...$lec->only($lec->getFillable()), 'days' => ['T', 'TH'], 'time_from' => '08:00', 'time_to' => '10:00'], $lec);
+        $class = $class->fresh();
+        $service->save([...$class->only($class->getFillable()), 'days' => ['T', 'TH'], 'time_from' => '08:00', 'time_to' => '10:00'], $class);
 
-        $this->assertSame(2, ClassSchedule::query()->where('section_id', $a->id)->count());
-        $this->assertSame('T-TH 8:00 AM - 10:00 AM', $lec->fresh()->schedule_text);
+        $this->assertSame(1, ClassSchedule::query()->where('section_id', $a->id)->count());
+        $this->assertSame('T-TH 8:00 AM - 10:00 AM', $class->fresh()->schedule_text);
     }
 
     public function test_section_room_and_instructor_conflicts_are_rejected(): void
@@ -138,7 +138,7 @@ class ClassScheduleTest extends RegistrarTestCase
             ->fillForm([
                 'program_id' => $bsit->id, 'curriculum_id' => $curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
                 'term_id' => $this->firstSem->id, 'new_section' => 'BSIT 1-C',
-                'subject_id' => $itcc, 'component' => 'lab', 'offering_type' => 'regular',
+                'subject_id' => $itcc, 'offering_type' => 'regular',
                 'days' => ['T', 'TH'], 'time_from' => '13:00', 'time_to' => '16:00', 'room_id' => $room->id,
             ])
             ->call('add')
@@ -148,7 +148,8 @@ class ClassScheduleTest extends RegistrarTestCase
             ->assertCanSeeTableRecords(ClassSchedule::query()->get());
 
         $s = ClassSchedule::query()->sole();
-        $this->assertSame(['lab', 'T-TH 1:00 PM - 4:00 PM', 'BSIT 1-C'], [$s->component->value, $s->schedule_text, $s->section->name]);
+        $this->assertSame(['T-TH 1:00 PM - 4:00 PM', 'BSIT 1-C'], [$s->schedule_text, $s->section->name]);
+        $this->assertFalse(Livewire::test(ClassPrograms::class)->instance()->form->getComponent('component', withHidden: true) !== null, 'No Lec / Lab choice on the form.');
         $this->assertSame($curriculum->id, $s->curriculum_id);
     }
 
@@ -177,7 +178,8 @@ class ClassScheduleTest extends RegistrarTestCase
 
         $this->actingAs($this->userWithRole('registrar'));
         Livewire::test(SubjectsRelationManager::class, ['ownerRecord' => $enrollment, 'pageClass' => ViewEnrollment::class])
-            ->assertSee('Lec M-W-F 7:30 AM - 8:30 AM · 201');
+            ->assertSee('M-W-F 7:30 AM - 8:30 AM · 201')
+            ->assertDontSee('Lec M-W-F');
 
         $this->get(ClassPrograms::getUrl())->assertOk();
         $this->get(RoomResource::getUrl('index'))->assertOk();

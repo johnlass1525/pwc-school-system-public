@@ -3,7 +3,6 @@
 namespace App\Modules\Registrar\Services;
 
 use App\Modules\HR\Models\Employee;
-use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
@@ -15,9 +14,8 @@ use Illuminate\Validation\ValidationException;
  * Faculty teaching load: the subjects a faculty member can teach, their maximum load in units,
  * and the classes (class schedules) they handle in a semester.
  *
- * Units: a class counts its component's units once per subject + section (Lec = lec units,
- * Lab = lab units), so handling both Lec and Lab of a 2/1 subject is 3 units, however many
- * meetings it has.
+ * Units: a class counts the subject's units (lecture + laboratory) once per subject + section,
+ * so a 2/1 subject is 3 units.
  */
 class FacultyLoadService
 {
@@ -58,30 +56,30 @@ class FacultyLoadService
             ->where('term_id', $term->id)
             ->orderBy('time_from')
             ->get()
-            ->sortBy(fn (ClassSchedule $s) => [$s->subject->code, $s->section->name, $s->component->value])
+            ->sortBy(fn (ClassSchedule $s) => [$s->subject->code, $s->section->name])
             ->values();
     }
 
-    /** Units of one Lec/Lab part of a subject. */
-    public static function componentUnits(Subject $subject, ClassComponent $component): float
+    /** Units of a subject's class: lecture and laboratory together. */
+    public static function classUnits(Subject $subject): float
     {
-        return (float) ($component === ClassComponent::Lab ? $subject->lab_units : $subject->lec_units);
+        return (float) $subject->lec_units + (float) $subject->lab_units;
     }
 
-    /** Total units handled in the semester (each subject + section + component counted once). */
+    /** Total units handled in the semester (each subject + section counted once). */
     public function load(Employee $employee, Term $term, ?int $exceptScheduleId = null): float
     {
         return $this->schedules($employee, $term)
             ->reject(fn (ClassSchedule $s) => $s->id === $exceptScheduleId)
-            ->unique(fn (ClassSchedule $s) => "{$s->subject_id}|{$s->section_id}|{$s->component->value}")
-            ->sum(fn (ClassSchedule $s) => self::componentUnits($s->subject, $s->component));
+            ->unique(fn (ClassSchedule $s) => "{$s->subject_id}|{$s->section_id}")
+            ->sum(fn (ClassSchedule $s) => self::classUnits($s->subject));
     }
 
     /**
      * Why this faculty member can't take the class, or null. Used by ClassScheduleService whenever
      * an instructor is set on a schedule.
      *
-     * @param  array<string, mixed>  $data  term_id, subject_id, section_id, component
+     * @param  array<string, mixed>  $data  term_id, subject_id, section_id
      */
     public function problem(Employee $employee, array $data, ?int $exceptScheduleId = null): ?string
     {
@@ -98,11 +96,10 @@ class FacultyLoadService
         }
 
         if ($employee->max_load_units !== null) {
-            $component = $data['component'] instanceof ClassComponent ? $data['component'] : ClassComponent::from($data['component']);
             $already = $this->schedules($employee, $term)
                 ->reject(fn (ClassSchedule $s) => $s->id === $exceptScheduleId)
-                ->contains(fn (ClassSchedule $s) => $s->subject_id === $subject->id && $s->section_id === (int) $data['section_id'] && $s->component === $component);
-            $after = $this->load($employee, $term, $exceptScheduleId) + ($already ? 0 : self::componentUnits($subject, $component));
+                ->contains(fn (ClassSchedule $s) => $s->subject_id === $subject->id && $s->section_id === (int) $data['section_id']);
+            $after = $this->load($employee, $term, $exceptScheduleId) + ($already ? 0 : self::classUnits($subject));
 
             if ($after > (float) $employee->max_load_units) {
                 return sprintf('%s would have %.1f units, over the maximum load of %.1f.', $employee->full_name, $after, $employee->max_load_units);
@@ -121,7 +118,6 @@ class FacultyLoadService
 
         return app(ClassScheduleService::class)->save([
             ...$schedule->only(['term_id', 'section_id', 'subject_id', 'curriculum_id', 'days', 'time_from', 'time_to', 'room_id', 'is_requested']),
-            'component' => $schedule->component->value,
             'subject_term' => $schedule->subject_term?->value,
             'offering_type' => $schedule->offering_type->value,
             'instructor_id' => $employee->id,

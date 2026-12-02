@@ -249,7 +249,6 @@ class FacultySubjects extends Page implements HasTable
                 TextColumn::make('subject.name')->label('Subject title')->wrap(),
                 TextColumn::make('units')->label('Lec/Lab units')
                     ->state(fn (ClassSchedule $r) => sprintf('%.1f/%.1f', $r->subject->lec_units, $r->subject->lab_units)),
-                TextColumn::make('component')->label('Part')->badge(),
                 TextColumn::make('section.name')->label('Section'),
                 TextColumn::make('subject_term')->label('Term')->badge()->color('warning')->placeholder('-'),
                 TextColumn::make('schedule_text')->label('Schedule'),
@@ -268,7 +267,7 @@ class FacultySubjects extends Page implements HasTable
                             ->searchable()
                             ->options(fn () => $this->employee() && $this->term()
                                 ? $service->openClasses($this->employee(), $this->term())->mapWithKeys(fn (ClassSchedule $s) => [
-                                    $s->id => "{$s->subject->code} · {$s->section->name} · {$s->component->getLabel()} · {$s->schedule_text}".($s->room ? " · {$s->room->code}" : ''),
+                                    $s->id => "{$s->subject->code} · {$s->section->name} · {$s->schedule_text}".($s->room ? " · {$s->room->code}" : ''),
                                 ])
                                 : [])
                             ->helperText('Classes are created on Class programs.'),

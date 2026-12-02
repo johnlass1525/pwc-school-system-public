@@ -93,7 +93,7 @@ class SubjectsRelationManager extends RelationManager
                     ->state(fn (EnrollmentSubject $record) => ($record->section_id
                             ? app(\App\Modules\Registrar\Services\ChangeOfSubjectsService::class)->schedules($this->enrollment(), $record->subject_id, $record->section_id)->load('room')
                             : $this->schedules()->get($record->subject_id))
-                        ?->map(fn (ClassSchedule $s) => ($record->section_id ? $record->section?->name.' · ' : '').trim("{$s->component->getLabel()} {$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
+                        ?->map(fn (ClassSchedule $s) => ($record->section_id ? $record->section?->name.' · ' : '').trim("{$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
                         ->all())
                     ->listWithLineBreaks()
                     ->placeholder('-')

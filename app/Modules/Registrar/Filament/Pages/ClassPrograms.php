@@ -245,15 +245,7 @@ class ClassPrograms extends Page implements HasTable
                             ->key(fn (Get $get) => 'subject-'.md5(json_encode([$get('curriculum_id'), $get('grade_level_id'), $get('term_id'), $get('subject_term'), $get('is_requested')])))
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('component', ClassComponent::Lec->value))
                             ->columnSpan(2),
-                        ToggleButtons::make('component')
-                            ->label('Lec / Lab')
-                            ->options(fn (Get $get) => (float) ($this->subject($get)?->lab_units ?? 0) > 0
-                                ? ClassComponent::class
-                                : [ClassComponent::Lec->value => 'Lec'])
-                            ->inline()
-                            ->required(),
                         Select::make('offering_type')
                             ->label('Subject offering type')
                             ->options(OfferingType::class)
@@ -364,7 +356,8 @@ class ClassPrograms extends Page implements HasTable
             ->columns([
                 TextColumn::make('section.name')->label('Section')->sortable(),
                 TextColumn::make('subject.code')->label('Subject')->weight('bold')->description(fn (ClassSchedule $r) => $r->subject->name),
-                TextColumn::make('component')->label('Lec/Lab')->badge()->color('gray'),
+                TextColumn::make('units')->label('Lec/Lab units')
+                    ->state(fn (ClassSchedule $r) => sprintf('%.1f/%.1f', $r->subject->lec_units, $r->subject->lab_units)),
                 TextColumn::make('subject_term')->label('Term')->badge()->color('warning')->placeholder('-'),
                 TextColumn::make('days')->label('Days')->state(fn (ClassSchedule $r) => ClassSchedule::formatDays($r->days ?? [])),
                 TextColumn::make('time_from')->label('Time')

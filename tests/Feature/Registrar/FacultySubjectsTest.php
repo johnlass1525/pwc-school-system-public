@@ -53,8 +53,7 @@ class FacultySubjectsTest extends RegistrarTestCase
         $service = app(FacultyLoadService::class);
         $save = fn (array $d) => app(ClassScheduleService::class)->save($d);
 
-        $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id]));                                   // lec 2
-        $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id, 'component' => 'lab', 'days' => ['S'], 'time_from' => '08:00', 'time_to' => '11:00'])); // lab 1
+        $save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id]));                                   // 2 lec + 1 lab = 3
         $save($this->slot('GECC 001', ['instructor_id' => $this->teacher->id, 'section_id' => $this->sectionB->id, 'days' => ['T', 'TH', 'SAT']])); // 3
 
         $this->assertSame(6.0, $service->load($this->teacher, $this->firstSem));
@@ -74,9 +73,9 @@ class FacultySubjectsTest extends RegistrarTestCase
             $this->assertStringContainsString('not set to teach ITEP 208', $e->errors()['instructor_id'][0]);
         }
 
-        app(ClassScheduleService::class)->save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id])); // 2 units
+        app(ClassScheduleService::class)->save($this->slot('ITCC 001', ['instructor_id' => $this->teacher->id])); // 3 units (lec + lab)
         try {
-            app(ClassScheduleService::class)->save($this->slot('GECC 001', ['instructor_id' => $this->teacher->id, 'days' => ['T']])); // +3 = 5 > 4
+            app(ClassScheduleService::class)->save($this->slot('GECC 001', ['instructor_id' => $this->teacher->id, 'days' => ['T']])); // +3 = 6 > 4
             $this->fail('Over the maximum load');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('over the maximum load of 4.0', $e->errors()['instructor_id'][0]);

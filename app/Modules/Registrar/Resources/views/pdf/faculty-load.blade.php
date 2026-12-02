@@ -50,7 +50,7 @@
         </table>
         <table class="grid">
             <thead>
-                <tr><th>Subject code</th><th>Subject title</th><th>Lec/Lab units</th><th>Part</th><th>Section</th><th>Schedule</th><th>Room #</th></tr>
+                <tr><th>Subject code</th><th>Subject title</th><th>Lec/Lab units</th><th>Section</th><th>Schedule</th><th>Room #</th></tr>
             </thead>
             <tbody>
                 @forelse ($schedules as $c)
@@ -58,13 +58,12 @@
                         <td>{{ $c->subject->code }}</td>
                         <td>{{ $c->subject->name }}</td>
                         <td class="c">{{ $n($c->subject->lec_units) }}/{{ $n($c->subject->lab_units) }}</td>
-                        <td class="c">{{ $c->component->getLabel() }}</td>
                         <td>{{ $c->section->name }}</td>
                         <td>{{ $c->schedule_text }}@if ($c->subject_term) ({{ $c->subject_term->getLabel() }})@endif</td>
                         <td>{{ $c->room?->code ?? 'TBA' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="c muted">No classes this semester.</td></tr>
+                    <tr><td colspan="6" class="c muted">No classes this semester.</td></tr>
                 @endforelse
             </tbody>
         </table>

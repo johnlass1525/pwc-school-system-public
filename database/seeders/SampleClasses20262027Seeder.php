@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Sample classes for 2026-2027 (testing only): one section per course / year level of the students on file, a class
- * schedule for every subject of the block (no section, room or time clashes, one schedule per subject and Lec/Lab),
+ * schedule for every subject of the block (no section, room or time clashes, one schedule per subject, lecture and lab together),
  * then a downpayment, a block enrollment and an assessment for each student. Evening-curriculum students get an
  * evening section. Run it on an empty enrollment table; it does not clear anything.
  */
@@ -102,7 +102,7 @@ class SampleClasses20262027Seeder extends Seeder
     }
 
     /**
-     * One Lec schedule per subject (and one Lab when it has lab units), placed in the first free slot. The class
+     * One schedule per subject (lecture and laboratory together), placed in the first free slot. The class
      * schedule service refuses clashes, so a refused slot just moves to the next one.
      *
      * @param  Collection<int, CurriculumSubject>  $lines
@@ -129,21 +129,17 @@ class SampleClasses20262027Seeder extends Seeder
                     $lec >= 2 => [[['T', 'TH'], 60, $weekday], [['M', 'W'], 60, $weekday]],
                     default => [[['F'], 60, $weekday]],
                 };
-            $options[] = [['SAT'], (int) max(60, $lec * 60), $saturday];
-            $this->place($section, $term, $line, $curriculum, 'lec', $options, $room);
-
+            // Lecture and laboratory are one class: a subject with lab units meets in the laboratory, adding Saturday.
             if ($college && $labUnits > 0) {
-                $minutes = (int) ($labUnits * 180);
-                $labOptions = $evening
-                    ? [[['SAT'], $minutes, $saturday]]
-                    : [[['W'], $minutes, $weekday], [['F'], $minutes, $weekday], [['SAT'], $minutes, $saturday]];
-                $this->place($section, $term, $line, $curriculum, 'lab', $labOptions, $lab ?? $room);
+                $options = [[['T', 'TH', 'SAT'], 120, $weekday], [['M', 'W', 'SAT'], 120, $weekday]];
             }
+            $options[] = [['SAT'], (int) max(60, ($lec + $labUnits) * 60), $saturday];
+            $this->place($section, $term, $line, $curriculum, $options, $college && $labUnits > 0 ? ($lab ?? $room) : $room);
         }
     }
 
     /** @param  array<int, array{0: array<int, string>, 1: int, 2: array{0: string, 1: string}}>  $options */
-    private function place(Section $section, Term $term, CurriculumSubject $line, ?Curriculum $curriculum, string $component, array $options, ?Room $room): ClassSchedule
+    private function place(Section $section, Term $term, CurriculumSubject $line, ?Curriculum $curriculum, array $options, ?Room $room): ClassSchedule
     {
         foreach ($options as [$days, $minutes, [$from, $until]]) {
             $start = Carbon::parse($from);
@@ -152,7 +148,7 @@ class SampleClasses20262027Seeder extends Seeder
                 try {
                     return app(ClassScheduleService::class)->save([
                         'term_id' => $term->id, 'section_id' => $section->id, 'subject_id' => $line->subject_id,
-                        'curriculum_id' => $curriculum?->id, 'component' => $component, 'subject_term' => $line->term?->value,
+                        'curriculum_id' => $curriculum?->id, 'subject_term' => $line->term?->value,
                         'days' => $days, 'time_from' => $t->format('H:i'), 'time_to' => $t->copy()->addMinutes($minutes)->format('H:i'),
                         'room_id' => $room?->id, 'offering_type' => 'regular', 'is_requested' => false,
                     ]);
@@ -162,7 +158,7 @@ class SampleClasses20262027Seeder extends Seeder
             }
         }
 
-        throw new \RuntimeException("No free slot for {$line->subject->code} ({$component}) in {$section->name}.");
+        throw new \RuntimeException("No free slot for {$line->subject->code} in {$section->name}.");
     }
 
     /** Downpayment (the scheme's minimum), block enrollment in the section, then the assessment. */

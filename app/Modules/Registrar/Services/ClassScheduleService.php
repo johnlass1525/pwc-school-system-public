@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Services;
 
 use App\Modules\HR\Models\Employee;
+use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -77,8 +78,8 @@ class ClassScheduleService
     }
 
     /**
-     * The schedule a section already has for the subject's lecture or laboratory part this semester. A section
-     * holds one schedule per subject and part (one Lec, one Lab), so a subject never shows several class times.
+     * The schedule a section already has for the subject this semester. A section holds one schedule per subject,
+     * lecture and laboratory together, so a subject never shows several class times.
      */
     public function duplicate(array $data, ?int $exceptId = null): ?ClassSchedule
     {
@@ -86,7 +87,6 @@ class ClassScheduleService
             ->where('term_id', $data['term_id'])
             ->where('section_id', $data['section_id'])
             ->where('subject_id', $data['subject_id'])
-            ->where('component', $data['component'] instanceof \BackedEnum ? $data['component']->value : $data['component'])
             ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->first();
     }
@@ -127,15 +127,15 @@ class ClassScheduleService
         }
 
         if ($existing = $this->duplicate($data, $schedule?->id)) {
-            $errors['subject_id'] = sprintf('%s already has a %s schedule in %s this semester (%s). Edit that schedule instead of adding another.',
-                $existing->subject->code, $existing->component->getLabel(), $existing->section->name, $existing->schedule_text);
+            $errors['subject_id'] = sprintf('%s already has a schedule in %s this semester (%s). Edit that schedule instead of adding another.',
+                $existing->subject->code, $existing->section->name, $existing->schedule_text);
         }
 
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
 
-        $describe = fn (ClassSchedule $s) => "{$s->subject->code} ({$s->component->getLabel()}) {$s->section->name} {$s->schedule_text}";
+        $describe = fn (ClassSchedule $s) => "{$s->subject->code} {$s->section->name} {$s->schedule_text}";
         $conflicts = $this->conflicts($data, $schedule?->id);
 
         foreach (['section' => 'time_from', 'room' => 'room_id', 'instructor' => 'instructor_id'] as $kind => $field) {
@@ -161,7 +161,10 @@ class ClassScheduleService
         $data['time_from'] = Carbon::parse($data['time_from'])->format('H:i:s');
         $data['time_to'] = Carbon::parse($data['time_to'])->format('H:i:s');
 
-        foreach (['component', 'subject_term', 'offering_type'] as $enumField) {
+        // Lecture and laboratory are one class schedule (e.g. TTHSAT 7:05PM-9:05PM for a 2/1 subject); no Lec/Lab choice.
+        $data['component'] = ClassComponent::Lec->value;
+
+        foreach (['subject_term', 'offering_type'] as $enumField) {
             if (($data[$enumField] ?? null) instanceof \BackedEnum) {
                 $data[$enumField] = $data[$enumField]->value;
             }

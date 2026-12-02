@@ -92,7 +92,7 @@ class ChangeOfSubjectsService
             ->get()
             ->groupBy('section_id')
             ->map(fn (Collection $rows) => $rows->first()->section->name.' · '.$rows
-                ->map(fn (ClassSchedule $s) => trim($s->component->getLabel().' '.$s->schedule_text.($s->room ? ' · '.$s->room->code : '')))
+                ->map(fn (ClassSchedule $s) => trim($s->schedule_text.($s->room ? ' · '.$s->room->code : '')))
                 ->implode(' / '))
             ->sort()
             ->all();

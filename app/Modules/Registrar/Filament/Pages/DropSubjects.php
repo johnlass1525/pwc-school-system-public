@@ -103,7 +103,7 @@ class DropSubjects extends Page implements HasTable
     {
         return app(ChangeOfSubjectsService::class)
             ->schedules($line->enrollment, $line->subject_id, $line->effectiveSectionId())
-            ->map(fn (ClassSchedule $s) => trim("{$s->component->getLabel()} {$s->schedule_text}".($s->subject_term ? " ({$s->subject_term->getLabel()})" : '')))
+            ->map(fn (ClassSchedule $s) => trim("{$s->schedule_text}".($s->subject_term ? " ({$s->subject_term->getLabel()})" : '')))
             ->all();
     }
 
