@@ -107,6 +107,39 @@ class ClassPrograms extends Page implements HasTable
         return $get('term_id') ? Term::find($get('term_id')) : null;
     }
 
+    /** @return array{scheduled: array<int, string>, missing: array<int, string>}|null */
+    private function coverage(Get $get): ?array
+    {
+        $section = $get('section_id') ? Section::find($get('section_id')) : null;
+        $term = $this->term($get);
+        $level = $this->level($get);
+        if (! $section || ! $term || ! $level) {
+            return null;
+        }
+
+        return app(ClassScheduleService::class)->coverage($section, $term, $level,
+            $get('curriculum_id') ? Curriculum::find($get('curriculum_id')) : null);
+    }
+
+    /** "Block section: 6 of 8 curriculum subjects scheduled. Missing: ..." */
+    private function coverageText(Get $get): string
+    {
+        $coverage = $this->coverage($get);
+        $section = $get('section_id') ? Section::find($get('section_id')) : null;
+        if ($coverage === null || ! $section) {
+            return '';
+        }
+        $total = count($coverage['scheduled']) + count($coverage['missing']);
+        $text = sprintf('%s section: %d of %d curriculum subjects scheduled.', $section->typeLabel(), count($coverage['scheduled']), $total);
+
+        return $coverage['missing'] !== [] ? $text.' Missing: '.implode(', ', $coverage['missing']).'.' : $text;
+    }
+
+    private function coverageComplete(Get $get): bool
+    {
+        return ($this->coverage($get)['missing'] ?? ['x']) === [];
+    }
+
     private function usesSubjectTerms(Get $get): bool
     {
         $program = $this->program($get);
@@ -225,7 +258,7 @@ class ClassPrograms extends Page implements HasTable
                             ->options(fn (Get $get) => ($term = $this->term($get)) && $get('grade_level_id')
                                 ? Section::query()->where('school_year_id', $term->school_year_id)->where('grade_level_id', $get('grade_level_id'))
                                     ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $get('program_id')))
-                                    ->orderBy('name')->pluck('name', 'id')
+                                    ->orderBy('name')->get()->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->typeLabel()})"])
                                 : [])
                             ->live(),
                         TextInput::make('new_section')
@@ -234,6 +267,16 @@ class ClassPrograms extends Page implements HasTable
                             ->maxLength(50)
                             ->visible(fn (Get $get) => blank($get('section_id')))
                             ->helperText('Created for this school year when you add the first schedule.'),
+                        Toggle::make('new_section_is_block')
+                            ->label('Block section')
+                            ->default(true)
+                            ->inline(false)
+                            ->visible(fn (Get $get) => blank($get('section_id')))
+                            ->helperText('Block: the full curriculum load for block-load students. Off: non-block, subjects for irregular students.'),
+                        Text::make(fn (Get $get) => $this->coverageText($get))
+                            ->color(fn (Get $get) => $this->coverageComplete($get) ? 'success' : 'warning')
+                            ->visible(fn (Get $get) => $this->coverageText($get) !== '')
+                            ->columnSpanFull(),
                     ]),
 
                 SchemaSection::make('Subject')
@@ -320,7 +363,7 @@ class ClassPrograms extends Page implements HasTable
                 throw ValidationException::withMessages(['data.new_section' => 'Choose a section or type a new section name.']);
             }
             $sectionId = $service->sectionFor($term, GradeLevel::query()->findOrFail($data['grade_level_id']),
-                Program::query()->find($data['program_id']), $data['new_section'])->id;
+                Program::query()->find($data['program_id']), $data['new_section'], (bool) ($data['new_section_is_block'] ?? true))->id;
         }
 
         try {

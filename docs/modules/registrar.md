@@ -35,7 +35,10 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **enrollment_subjects.prerequisite_override**: reason a subject was loaded although its prerequisite wasn't passed.
 - **curriculum_subjects**: a subject at a year level + semester. With `curriculum_id`: part of a SHS/College curriculum. Without: the subject list of a Nursery to Grade 10 grade level.
 - **students.program_id / students.curriculum_id**: the course/strand and the curriculum version the student follows (the curriculum decides the course).
-- **sections**: per school year and grade level (optionally program), adviser, capacity
+- **sections**: per school year and grade level (optionally program), adviser, capacity, **block or non-block** (`is_block`, default block; user decision 2026-12-03).
+  - **Block section**: the full curriculum load of its year level and semester; Senior High / College **block-load** students enroll only in block sections.
+  - **Non-block section**: offers subjects to **irregular** students. Irregular students enroll in a non-block section (or none), choose only subjects that non-block sections schedule, and on Add subjects pick only non-block sections. Block-load students may still add a subject from any section.
+  - Shown as Block / Non-block on Sections (column, filter, form) and in the Class programs section list ("BSIT 1-A (Block)"). Class programs sets it when typing a new section (**Block section** toggle) and shows the **coverage** of the chosen section: "Block section: 6 of 8 curriculum subjects scheduled. Missing: ..." (`ClassScheduleService::coverage`). The enrollment form and Change section list only the sections of the right type.
 - **enrollments**: student + term (unique), grade level, program, curriculum used, section, status (enrolled / withdrawn / completed), soft deletes, audited
 - **enrollment_subjects**: the student's load; final_grade, remark (passed / failed / INC / DRP), audited
 - **grades**: one per enrollment subject per period; encoded_by, change_reason, audited

@@ -62,7 +62,9 @@ class ScheduledSubjectsTest extends RegistrarTestCase
 
     public function test_irregular_offer_lists_only_scheduled_subjects(): void
     {
-        $this->schedule($this->section($this->level('COL1'), 'BSIT 1-A', $this->curriculum->program), 'ITCC 001');
+        // Irregular students take what non-block sections offer.
+        $irregular = tap($this->section($this->level('COL1'), 'BSIT IRREG', $this->curriculum->program))->update(['is_block' => false]);
+        $this->schedule($irregular, 'ITCC 001');
         $student = Student::factory()->create();
         $service = app(EnrollmentService::class);
 
@@ -76,8 +78,9 @@ class ScheduledSubjectsTest extends RegistrarTestCase
 
     public function test_add_subjects_lists_only_scheduled_subjects_and_needs_a_section_that_offers_it(): void
     {
-        $own = $this->section($this->level('COL1'), 'BSIT 1-A', $this->curriculum->program);
-        $other = $this->section($this->level('COL1'), 'BSIT 1-B', $this->curriculum->program);
+        // Non-block sections: the irregular student's own and another offering more subjects.
+        $own = tap($this->section($this->level('COL1'), 'BSIT 1-A', $this->curriculum->program))->update(['is_block' => false]);
+        $other = tap($this->section($this->level('COL1'), 'BSIT 1-B', $this->curriculum->program))->update(['is_block' => false]);
         $this->schedule($own, 'ITCC 001');
         $this->schedule($other, 'GECC 001', '10:00', '11:00');
 

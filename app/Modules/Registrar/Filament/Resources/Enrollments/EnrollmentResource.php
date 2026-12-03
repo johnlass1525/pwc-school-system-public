@@ -189,7 +189,10 @@ class EnrollmentResource extends Resource
                             ->inline()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshChosenSubjects($get, $set))
+                            ->afterStateUpdated(function (Get $get, Set $set) {
+                                $set('section_id', null); // block and non-block sections differ
+                                self::refreshChosenSubjects($get, $set);
+                            })
                             ->helperText(fn (Get $get) => self::isIrregular($get)
                                 ? 'Tick the subjects the student will take. Back subjects from other year levels are listed too; subjects whose prerequisites are not yet passed cannot be ticked.'
                                 : 'All subjects of the year level and semester in the curriculum are enrolled.'),
@@ -342,10 +345,14 @@ class EnrollmentResource extends Resource
             return collect();
         }
 
+        // Senior High / College: block sections for a block load, non-block sections for irregular students.
+        $byType = (bool) self::level($get)?->department->requiresProgram();
+
         return Section::query()
             ->where('school_year_id', $term->school_year_id)
             ->where('grade_level_id', $get('grade_level_id'))
             ->where(fn (Builder $q) => $q->whereNull('program_id')->orWhere('program_id', $get('program_id')))
+            ->when($byType, fn (Builder $q) => $q->where('is_block', ! self::isIrregular($get)))
             ->orderBy('name')
             ->get()
             ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->enrolledCount($term)}/{$s->capacity})"]);

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Services;
 
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Models\ClassSchedule;
@@ -82,12 +83,24 @@ class ChangeOfSubjectsService
             ->get();
     }
 
-    /** @return array<int, string> section id => "EIT1A · Lec M-W-F 7:30 AM - 8:30 AM · MG 402" for sections offering the subject */
+    /**
+     * Sections an enrollment may add subjects from: an irregular student only non-block sections (Senior High /
+     * College); null = any section.
+     */
+    public function sectionType(Enrollment $enrollment): ?bool
+    {
+        return $enrollment->load_type === LoadType::Irregular && $enrollment->gradeLevel?->department->requiresProgram() ? false : null;
+    }
+
+    /** @return array<int, string> section id => "EIT1A · M-W-F 7:30 AM - 8:30 AM · MG 402" for sections offering the subject */
     public function sectionOptions(Enrollment $enrollment, Subject $subject): array
     {
+        $type = $this->sectionType($enrollment);
+
         return ClassSchedule::query()->with(['section', 'room'])
             ->where('term_id', $enrollment->term_id)
             ->where('subject_id', $subject->id)
+            ->when($type !== null, fn ($q) => $q->whereHas('section', fn ($s) => $s->where('is_block', $type)))
             ->orderBy('time_from')
             ->get()
             ->groupBy('section_id')
@@ -108,7 +121,9 @@ class ChangeOfSubjectsService
     {
         $taken = $this->active($enrollment)->pluck('subject_id');
         // Senior High / College: only subjects a section offers this semester (see EnrollmentService::requiresSchedule).
-        $scheduled = EnrollmentService::requiresSchedule($enrollment->gradeLevel) ? EnrollmentService::scheduledSubjectIds($enrollment->term) : null;
+        $scheduled = EnrollmentService::requiresSchedule($enrollment->gradeLevel)
+            ? EnrollmentService::scheduledSubjectIds($enrollment->term, null, $this->sectionType($enrollment))
+            : null;
 
         if ($all || ! $curriculum) {
             return Subject::query()
@@ -137,8 +152,12 @@ class ChangeOfSubjectsService
      */
     public function needsScheduledSection(Enrollment $enrollment, Subject $subject, ?int $sectionId): bool
     {
+        $targetId = $sectionId ?? $enrollment->section_id;
+        $type = $this->sectionType($enrollment);
+        $wrongType = $type !== null && $targetId && Section::query()->whereKey($targetId)->value('is_block') !== $type;
+
         return EnrollmentService::requiresSchedule($enrollment->gradeLevel)
-            && $this->schedules($enrollment, $subject, $sectionId ?? $enrollment->section_id)->isEmpty();
+            && ($wrongType || $this->schedules($enrollment, $subject, $targetId)->isEmpty());
     }
 
     /**
@@ -259,8 +278,9 @@ class ChangeOfSubjectsService
 
         $sectionId = $section?->id;
         if ($this->needsScheduledSection($enrollment, $subject, $sectionId)) {
-            throw ValidationException::withMessages(['section_id' => ($sectionId ? 'That section has' : 'The student\'s own section has')
-                ." no class schedule for {$subject->code} this semester. Choose a section that offers it."]);
+            throw ValidationException::withMessages(['section_id' => $this->sectionType($enrollment) === false
+                ? "An irregular student takes {$subject->code} in a non-block section that offers it this semester. Choose one."
+                : ($sectionId ? 'That section has' : 'The student\'s own section has')." no class schedule for {$subject->code} this semester. Choose a section that offers it."]);
         }
 
         if ($clash = $this->conflicts($enrollment, $subject, $sectionId)) {

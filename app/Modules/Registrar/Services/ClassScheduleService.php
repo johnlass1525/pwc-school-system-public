@@ -5,6 +5,8 @@ namespace App\Modules\Registrar\Services;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Room;
@@ -38,13 +40,30 @@ class ClassScheduleService
         return $schedule;
     }
 
-    /** Find or create a section by name for the semester's school year ("Select/enter new"). */
-    public function sectionFor(Term $term, GradeLevel $level, ?Program $program, string $name): Section
+    /** Find or create a section by name for the semester's school year ("Select/enter new"), block or non-block. */
+    public function sectionFor(Term $term, GradeLevel $level, ?Program $program, string $name, bool $isBlock = true): Section
     {
         return Section::query()->firstOrCreate(
             ['school_year_id' => $term->school_year_id, 'grade_level_id' => $level->id, 'name' => trim($name)],
-            ['program_id' => $program?->id, 'capacity' => 40],
+            ['program_id' => $program?->id, 'capacity' => 40, 'is_block' => $isBlock],
         );
+    }
+
+    /**
+     * How much of the curriculum's year level and semester the section's class program covers: subject codes
+     * scheduled and still missing (a block section needs them all).
+     *
+     * @return array{scheduled: array<int, string>, missing: array<int, string>}
+     */
+    public function coverage(Section $section, Term $term, GradeLevel $level, ?Curriculum $curriculum): array
+    {
+        $lines = CurriculumSubject::query()->for($level, $term->type, $curriculum)->with('subject')->get();
+        $scheduled = ClassSchedule::query()->where('term_id', $term->id)->where('section_id', $section->id)->pluck('subject_id')->unique();
+
+        return [
+            'scheduled' => $lines->filter(fn (CurriculumSubject $l) => $scheduled->contains($l->subject_id))->map(fn ($l) => $l->subject->code)->values()->all(),
+            'missing' => $lines->reject(fn (CurriculumSubject $l) => $scheduled->contains($l->subject_id))->map(fn ($l) => $l->subject->code)->values()->all(),
+        ];
     }
 
     /**

@@ -16,7 +16,21 @@ class Section extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['school_year_id', 'grade_level_id', 'program_id', 'name', 'adviser_name', 'capacity'];
+    protected $fillable = ['school_year_id', 'grade_level_id', 'program_id', 'name', 'is_block', 'adviser_name', 'capacity'];
+
+    /** @var array<string, mixed> a new section is a block section unless set otherwise (as in the database) */
+    protected $attributes = ['is_block' => true];
+
+    protected function casts(): array
+    {
+        return ['is_block' => 'boolean'];
+    }
+
+    /** "Block" (full curriculum load for block-load students) or "Non-block" (subjects for irregular students). */
+    public function typeLabel(): string
+    {
+        return $this->is_block ? 'Block' : 'Non-block';
+    }
 
     public function schoolYear(): BelongsTo
     {

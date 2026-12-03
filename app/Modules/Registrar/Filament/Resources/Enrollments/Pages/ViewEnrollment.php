@@ -63,6 +63,9 @@ class ViewEnrollment extends ViewRecord
                             ->where('school_year_id', $this->record->term->school_year_id)
                             ->where('grade_level_id', $this->record->grade_level_id)
                             ->where(fn (Builder $q) => $q->whereNull('program_id')->orWhere('program_id', $this->record->program_id))
+                            // Senior High / College: block sections for a block load, non-block for irregular students.
+                            ->when((bool) $this->record->gradeLevel?->department->requiresProgram(),
+                                fn (Builder $q) => $q->where('is_block', $this->record->load_type !== \App\Modules\Registrar\Enums\LoadType::Irregular))
                             ->pluck('name', 'id')),
                 ])
                 ->action(function (array $data) {

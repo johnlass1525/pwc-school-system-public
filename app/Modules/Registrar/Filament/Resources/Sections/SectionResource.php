@@ -18,6 +18,7 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
@@ -68,6 +69,11 @@ class SectionResource extends Resource
                         ->pluck('code', 'id'))
                     ->visible(fn (Get $get) => (bool) GradeLevel::find($get('grade_level_id'))?->department->requiresProgram()),
                 TextInput::make('name')->required()->maxLength(50)->placeholder('Rizal, A, BSEd 1-A'),
+                Toggle::make('is_block')
+                    ->label('Block section')
+                    ->default(true)
+                    ->inline(false)
+                    ->helperText('Block: the full curriculum load for block-load students. Off: a non-block section offering subjects to irregular students.'),
                 TextInput::make('adviser_name')->label('Adviser')->maxLength(255),
                 TextInput::make('capacity')->numeric()->minValue(1)->default(40)->required(),
             ]);
@@ -81,6 +87,7 @@ class SectionResource extends Resource
                 TextEntry::make('schoolYear.name')->label('School year'),
                 TextEntry::make('gradeLevel.name')->label('Grade level'),
                 TextEntry::make('program.code')->label('Program / strand')->placeholder('-'),
+                TextEntry::make('is_block')->label('Type')->formatStateUsing(fn ($state, Section $record) => $record->typeLabel())->badge(),
                 TextEntry::make('adviser_name')->label('Adviser')->placeholder('-'),
             ]);
     }
@@ -94,6 +101,9 @@ class SectionResource extends Resource
             ->columns([
                 TextColumn::make('gradeLevel.name')->label('Grade level')->sortable(),
                 TextColumn::make('name')->searchable()->weight('bold'),
+                TextColumn::make('is_block')->label('Type')->badge()
+                    ->formatStateUsing(fn ($state, Section $record) => $record->typeLabel())
+                    ->color(fn ($state) => $state ? 'success' : 'warning'),
                 TextColumn::make('program.code')->label('Program')->placeholder('-'),
                 TextColumn::make('adviser_name')->label('Adviser')->placeholder('-')->searchable(),
                 TextColumn::make('enrolled_count')
@@ -110,6 +120,7 @@ class SectionResource extends Resource
                 SelectFilter::make('grade_level_id')
                     ->label('Grade level')
                     ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')),
+                SelectFilter::make('is_block')->label('Type')->options([1 => 'Block', 0 => 'Non-block']),
             ])
             ->recordActions([
                 ViewAction::make()->label('Class list'),

@@ -46,15 +46,34 @@ class EnrollmentService
     }
 
     /**
-     * Subjects with a class schedule this semester, in the given section or in any section.
+     * Senior High / College: a block-load student enrolls in a block section, an irregular student in a non-block
+     * section (user decision 2026-12-03).
+     *
+     * @throws ValidationException
+     */
+    public static function checkSectionType(GradeLevel $level, ?Section $section, bool $blockLoad): void
+    {
+        if (! $section || ! $level->department->requiresProgram() || $section->is_block === $blockLoad) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['section_id' => $blockLoad
+            ? "{$section->name} is a non-block section. A block-load student enrolls in a block section."
+            : "{$section->name} is a block section. An irregular student enrolls in a non-block section (or none)."]);
+    }
+
+    /**
+     * Subjects with a class schedule this semester, in the given section or in any section (only block or only
+     * non-block sections when $blockSections is given).
      *
      * @return Collection<int, int> subject ids
      */
-    public static function scheduledSubjectIds(Term $term, ?Section $section = null): Collection
+    public static function scheduledSubjectIds(Term $term, ?Section $section = null, ?bool $blockSections = null): Collection
     {
         return ClassSchedule::query()
             ->where('term_id', $term->id)
             ->when($section, fn ($q) => $q->where('section_id', $section->id))
+            ->when($blockSections !== null, fn ($q) => $q->whereHas('section', fn ($s) => $s->where('is_block', $blockSections)))
             ->distinct()
             ->pluck('subject_id')
             ->map(fn ($id) => (int) $id);
@@ -78,6 +97,7 @@ class EnrollmentService
     public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null, ?array $subjectIds = null): Enrollment
     {
         $this->validate($student, $term, $level, $program, $section);
+        self::checkSectionType($level, $section, $subjectIds === null);
         if ($subjectIds === null && ! $section && $level->department->requiresProgram() && config('curriculum.block_requires_section')) {
             // Block section: the section's class program gives the schedules and rooms.
             throw ValidationException::withMessages(['section_id' => 'Choose the section for a block-section enrollment (or enroll as irregular).']);
@@ -168,7 +188,8 @@ class EnrollmentService
     public function offerableSubjects(Student $student, Curriculum $curriculum, Term $term, ?GradeLevel $level = null): Collection
     {
         $passed = $this->prerequisites->passedSubjectIds($student);
-        $scheduled = self::requiresSchedule($level ?? $curriculum->program?->department) ? self::scheduledSubjectIds($term) : null;
+        // Irregular students take subjects that non-block sections offer.
+        $scheduled = self::requiresSchedule($level ?? $curriculum->program?->department) ? self::scheduledSubjectIds($term, null, false) : null;
 
         return $curriculum->subjects()
             ->with(['subject', 'gradeLevel', 'prerequisites'])
