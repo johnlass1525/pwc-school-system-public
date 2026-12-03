@@ -2,7 +2,10 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
+use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Support\Filament\InSidebarSection;
+use Filament\Navigation\NavigationItem;
 use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
@@ -23,7 +26,6 @@ use App\Modules\Registrar\Services\ProspectusService;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Students\Models\Student;
-use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -34,7 +36,6 @@ use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
@@ -47,17 +48,36 @@ use UnitEnum;
 class EnrollmentResource extends Resource
 {
     use ChecksPageAccess;
+    use InSidebarSection {
+        getNavigationItems as sectionNavigationItems;
+    }
 
     protected static ?string $model = Enrollment::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
-
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 10;
+    /** In the Advising & Scheduling dropdown of the Enrollment menu. */
+    protected static ?string $navigationParentItem = 'Advising & Scheduling';
+
+    protected static ?int $navigationSort = 1;
 
     /** The enrollments list, named as on the old system's menu. */
     protected static ?string $navigationLabel = 'Advise a student';
+
+    /** Advise a student, and the Assessment page (optional fees, print form) right after advising. */
+    public static function getNavigationItems(): array
+    {
+        return [
+            ...static::sectionNavigationItems(),
+            NavigationItem::make('Assessment (Optional fees / Print Form)')
+                ->group(static::getNavigationGroup())
+                ->parentItem(static::getNavigationParentItem())
+                ->sort(3)
+                ->url(fn (): string => AssessmentPage::getUrl())
+                ->visible(fn (): bool => AssessmentPage::canAccess())
+                ->activeWhen(fn (): bool => false), // the Assessment page is in Fees & Assessment
+        ];
+    }
 
     /** @return Collection<int, string> term id => "2026-2027 1st Semester", newest first */
     public static function termOptions(): Collection

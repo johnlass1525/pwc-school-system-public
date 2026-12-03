@@ -74,7 +74,7 @@ class ChangeOfSubjectsMenuTest extends RegistrarTestCase
         $this->assertSame(['Drop/Withdraw', 'Add', 'Add Subject (Other Course)', 'Change Schedule', 'Move Students', 'Re-assign units (Lec/Lab)', 'Print New Student Load'], $labels);
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
 
         // Other course: Add opens without the student's own course picked.
         Livewire::withQueryParams(['other' => 1, 'enrollment' => $this->enrollment->id])->test(AddSubjects::class)

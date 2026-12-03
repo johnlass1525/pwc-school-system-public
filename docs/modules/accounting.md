@@ -6,7 +6,7 @@ Code: `app/Modules/Accounting`, migrations: `database/migrations/accounting`, te
 1. **Admission → Registration**: create the student, with course and curriculum.
 2. **Downpayment or promissory note (PN)**: the cashier takes the downpayment on **Payment**, choosing the term
    ("downpayment before enrollment"), or a **Promissory note** is filed for the term.
-3. **Enrollment → Advise a student**: enroll. Enrollment is refused without a downpayment of at least the smallest scheme
+3. **Enrollment → Advising & Scheduling → Advise a student**: enroll. Enrollment is refused without a downpayment of at least the smallest scheme
    downpayment of the school year (2,500.00 for 2026-2027), or an active PN for that term. The enrollment form shows
    the status. On enrolling, the term's downpayments move onto the new enrollment's account.
 4. **Assessment**: assess the enrollment. Print the **Certification of Registration** (the assessment printout).

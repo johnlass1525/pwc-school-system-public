@@ -34,11 +34,12 @@ class EnrollmentMenuTest extends RegistrarTestCase
         $response = $this->get(EnrollmentResource::getUrl('index'))->assertOk()->assertSee('Advise a student');
         $groups = $this->sidebarGroups($response->getContent());
 
-        // Add and Drop/Withdraw are in the Change of Subjects dropdown, then Statistics and Reports.
+        // Then the dropdowns: Advising & Scheduling (Advise a student), Change of Subjects, Statistics, Reports.
         $this->assertSame([
-            'Advise a student', 'Sections & class lists', 'Class programs', 'Copy class programs',
-            'Subjects faculty can teach', 'Change of Subjects', 'Drop/Withdraw', 'Add',
-        ], array_slice($groups['Enrollment'], 0, 8));
+            'Sections & class lists', 'Class programs', 'Copy class programs', 'Subjects faculty can teach',
+            'Advising & Scheduling', 'Advise a student',
+        ], array_slice($groups['Enrollment'], 0, 6));
+        $this->assertContains('Change of Subjects', $groups['Enrollment']);
         $this->assertContains('Statistics', $groups['Enrollment']);
         $this->assertContains('Reports', $groups['Enrollment']);
         foreach (['Advise a student', 'Add', 'Class programs', 'Subjects faculty can teach'] as $moved) {
