@@ -17,6 +17,7 @@ final class SidebarSection
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
         'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
+        'Reports' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 90],
     ];
 
     /** The dropdown's own menu item; its pages are added under it by Filament (one copy is kept, the rest dropped). */

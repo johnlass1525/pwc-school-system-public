@@ -70,6 +70,12 @@ class Enrollment extends Model implements AuditableContract
         return $this->hasMany(EnrollmentSubject::class);
     }
 
+    /** Change of subjects after enrollment (added, dropped, withdrawn, removed, restored). */
+    public function subjectChanges(): HasMany
+    {
+        return $this->hasMany(SubjectChange::class);
+    }
+
     /** Fees charged on this enrollment (Fees & Assessment). */
     public function assessment(): HasOne
     {

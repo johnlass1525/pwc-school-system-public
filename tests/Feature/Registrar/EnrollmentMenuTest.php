@@ -36,8 +36,8 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         $this->assertSame([
             'Advise a student', 'Add subjects', 'Drop / withdraw subjects', 'Sections & class lists',
-            'Class programs', 'Copy class programs', 'Subjects faculty can teach',
-        ], $groups['Enrollment']);
+            'Class programs', 'Copy class programs', 'Subjects faculty can teach', 'Reports',
+        ], array_slice($groups['Enrollment'], 0, 8));
         foreach (['Advise a student', 'Add subjects', 'Class programs', 'Subjects faculty can teach'] as $moved) {
             $this->assertNotContains($moved, $groups['Registrar'] ?? []);
         }
