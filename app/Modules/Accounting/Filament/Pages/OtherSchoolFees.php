@@ -8,6 +8,8 @@ use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Services\OtherSchoolFeeService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Models\SchoolYear;
+use App\Modules\Registrar\Models\Term;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -17,6 +19,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
@@ -29,7 +32,8 @@ use UnitEnum;
 
 /**
  * Payment > Other School Fees (old system's "Other School Fees"): a student pays fees from the school year's list
- * of other school fees (books, uniforms, tours, IDs...) on one OR. The list price fills the amount; fees listed at
+ * of other school fees (books, uniforms, tours, IDs...) on one OR, for a school year and semester (the student's
+ * level decides: College a semester, Pre-Nursery to Grade 10 and Senior High the Full year). The list price fills the amount; fees listed at
  * ₱1.00 or ₱0.00 in the old list have the amount typed in.
  */
 class OtherSchoolFees extends Page
@@ -68,7 +72,7 @@ class OtherSchoolFees extends Page
         $this->data = ['student_id' => request()->integer('student') ?: null];
         $this->form->fill([
             ...$this->data,
-            'school_year_id' => SchoolYear::query()->where('is_current', true)->value('id'),
+            'term_id' => null,
             'items' => [],
             ...$this->blankReceipt(),
         ]);
@@ -77,7 +81,7 @@ class OtherSchoolFees extends Page
     /** @return Collection<int, Fee> keyed by id */
     private function feeList(): Collection
     {
-        $yearId = (int) ($this->data['school_year_id'] ?? 0);
+        $yearId = (int) Term::query()->whereKey($this->data['term_id'] ?? 0)->value('school_year_id');
 
         return $this->memo["list:{$yearId}"] ??= app(OtherSchoolFeeService::class)->list($yearId)->keyBy('id');
     }
@@ -99,18 +103,16 @@ class OtherSchoolFees extends Page
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(['default' => 1, 'md' => 2])->components([
-            $this->studentField(fn () => null),
+            $this->studentField(fn () => $this->startOnDefaultTerm()),
 
             Section::make('Fees to pay')
                 ->columnSpanFull()
                 ->visible(fn () => $this->student() !== null)
                 ->schema([
-                    Select::make('school_year_id')
-                        ->label('School year (fee list)')
-                        ->options(fn () => SchoolYear::query()->orderByDesc('starts_on')->pluck('name', 'id')->all())
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('items', [])),
+                    Grid::make(['default' => 1, 'md' => 2])->schema(
+                        YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(
+                            filter: fn (Term $t) => ! ($department = $this->student()?->gradeLevel?->department) || $department->acceptsTerm($t->type))),
+                            fn (Select $term) => $term->required()->live()->afterStateUpdated(fn (Set $set) => $set('items', [])))),
                     Repeater::make('items')
                         ->hiddenLabel()
                         ->schema([
@@ -160,6 +162,15 @@ class OtherSchoolFees extends Page
         ]);
     }
 
+    /** On picking a student: the default school year and semester for the student's level, and no fees yet. */
+    private function startOnDefaultTerm(): void
+    {
+        $term = Term::defaultFor($this->student()?->gradeLevel?->department);
+        $this->data['term_id'] = $term?->id;
+        $this->data[YearSemesterPicker::yearField('term_id')] = $term?->schoolYear->name ?? SchoolYear::current()?->name;
+        $this->data['items'] = [];
+    }
+
     public function pay(): void
     {
         abort_unless(self::canAccess(), 403);
@@ -168,7 +179,7 @@ class OtherSchoolFees extends Page
         $data = $this->form->getState();
 
         try {
-            $payment = app(OtherSchoolFeeService::class)->pay($student, (int) $data['school_year_id'], $data, $data['items'] ?? []);
+            $payment = app(OtherSchoolFeeService::class)->pay($student, Term::query()->findOrFail($data['term_id']), $data, $data['items'] ?? []);
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $field) => ["data.{$field}" => $m])->all());
         }
@@ -176,13 +187,13 @@ class OtherSchoolFees extends Page
         $this->lastPaymentId = $payment->id;
         $this->memo = [];
         $this->form->fill([
-            'student_id' => $student->id, 'school_year_id' => $data['school_year_id'], 'items' => [],
+            'student_id' => $student->id, 'term_id' => $data['term_id'], 'items' => [],
             ...$this->blankReceipt(), 'payer' => $data['payer'] ?? null,
         ]);
 
         Notification::make()->success()
             ->title("OR {$payment->or_no} saved")
-            ->body('₱'.number_format((float) $payment->total, 2).' received for other school fees. Print the OR from the button below.')
+            ->body('₱'.number_format((float) $payment->total, 2).' received for other school fees, '.Term::query()->find($data['term_id'])?->name.'. Print the OR from the button below.')
             ->send();
     }
 }

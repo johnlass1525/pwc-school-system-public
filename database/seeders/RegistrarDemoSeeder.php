@@ -87,7 +87,7 @@ class RegistrarDemoSeeder extends Seeder
         foreach ($students as $i => $student) {
             match (true) {
                 $i < 12 => $service->enroll($student, $full, $grade7, null, $rizal),
-                $i < 19 => $service->enroll($student, $sem1, $grade11, $stem, $einstein),
+                $i < 19 => $service->enroll($student, $full, $grade11, $stem, $einstein), // Senior High: full year
                 default => $service->enroll($student, $sem1, $college1, $bsed, $bsed1),
             };
         }

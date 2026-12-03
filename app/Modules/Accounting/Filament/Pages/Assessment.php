@@ -149,6 +149,7 @@ class Assessment extends Page
             'result' => app(AssessmentService::class)->compute($e, $this->scheme(), $this->optionalFeeIds()),
             'saved' => $this->saved(),
             'account' => $this->saved() ? app(LedgerService::class)->account($e) : null,
+            'otherPayments' => app(LedgerService::class)->otherPayments($e),
             'subjects' => app(AssessmentService::class)->carriedSubjects($e),
         ]);
     }

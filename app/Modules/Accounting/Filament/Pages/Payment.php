@@ -174,7 +174,7 @@ class Payment extends Page
                         ->helperText('Tuition and fees, or the downpayment before enrollment. Without a term it goes to the oldest balance first.')
                         ->numeric()->minValue(0)->step(0.01)->prefix('₱'),
                     ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(
-                        scope: fn ($query) => $query->whereIn('terms.id', ($s = $this->student()) ? array_keys(app(PaymentService::class)->payableTerms($s)) : []))),
+                        scope: fn ($query) => $query->whereIn('terms.id', ($s = $this->student()) ? array_keys(app(PaymentService::class)->payableTerms($s)) : [])), startOnCurrent: false),
                         fn (Select $term) => $term->label('Semester to pay / downpayment for')->placeholder('Oldest balance first')),
                     Select::make('method')->label('Paid by')->options(PaymentMethod::class)->required()->live(),
 

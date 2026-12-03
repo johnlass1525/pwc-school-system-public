@@ -17,8 +17,8 @@ class YearSemesterPickerTest extends RegistrarTestCase
         $nextFirst = $next->terms()->create(['type' => TermType::FirstSemester]);
 
         $form = Livewire::test(CreateEnrollment::class)
-            // Defaults: the current school year and its open term.
-            ->assertFormSet(['term_id_year' => '2026-2027', 'term_id' => $this->fullYear->id])
+            // Defaults: the current school year and semester (School years > Set as current).
+            ->assertFormSet(['term_id_year' => '2026-2027', 'term_id' => $this->firstSem->id])
             ->assertFormFieldExists('term_id_year')
             ->assertFormFieldExists('term_id', fn ($field) => array_keys($field->getOptions()) === [$this->fullYear->id, $this->firstSem->id]
                 && $field->getOptions()[$this->firstSem->id] === '1st Semester');

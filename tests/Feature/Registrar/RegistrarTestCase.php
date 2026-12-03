@@ -38,7 +38,7 @@ abstract class RegistrarTestCase extends TestCase
 
         $this->year = SchoolYear::query()->create(['name' => '2026-2027', 'starts_on' => '2026-06-15', 'ends_on' => '2027-04-30', 'is_current' => true]);
         $this->fullYear = $this->year->terms()->create(['type' => TermType::FullYear, 'enrollment_open' => true]);
-        $this->firstSem = $this->year->terms()->create(['type' => TermType::FirstSemester, 'enrollment_open' => true]);
+        $this->firstSem = $this->year->terms()->create(['type' => TermType::FirstSemester, 'enrollment_open' => true, 'is_current' => true]);
     }
 
     protected function userWithRole(string $role): User

@@ -24,7 +24,7 @@ return [
         'preschool' => ['scale' => 'percentage', 'periods' => $quarters, 'passing' => 75],
         'elementary' => ['scale' => 'percentage', 'periods' => $quarters, 'passing' => 75],
         'junior_high' => ['scale' => 'percentage', 'periods' => $quarters, 'passing' => 75],
-        // Senior High is enrolled per semester; each semester has two quarters.
+        // Senior High enrolls for the full year; each subject runs one semester of two quarters.
         'senior_high' => ['scale' => 'percentage', 'periods' => ['q1' => '1st Quarter', 'q2' => '2nd Quarter'], 'passing' => 75],
         'college' => ['scale' => 'points', 'periods' => ['prelim' => 'Prelim', 'midterm' => 'Midterm', 'final' => 'Final'], 'passing' => 3.00],
     ],

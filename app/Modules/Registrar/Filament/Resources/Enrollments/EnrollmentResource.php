@@ -102,6 +102,7 @@ class EnrollmentResource extends Resource
                                     $set('load_type', $student->regularity === \App\Modules\Students\Enums\Regularity::Irregular ? LoadType::Irregular->value : LoadType::Block->value);
                                 }
                                 self::fillProgramFromStudent($get, $set);
+                                self::fitTerm($get, $set);
                             })
                             ->helperText('Search by student no. or name. Register new students under Admission → Registration first.'),
                         // Enrollment flow: downpayment (cashier) or promissory note comes first.
@@ -125,12 +126,10 @@ class EnrollmentResource extends Resource
                     ->columns(2)
                     ->schema([
                         ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(), 'Semester / term'), fn (Select $term) => $term
-                            ->default(fn () => Term::query()->where('enrollment_open', true)
-                                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'))
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn (Set $set) => $set('section_id', null))
-                            ->helperText('Nursery to Grade 10: Full year. Senior High and College: a semester.')),
+                            ->helperText('Pre-Nursery to Grade 10 and Senior High: Full year. College: a semester.')),
                         Select::make('grade_level_id')
                             ->label('Grade level')
                             ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id'))
@@ -139,6 +138,7 @@ class EnrollmentResource extends Resource
                             ->afterStateUpdated(function (Get $get, Set $set) {
                                 $set('section_id', null);
                                 self::fillProgramFromStudent($get, $set);
+                                self::fitTerm($get, $set);
                             }),
                         Select::make('program_id')
                             ->label(fn (Get $get) => self::level($get)?->department === Department::SeniorHigh ? 'Strand' : 'Program')
@@ -309,6 +309,24 @@ class EnrollmentResource extends Resource
         }
 
         $set('curriculum_id', self::defaultCurriculumId($get));
+    }
+
+    /**
+     * A grade level that enrolls differently from the chosen term (e.g. Grade 7 on a semester) moves the term to
+     * its default: the current school year's Full year, or the current semester for College.
+     */
+    private static function fitTerm(Get $get, Set $set): void
+    {
+        $department = self::level($get)?->department;
+        $term = $get('term_id') ? Term::find($get('term_id')) : null;
+        if (! $department || ($term && $department->acceptsTerm($term->type))) {
+            return;
+        }
+        if ($default = Term::defaultFor($department)) {
+            $set('term_id', $default->id);
+            $set(YearSemesterPicker::yearField('term_id'), $default->schoolYear->name);
+            $set('section_id', null);
+        }
     }
 
     private static function level(Get $get): ?GradeLevel

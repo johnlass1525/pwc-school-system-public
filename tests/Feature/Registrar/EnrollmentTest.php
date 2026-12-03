@@ -36,7 +36,7 @@ class EnrollmentTest extends RegistrarTestCase
         $this->assertSame(['ENG7', 'MATH7', 'SCI7'], $enrollment->subjects()->with('subject')->get()->pluck('subject.code')->all());
     }
 
-    public function test_senior_high_loads_core_plus_strand_subjects_for_the_semester(): void
+    public function test_senior_high_enrolls_for_the_full_year_with_both_semesters_of_its_strand(): void
     {
         $g11 = $this->level('G11');
         $stem = $this->program('STEM', Department::SeniorHigh);
@@ -46,10 +46,12 @@ class EnrollmentTest extends RegistrarTestCase
         $this->curriculum($g11, TermType::FirstSemester, ['ORALCOM', 'BUSMATH'], $abm);  // other strand
 
         $student = Student::factory()->create();
-        $enrollment = $this->service()->enroll($student, $this->firstSem, $g11, $stem);
+        // Senior High enrolls for the full year (user decision 2026-12-03), not per semester.
+        $this->expectValidationError('term_id', fn () => $this->service()->enroll(Student::factory()->create(), $this->firstSem, $g11, $stem));
+        $enrollment = $this->service()->enroll($student, $this->fullYear, $g11, $stem);
 
         $codes = $enrollment->subjects()->with('subject')->get()->pluck('subject.code')->sort()->values()->all();
-        $this->assertSame(['GENMATH', 'ORALCOM', 'PRECAL'], $codes);
+        $this->assertSame(['GENMATH', 'ORALCOM', 'PRECAL', 'STATS'], $codes);
 
         // First enrollment assigns the strand and its curriculum to the student.
         $student->refresh();
@@ -120,8 +122,11 @@ class EnrollmentTest extends RegistrarTestCase
         $this->curriculum($g8, TermType::FullYear, ['ENG8']);
         $student = Student::factory()->create();
 
+        // A semester with Grade 8 moves to the Full year on its own; a semester picked afterwards is refused.
         Livewire::test(CreateEnrollment::class)
             ->fillForm(['student_id' => $student->id, 'term_id' => $this->firstSem->id, 'grade_level_id' => $g8->id])
+            ->assertSet('data.term_id', $this->fullYear->id)
+            ->set('data.term_id', $this->firstSem->id)
             ->call('create')
             ->assertHasFormErrors(['term_id']);
 

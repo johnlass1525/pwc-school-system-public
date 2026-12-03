@@ -80,6 +80,27 @@
                         </table>
                     </div>
                 @endif
+
+                @if (($otherPayments ?? collect())->isNotEmpty())
+                    <div class="fees-card">
+                        <h4>Other fees paid this term</h4>
+                        <p class="fees-muted" style="margin-bottom: .4rem;">Non-tuition (Other School Fees, other payments): paid when bought, not part of the balance.</p>
+                        <table class="fees-table">
+                            <thead><tr><th>OR no.</th><th>Date</th><th>Fee</th><th class="r">Amount</th></tr></thead>
+                            <tbody>
+                                @foreach ($otherPayments as $line)
+                                    <tr @class(['cancelled' => $line->payment->isCancelled()])>
+                                        <td>{{ $line->payment->or_no }}</td>
+                                        <td>{{ $line->payment->paid_on?->format('M j, Y') }}</td>
+                                        <td>{{ $line->description }}</td>
+                                        <td class="r">{{ $peso($line->amount) }}</td>
+                                    </tr>
+                                @endforeach
+                                <tr class="total"><td colspan="3">Total paid</td><td class="r">{{ $peso($otherPayments->reject(fn ($l) => $l->payment->isCancelled())->sum('amount')) }}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
             </div>
         </div>
     </div>

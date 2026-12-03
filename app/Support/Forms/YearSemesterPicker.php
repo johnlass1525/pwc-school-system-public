@@ -15,8 +15,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
- * School year and semester as two dropdowns instead of one "2026-2027 1st Semester" list. The school year
- * defaults to the current one; the semester dropdown holds the real field (a term id, or an enrollment id).
+ * School year and semester as two dropdowns instead of one "2026-2027 1st Semester" list. The semester dropdown
+ * holds the real field (a term id, or an enrollment id). An empty field starts on the current school year and
+ * semester (School years > Set as current), or on the current school year's Full year when the list offers only
+ * full-year terms (Pre-Nursery to Grade 10, Senior High); see Term::defaultFor().
  *
  *     ...YearSemesterPicker::make('term_id', YearSemesterPicker::terms()),
  *     ...YearSemesterPicker::make('enrollment_id', YearSemesterPicker::enrollments(fn (Get $get) => ...)),
@@ -27,10 +29,10 @@ use Illuminate\Support\Collection;
 class YearSemesterPicker
 {
     /**
-     * @param  Closure(Get): Collection<int, array{value: int|string, year: string, label: string}>  $items
+     * @param  Closure(Get): Collection<int, array{value: int|string, year: string, label: string, term?: int}>  $items
      * @return array{0: Select, 1: Select}
      */
-    public static function make(string $field, Closure $items, string $semesterLabel = 'Semester'): array
+    public static function make(string $field, Closure $items, string $semesterLabel = 'Semester', bool $startOnCurrent = true): array
     {
         $yearField = self::yearField($field);
         $list = fn (Get $get): Collection => $items($get);
@@ -61,7 +63,10 @@ class YearSemesterPicker
                 ->label($semesterLabel)
                 ->placeholder('Choose')
                 ->options(fn (Get $get) => $list($get)->where('year', $year($get))->pluck('label', 'value')->all())
-                ->afterStateHydrated(function (Get $get, Set $set, $state) use ($list, $yearField) {
+                ->afterStateHydrated(function (Get $get, Set $set, $state) use ($list, $yearField, $field, $startOnCurrent) {
+                    if (($state === null || $state === '') && $startOnCurrent && ($start = self::currentValue($list($get))) !== null) {
+                        $set($field, $state = $start);
+                    }
                     $set($yearField, self::yearOf($list($get), $state) ?? self::defaultYear($list($get)->pluck('year')->unique()));
                 }),
         ];
@@ -88,6 +93,24 @@ class YearSemesterPicker
     public static function yearOf(Collection $items, mixed $value): ?string
     {
         return $value === null || $value === '' ? null : $items->first(fn ($i) => (string) $i['value'] === (string) $value)['year'] ?? null;
+    }
+
+    /**
+     * The listed item of the current semester, else of the current school year's Full year (a list of full-year
+     * terms only, as for Pre-Nursery to Grade 10 and Senior High), else none.
+     *
+     * @param  Collection<int, array{value: int|string, year: string, label: string, term?: int}>  $items
+     */
+    public static function currentValue(Collection $items): int|string|null
+    {
+        foreach ([Term::current(), Term::defaultFor(\App\Modules\Registrar\Enums\Department::Preschool)] as $term) {
+            $item = $term ? $items->first(fn ($i) => (int) ($i['term'] ?? 0) === $term->id) : null;
+            if ($item) {
+                return $item['value'];
+            }
+        }
+
+        return null;
     }
 
     /** The current school year if listed, else the latest listed. */
@@ -117,7 +140,7 @@ class YearSemesterPicker
             return $query->get()
                 ->filter(fn (Term $t) => ! $filter || $filter($t, $get))
                 ->sortBy(fn (Term $t) => [-($t->schoolYear->starts_on?->timestamp ?? 0), array_search($t->type, TermType::cases(), true)])
-                ->map(fn (Term $t) => ['value' => $t->id, 'year' => $t->schoolYear->name, 'label' => $t->type->getLabel()])
+                ->map(fn (Term $t) => ['value' => $t->id, 'year' => $t->schoolYear->name, 'label' => $t->type->getLabel(), 'term' => $t->id])
                 ->values();
         };
     }
@@ -133,7 +156,7 @@ class YearSemesterPicker
         return fn (Get $get): Collection => collect($enrollments($get))
             ->each(fn (Enrollment $e) => $e->loadMissing('term.schoolYear'))
             ->sortBy(fn (Enrollment $e) => [-($e->term->schoolYear->starts_on?->timestamp ?? 0), array_search($e->term->type, TermType::cases(), true)])
-            ->map(fn (Enrollment $e) => ['value' => $e->id, 'year' => $e->term->schoolYear->name, 'label' => $e->term->type->getLabel()])
+            ->map(fn (Enrollment $e) => ['value' => $e->id, 'year' => $e->term->schoolYear->name, 'label' => $e->term->type->getLabel(), 'term' => $e->term_id])
             ->values();
     }
 
@@ -147,11 +170,15 @@ class YearSemesterPicker
                 fn (Builder $q, $type) => $q->whereHas($relation, fn (Builder $t) => $t->where('type', $type))));
     }
 
-    /** Table filter on the school year of a related term. */
+    /**
+     * Table filter on the school year of a related term; starts on the current school year. (The semester filter
+     * starts empty: a list mixes College semesters with full-year Pre-Nursery to Grade 10 and Senior High.)
+     */
     public static function schoolYearFilter(string $relation = 'term', string $name = 'school_year'): SelectFilter
     {
         return SelectFilter::make($name)
             ->label('School year')
+            ->default(fn () => SchoolYear::current()?->id)
             ->options(fn () => SchoolYear::query()->orderByDesc('starts_on')->pluck('name', 'id')->all())
             ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
                 fn (Builder $q, $year) => $q->whereHas($relation, fn (Builder $t) => $t->where('school_year_id', $year))));
@@ -163,7 +190,7 @@ class YearSemesterPicker
         return Term::query()->with('schoolYear')->get()
             ->filter(fn (Term $t) => ! $filter || $filter($t))
             ->sortBy(fn (Term $t) => [-($t->schoolYear->starts_on?->timestamp ?? 0), array_search($t->type, TermType::cases(), true)])
-            ->map(fn (Term $t) => ['value' => $t->id, 'year' => $t->schoolYear->name, 'label' => $t->type->getLabel()])
+            ->map(fn (Term $t) => ['value' => $t->id, 'year' => $t->schoolYear->name, 'label' => $t->type->getLabel(), 'term' => $t->id])
             ->values();
     }
 }

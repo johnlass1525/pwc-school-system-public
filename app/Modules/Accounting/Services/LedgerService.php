@@ -112,11 +112,8 @@ class LedgerService
             $rows[] = $row($a->adjusted_on, $particulars, $a->type->isCredit() ? 0 : (float) $a->amount, $a->type->isCredit() ? (float) $a->amount : 0, 8, $a->adjuster?->name);
         }
 
-        $lines = PaymentLine::query()->with('payment.receiver')
-            ->where(fn ($q) => $q->where('enrollment_id', $enrollment->id)
-                ->orWhere(fn ($q) => $q->where('kind', LineKind::Other->value)->where('term_id', $enrollment->term_id)
-                    ->whereHas('payment', fn ($p) => $p->where('student_id', $enrollment->student_id))))
-            ->get();
+        $lines = PaymentLine::query()->with('payment.receiver')->where('enrollment_id', $enrollment->id)->get()
+            ->merge($this->otherPayments($enrollment));
 
         foreach ($lines as $line) {
             $p = $line->payment;
@@ -140,6 +137,22 @@ class LedgerService
         }
 
         return $rows;
+    }
+
+    /**
+     * Non-tuition payments of the term (Other School Fees, other payments on Assessed Fees): paid when bought, so
+     * they are listed on the ledger and the assessment but do not change the term's balance.
+     *
+     * @return Collection<int, PaymentLine> oldest first, cancelled ORs included
+     */
+    public function otherPayments(Enrollment $enrollment): Collection
+    {
+        return PaymentLine::query()->with('payment.receiver')
+            ->where('kind', LineKind::Other->value)
+            ->where('term_id', $enrollment->term_id)
+            ->whereHas('payment', fn ($p) => $p->where('student_id', $enrollment->student_id))
+            ->orderBy('id')
+            ->get();
     }
 
     public static function ledgerLabel(FeeCategory $category): string

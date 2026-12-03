@@ -293,6 +293,12 @@ class EncodeGrades extends Page
             return null;
         }
 
+        // The current semester (College) or the current school year's Full year (Pre-Nursery to Grade 10, Senior High).
+        $default = Term::defaultFor($this->departmentsOf($level)[0] ?? null);
+        if ($default && $this->levelAccepts($level, $default)) {
+            return $default->id;
+        }
+
         return Term::query()->where('enrollment_open', true)
             ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))
             ->get()

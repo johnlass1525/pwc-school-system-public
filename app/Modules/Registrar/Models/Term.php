@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Policies\SetupPolicy;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[UsePolicy(SetupPolicy::class)]
 class Term extends Model
 {
-    protected $fillable = ['school_year_id', 'type', 'starts_on', 'ends_on', 'enrollment_open'];
+    protected $fillable = ['school_year_id', 'type', 'starts_on', 'ends_on', 'enrollment_open', 'is_current'];
 
     protected $with = ['schoolYear'];
 
@@ -24,7 +25,28 @@ class Term extends Model
             'starts_on' => 'date',
             'ends_on' => 'date',
             'enrollment_open' => 'boolean',
+            'is_current' => 'boolean',
         ];
+    }
+
+    /** The current semester, set with the current school year on School years. */
+    public static function current(): ?self
+    {
+        return static::query()->where('is_current', true)->first();
+    }
+
+    /**
+     * The term a school year / semester dropdown starts on: the current semester, or for Pre-Nursery to Grade 10 and
+     * Senior High (full-year enrollment) the current school year's Full year.
+     */
+    public static function defaultFor(?Department $department = null): ?self
+    {
+        if ($department && ! $department->enrollsPerSemester()) {
+            return static::query()->where('type', TermType::FullYear)
+                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->first();
+        }
+
+        return static::current();
     }
 
     public function schoolYear(): BelongsTo

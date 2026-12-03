@@ -90,7 +90,8 @@ class CurriculumSubject extends Model
     {
         return $query
             ->where('grade_level_id', $level->id)
-            ->where('term_type', $termType)
+            // A full-year load (Pre-Nursery to Grade 10, Senior High) takes every semester's subjects of the year level.
+            ->when($termType !== TermType::FullYear, fn (Builder $q) => $q->where('term_type', $termType))
             ->when($curriculum, fn (Builder $q) => $q->where('curriculum_id', $curriculum->id), fn (Builder $q) => $q->whereNull('curriculum_id'))
             ->orderBy('sort_order')
             ->orderBy('id');

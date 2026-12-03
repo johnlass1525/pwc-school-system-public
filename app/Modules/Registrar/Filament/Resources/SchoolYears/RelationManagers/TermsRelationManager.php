@@ -8,6 +8,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
@@ -30,7 +31,7 @@ class TermsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->description('Full year is for Nursery to Grade 10. Semesters and summer are for Senior High and College.')
+            ->description('Full year is for Pre-Nursery to Grade 10 and Senior High. Semesters and summer are for College. The current semester is set with the current school year (Set as current).')
             ->recordTitle(fn ($record) => $record->type->getLabel())
             ->defaultSort('id')
             ->paginated(false)
@@ -39,6 +40,7 @@ class TermsRelationManager extends RelationManager
                 TextColumn::make('starts_on')->date()->placeholder('-'),
                 TextColumn::make('ends_on')->date()->placeholder('-'),
                 ToggleColumn::make('enrollment_open')->label('Enrollment open'),
+                IconColumn::make('is_current')->label('Current semester')->boolean(),
                 TextColumn::make('enrollments_count')->counts('enrollments')->label('Enrolled'),
             ])
             ->recordActions([

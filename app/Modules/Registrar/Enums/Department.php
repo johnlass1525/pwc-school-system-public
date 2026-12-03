@@ -29,16 +29,34 @@ enum Department: string implements HasLabel
         return $state instanceof self ? $state : self::tryFrom((string) $state);
     }
 
-    /** Senior High and College enroll per semester; the rest enroll for the whole school year. */
+    /**
+     * Only College enrolls per semester. Pre-Nursery to Grade 10 and Senior High enroll for the whole school year
+     * (user decision 2026-12-03); a Senior High full-year load carries both semesters of its curriculum.
+     */
     public function enrollsPerSemester(): bool
     {
-        return in_array($this, [self::SeniorHigh, self::College], true);
+        return $this === self::College;
     }
 
     /** Senior High (strands) and College (degree programs) require a program on enrollment. */
     public function requiresProgram(): bool
     {
-        return $this->enrollsPerSemester();
+        return in_array($this, [self::SeniorHigh, self::College], true);
+    }
+
+    /**
+     * Terms a curriculum is laid out in: Senior High curricula keep their 1st and 2nd Semester lists (taken together
+     * in the full-year enrollment), College uses its semesters and summer, the rest a full-year list.
+     *
+     * @return array<int, TermType>
+     */
+    public function curriculumTermTypes(): array
+    {
+        return match ($this) {
+            self::SeniorHigh => [TermType::FirstSemester, TermType::SecondSemester],
+            self::College => array_values(array_filter(TermType::cases(), fn (TermType $t) => $t !== TermType::FullYear)),
+            default => [TermType::FullYear],
+        };
     }
 
     public function acceptsTerm(TermType $type): bool

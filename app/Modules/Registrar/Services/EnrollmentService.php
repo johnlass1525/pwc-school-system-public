@@ -172,7 +172,7 @@ class EnrollmentService
 
         return $curriculum->subjects()
             ->with(['subject', 'gradeLevel', 'prerequisites'])
-            ->where('term_type', $term->type)
+            ->when($term->type !== \App\Modules\Registrar\Enums\TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
             ->get()
             ->reject(fn (CurriculumSubject $line) => $passed->contains($line->subject_id))
             ->reject(fn (CurriculumSubject $line) => $scheduled !== null && ! $scheduled->contains($line->subject_id))

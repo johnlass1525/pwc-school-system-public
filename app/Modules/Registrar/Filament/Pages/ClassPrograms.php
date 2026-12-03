@@ -7,6 +7,7 @@ use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Enums\ClassSchedule as ClassScheduleEnum;
 use App\Modules\Registrar\Enums\OfferingType;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\ClassSchedule;
@@ -83,9 +84,7 @@ class ClassPrograms extends Page implements HasTable
     public function mount(): void
     {
         $this->form->fill([
-            'term_id' => Term::query()->where('enrollment_open', true)
-                ->whereIn('type', ['first_semester', 'second_semester', 'summer'])
-                ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))->value('id'),
+            'term_id' => Term::current()?->id,
             'component' => ClassComponent::Lec->value,
             'offering_type' => OfferingType::Regular->value,
         ]);
@@ -145,7 +144,7 @@ class ClassPrograms extends Page implements HasTable
             ->with('subject')
             ->where('curriculum_id', $get('curriculum_id'))
             ->where('grade_level_id', $get('grade_level_id'))
-            ->where('term_type', $term->type)
+            ->when($term->type !== TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
             ->when(filled($subjectTerm), fn ($q) => $q->where(fn ($q) => $q->where('term', $subjectTerm)->orWhereNull('term')))
             ->orderBy('sort_order')
             ->get()
@@ -169,7 +168,16 @@ class ClassPrograms extends Page implements HasTable
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated($reset(['curriculum_id', 'grade_level_id', 'section_id', 'subject_id']))
+                            ->afterStateUpdated(function (Get $get, Set $set) use ($reset) {
+                                $reset(['curriculum_id', 'grade_level_id', 'section_id', 'subject_id'])($set);
+                                // Senior High classes run on the full-year term; College on a semester.
+                                $department = $this->program($get)?->department;
+                                $term = $this->term($get);
+                                if ($department && (! $term || ! $department->acceptsTerm($term->type)) && ($default = Term::defaultFor($department))) {
+                                    $set('term_id', $default->id);
+                                    $set(\App\Support\Forms\YearSemesterPicker::yearField('term_id'), $default->schoolYear->name);
+                                }
+                            })
                             ->columnSpan(2),
                         Select::make('curriculum_id')
                             ->label('Curriculum year')
@@ -191,7 +199,9 @@ class ClassPrograms extends Page implements HasTable
                             ->live()
                             ->afterStateUpdated($reset(['section_id', 'subject_id'])),
                         ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id',
-                            \App\Support\Forms\YearSemesterPicker::terms(filter: fn (\App\Modules\Registrar\Models\Term $t) => $t->type !== \App\Modules\Registrar\Enums\TermType::FullYear)),
+                            \App\Support\Forms\YearSemesterPicker::terms(filter: fn (Term $t, Get $get) => ($department = $this->program($get)?->department)
+                                ? $department->acceptsTerm($t->type)
+                                : $t->type !== TermType::FullYear)),
                             fn (Select $term) => $term
                                 ->required()
                                 ->live()

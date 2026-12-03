@@ -11,7 +11,11 @@ use App\Modules\Registrar\Models\SchoolYear;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\Term;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -59,16 +63,33 @@ class SchoolYearResource extends Resource
                 TextColumn::make('starts_on')->date(),
                 TextColumn::make('ends_on')->date(),
                 IconColumn::make('is_current')->label('Current')->boolean(),
+                TextColumn::make('current_semester')->label('Current semester')
+                    ->state(fn (SchoolYear $record) => $record->is_current ? Term::current()?->type->getLabel() : null)
+                    ->badge()->placeholder('-'),
                 TextColumn::make('terms_count')->counts('terms')->label('Terms'),
             ])
             ->recordActions([
+                // The default school year and semester of every dropdown, set together.
                 Action::make('makeCurrent')
-                    ->label('Set as current')
+                    ->label(fn (SchoolYear $record) => $record->is_current ? 'Change current semester' : 'Set as current')
                     ->icon(Heroicon::OutlinedCheckCircle)
-                    ->visible(fn (SchoolYear $record) => ! $record->is_current)
                     ->authorize(fn (SchoolYear $record) => auth()->user()->can('update', $record))
-                    ->requiresConfirmation()
-                    ->action(fn (SchoolYear $record) => $record->makeCurrent()),
+                    ->modalHeading(fn (SchoolYear $record) => "Current school year and semester: {$record->name}")
+                    ->modalDescription('Every school year and semester dropdown starts on these. Pre-Nursery to Grade 10 and Senior High start on this school year\'s Full year.')
+                    ->schema([
+                        Select::make('term_id')
+                            ->label('Current semester')
+                            ->options(fn (SchoolYear $record) => $record->terms()->where('type', '!=', TermType::FullYear)->get()
+                                ->sortBy(fn (Term $t) => array_search($t->type, TermType::cases(), true))
+                                ->mapWithKeys(fn (Term $t) => [$t->id => $t->type->getLabel()])->all())
+                            ->default(fn (SchoolYear $record) => ($record->is_current ? Term::current()?->id : null)
+                                ?? $record->terms()->where('type', TermType::FirstSemester)->value('id'))
+                            ->required(fn (SchoolYear $record) => $record->terms()->where('type', '!=', TermType::FullYear)->exists()),
+                    ])
+                    ->action(function (SchoolYear $record, array $data) {
+                        $record->makeCurrent(filled($data['term_id'] ?? null) ? Term::query()->find($data['term_id']) : null);
+                        Notification::make()->success()->title("Current: {$record->name}".(($t = Term::current()) ? " {$t->type->getLabel()}" : ''))->send();
+                    }),
                 EditAction::make(),
             ]);
     }

@@ -30,7 +30,7 @@ class TuitionFeesTest extends RegistrarTestCase
         $curriculum = \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $program->id)->first()
             ?? $this->curriculum($this->level($level), $termType, [$program->code.' 101'], $program);
         $s = $existing ?? Student::factory()->create(['curriculum_id' => $curriculum->id, 'program_id' => $program->id, ...$student]);
-        $e = app(EnrollmentService::class)->enroll($s, $term ?? $this->firstSem, $this->level($level), $program);
+        $e = app(EnrollmentService::class)->enroll($s, $term ?? ($this->level($level)->department->enrollsPerSemester() ? $this->firstSem : $this->fullYear), $this->level($level), $program);
 
         return collect(app(AssessmentService::class)->compute($e)['lines'])->filter(fn ($l) => $l['category'] === FeeCategory::Tuition)
             ->mapWithKeys(fn ($l) => [$l['description'] => $l['amount']])->all();
@@ -73,11 +73,8 @@ class TuitionFeesTest extends RegistrarTestCase
         $this->assertSame(['Tuition' => 36301.0], $this->charged($stem, 'G11', TermType::FirstSemester));
         $this->assertSame(['Tuition' => 16037.0], $this->charged($stem, 'G11', TermType::FirstSemester, ['public_school' => true]));
 
-        // Senior High tuition is yearly: the 2nd semester of the same school year has none (once assessed in the 1st).
+        // Senior High enrolls once for the full year, so its yearly tuition is charged once.
         $student = Student::query()->where('public_school', false)->whereHas('enrollments', fn ($q) => $q->where('grade_level_id', $this->level('G11')->id))->first();
-        app(AssessmentService::class)->assess($student->enrollments()->first(), null);
-        $second = $this->year->terms()->create(['type' => TermType::SecondSemester, 'enrollment_open' => true]);
-        $this->curriculum($this->level('G11'), TermType::SecondSemester, ['STEM 102'], $stem, \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $stem->id)->first());
-        $this->assertSame([], $this->charged($stem, 'G11', TermType::SecondSemester, term: $second, existing: $student));
+        $this->assertSame(TermType::FullYear, $student->enrollments()->sole()->term->type);
     }
 }

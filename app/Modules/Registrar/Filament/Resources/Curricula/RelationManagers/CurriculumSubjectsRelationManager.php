@@ -74,8 +74,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
     {
         $department = $this->curriculum()->program->department;
 
-        return collect(TermType::cases())
-            ->filter(fn (TermType $t) => $department->acceptsTerm($t))
+        return collect($department->curriculumTermTypes())
             ->mapWithKeys(fn (TermType $t) => [$t->value => ProspectusService::termLabel($t)])
             ->all();
     }

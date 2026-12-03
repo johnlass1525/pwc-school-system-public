@@ -52,7 +52,7 @@ class BedMiscFeesTest extends RegistrarTestCase
         $this->assertSame($this->listTotal('Grade 7'), $this->miscCharged('G7', TermType::FullYear, $this->fullYear));
 
         // Grade 11: the regular list, or the (Public) list for a public school student.
-        $this->assertSame(10781.0 - 1000.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, [], $techPro));
-        $this->assertSame(5710.0, $this->miscCharged('G11', TermType::FirstSemester, $this->firstSem, ['public_school' => true], $techPro));
+        $this->assertSame(10781.0 - 1000.0, $this->miscCharged('G11', TermType::FirstSemester, $this->fullYear, [], $techPro));
+        $this->assertSame(5710.0, $this->miscCharged('G11', TermType::FirstSemester, $this->fullYear, ['public_school' => true], $techPro));
     }
 }

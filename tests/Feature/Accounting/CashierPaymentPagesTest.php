@@ -47,11 +47,12 @@ class CashierPaymentPagesTest extends RegistrarTestCase
     }
 
     /** BSIT 1st year assessed 6,000: downpayment 1,000, Midterm 2,500 (Aug 1, past), Finals 2,500 (Mar 1, not yet due). */
-    private function assessed(): Enrollment
+    private function assessed(?Student $student = null): Enrollment
     {
         $bsit = $this->program('BSIT', Department::College);
         $curriculum = $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['ITCC 001'], $bsit);
-        $enrollment = app(EnrollmentService::class)->enroll(Student::factory()->create(['curriculum_id' => $curriculum->id]), $this->firstSem, $this->level('COL1'), $bsit);
+        $student?->update(['curriculum_id' => $curriculum->id]);
+        $enrollment = app(EnrollmentService::class)->enroll($student ?? Student::factory()->create(['curriculum_id' => $curriculum->id]), $this->firstSem, $this->level('COL1'), $bsit);
         Fee::query()->create(['school_year_id' => $this->year->id, 'category' => FeeCategory::Miscellaneous, 'basis' => FeeBasis::Fixed, 'name' => 'School fees', 'amount' => 6000]);
         $scheme = PaymentScheme::query()->create([
             'school_year_id' => $this->year->id, 'name' => 'Installment', 'downpayment' => 1000,
@@ -128,7 +129,7 @@ class CashierPaymentPagesTest extends RegistrarTestCase
 
         $page = Livewire::test(OtherSchoolFees::class)
             ->fillForm(['student_id' => $student->id])
-            ->assertSet('data.school_year_id', $this->year->id)
+            ->assertSet('data.term_id', $this->firstSem->id)   // no year level on file: the current semester
             ->set('data.items', ['a' => ['fee_id' => null, 'quantity' => 2, 'amount' => null], 'b' => ['fee_id' => null, 'quantity' => 1, 'amount' => null]])
             ->set('data.items.a.fee_id', $book->id)
             ->assertSet('data.items.a.amount', '2167.00')   // list price × 2
@@ -143,11 +144,35 @@ class CashierPaymentPagesTest extends RegistrarTestCase
         $this->assertSame('2517.00', $payment->total);
         $this->assertSame([['Books-G7 Science x2', '2167.00'], ['Bus Service', '350.00']],
             $payment->lines->map(fn ($l) => [$l->description, $l->amount])->all());
-        $this->assertTrue($payment->lines->every(fn ($l) => $l->kind === LineKind::Other));
+        $this->assertTrue($payment->lines->every(fn ($l) => $l->kind === LineKind::Other && $l->term_id === $this->firstSem->id));
 
         // A fee of another school year's list can't be paid with this year's list.
         $this->expectException(ValidationException::class);
-        app(OtherSchoolFeeService::class)->pay($student, $this->year->id, $this->receipt('X-9'), [['fee_id' => $old->id, 'quantity' => 1, 'amount' => 50]]);
+        app(OtherSchoolFeeService::class)->pay($student, $this->firstSem, $this->receipt('X-9'), [['fee_id' => $old->id, 'quantity' => 1, 'amount' => 50]]);
+    }
+
+    public function test_other_fees_paid_show_on_the_ledger_and_the_assessment(): void
+    {
+        $student = Student::factory()->create(['grade_level_id' => $this->level('COL1')->id]);
+        $id = Fee::query()->create(['school_year_id' => $this->year->id, 'category' => FeeCategory::OtherSchoolFee, 'basis' => FeeBasis::Fixed, 'name' => 'School ID', 'amount' => 150, 'pay_at_cashier' => true]);
+
+        // Paid before enrolling, with no semester given: it still belongs to the default semester for the level.
+        app(PaymentService::class)->record($student, $this->receipt('B-1'), 0, null, [['description' => 'Publication', 'amount' => 100]]);
+        app(OtherSchoolFeeService::class)->pay($student, $this->firstSem, $this->receipt('B-2'), [['fee_id' => $id->id, 'quantity' => 1, 'amount' => 150]]);
+        $this->assertSame([$this->firstSem->id], Payment::query()->with('lines')->get()->flatMap->lines->pluck('term_id')->unique()->values()->all());
+
+        $enrollment = $this->assessed($student);
+        $ledger = collect(app(LedgerService::class)->entries($enrollment));
+        $this->assertSame([100.0, 150.0], $ledger->whereIn('particulars', ['Publication', 'School ID'])->pluck('debit')->sort()->values()->all());
+        $this->assertTrue($ledger->contains(fn ($r) => str_starts_with($r['particulars'], 'B-2 School ID') && $r['credit'] === 150.0));
+        $this->assertSame(4500.0 + 1500.0, app(LedgerService::class)->account($enrollment)['balance']); // not part of the balance
+
+        $this->actingAs($this->userWithRole('accountant'));
+        Livewire::withQueryParams(['student' => $student->id])->test(\App\Modules\Accounting\Filament\Pages\Assessment::class)
+            ->assertSee('Other fees paid this term')
+            ->assertSee('B-2')
+            ->assertSee('School ID')
+            ->assertSee('Publication');
     }
 
     public function test_pages_are_for_cashiers(): void

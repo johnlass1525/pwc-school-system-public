@@ -5,13 +5,15 @@ namespace App\Modules\Accounting\Services;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\Payment;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Other School Fees (Payment menu): fees paid at the cashier when needed (books, uniforms, tours, IDs...), picked
- * from the school year's list of other school fees marked "paid at the cashier". One OR for several fees.
+ * from the school year's list of other school fees marked "paid at the cashier". One OR for several fees, recorded
+ * for a school year and semester (Full year for Pre-Nursery to Grade 10 and Senior High).
  */
 class OtherSchoolFeeService
 {
@@ -36,16 +38,16 @@ class OtherSchoolFeeService
     }
 
     /**
-     * Record one OR for the chosen fees.
+     * Record one OR for the chosen fees, for the given school year and semester (its list of other school fees).
      *
      * @param  array<string, mixed>  $receipt  or_no, paid_on, method, payer, check / card details, remarks
      * @param  array<int, array{fee_id: mixed, quantity: mixed, amount: mixed}>  $items
      *
      * @throws ValidationException
      */
-    public function pay(Student $student, int $schoolYearId, array $receipt, array $items): Payment
+    public function pay(Student $student, Term $term, array $receipt, array $items): Payment
     {
-        $list = $this->list($schoolYearId)->keyBy('id');
+        $list = $this->list($term->school_year_id)->keyBy('id');
         $lines = [];
         foreach (array_values($items) as $i => $item) {
             $fee = $list->get((int) ($item['fee_id'] ?? 0));
@@ -64,6 +66,6 @@ class OtherSchoolFeeService
             throw ValidationException::withMessages(['items' => 'Add at least one fee.']);
         }
 
-        return $this->payments->record($student, $receipt, 0, null, $lines);
+        return $this->payments->record($student, $receipt, 0, $term->id, $lines);
     }
 }

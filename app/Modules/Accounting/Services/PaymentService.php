@@ -65,7 +65,11 @@ class PaymentService
             // Lock the student so two cashiers can't both pay off the same balance.
             Student::query()->whereKey($student->id)->lockForUpdate()->first();
             $lines = $onAccount > 0 ? $this->allocate($student, $onAccount, $termId) : [];
-            $itemTermId = $termId ?? Enrollment::query()->where('student_id', $student->id)->latest('id')->value('term_id');
+            // Non-tuition items always belong to a semester, so they show on that term's ledger and assessment:
+            // the one paid for, else the student's latest enrollment, else the default term for the student's level.
+            $itemTermId = $termId
+                ?? Enrollment::query()->where('student_id', $student->id)->latest('id')->value('term_id')
+                ?? Term::defaultFor($student->gradeLevel?->department)?->id;
 
             $payment = Payment::query()->create([
                 'or_no' => trim((string) $data['or_no']),
