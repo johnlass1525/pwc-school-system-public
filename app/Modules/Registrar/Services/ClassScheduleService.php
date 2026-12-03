@@ -50,6 +50,59 @@ class ClassScheduleService
     }
 
     /**
+     * A section used again in the term's school year (sections are kept per school year): itself when it belongs
+     * there, else the one with the same name, year level and course there, else a new one like it (same type,
+     * adviser and capacity).
+     *
+     * @return array{0: Section, 1: bool} the section, and whether it was created
+     */
+    public function sectionInYear(Section $section, Term $term): array
+    {
+        if ($section->school_year_id === $term->school_year_id) {
+            return [$section, false];
+        }
+
+        $existing = Section::query()
+            ->where('school_year_id', $term->school_year_id)
+            ->where('grade_level_id', $section->grade_level_id)
+            ->where('name', $section->name)
+            ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $section->program_id))
+            ->first();
+        if ($existing) {
+            return [$existing, false];
+        }
+
+        return [Section::query()->create([
+            'school_year_id' => $term->school_year_id,
+            'grade_level_id' => $section->grade_level_id,
+            'program_id' => $section->program_id,
+            'name' => $section->name,
+            'is_block' => $section->is_block,
+            'adviser_name' => $section->adviser_name,
+            'capacity' => $section->capacity,
+        ]), true];
+    }
+
+    /**
+     * Sections of a year level (and course) from every school year, one per name: the term's school year's own
+     * when it has one, else the latest. For the Class programs dropdown, so a section can be used again.
+     *
+     * @return Collection<int, Section> by name
+     */
+    public function reusableSections(Term $term, int $gradeLevelId, ?int $programId): Collection
+    {
+        return Section::query()->with('schoolYear')
+            ->where('grade_level_id', $gradeLevelId)
+            ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $programId))
+            ->get()
+            ->groupBy(fn (Section $s) => mb_strtolower(trim($s->name)))
+            ->map(fn (Collection $same) => $same->firstWhere('school_year_id', $term->school_year_id)
+                ?? $same->sortByDesc(fn (Section $s) => $s->schoolYear?->starts_on?->timestamp ?? 0)->first())
+            ->sortBy('name')
+            ->values();
+    }
+
+    /**
      * How much of the curriculum's year level and semester the section's class program covers: subject codes
      * scheduled and still missing (a block section needs them all).
      *

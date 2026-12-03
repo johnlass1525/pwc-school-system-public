@@ -92,6 +92,34 @@ class CopyClassProgramsTest extends RegistrarTestCase
         app(ClassProgramCopyService::class)->copy($this->firstSem, $second);
     }
 
+    public function test_class_programs_lists_sections_of_every_school_year_and_reuses_them(): void
+    {
+        $form = [
+            'program_id' => $this->bsitA->program_id, 'curriculum_id' => \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $this->bsitA->program_id)->value('id'),
+            'grade_level_id' => $this->level('COL1')->id, 'term_id_year' => '2027-2028', 'term_id' => $this->nextFirst->id,
+        ];
+
+        // 2027-2028 has no sections yet: last year's BSIT 1-A is offered.
+        $page = Livewire::test(\App\Modules\Registrar\Filament\Pages\ClassPrograms::class)
+            ->fillForm($form)
+            ->assertFormFieldExists('section_id', fn ($field) => $field->getOptions() === [$this->bsitA->id => 'BSIT 1-A (Block) · from 2026-2027']);
+
+        $page->fillForm([...$form, 'section_id' => $this->bsitA->id, 'subject_id' => Subject::query()->where('code', 'ITCC 001')->value('id'),
+            'offering_type' => 'regular', 'days' => ['T'], 'time_from' => '13:00', 'time_to' => '14:00'])
+            ->call('add')
+            ->assertHasNoFormErrors();
+
+        // The same section now exists in 2027-2028 (type, adviser and capacity kept) and holds the schedule.
+        $reused = Section::query()->where('school_year_id', $this->nextFirst->school_year_id)->where('name', 'BSIT 1-A')->sole();
+        $this->assertSame([true, 'Ms. Cruz', 35], [$reused->is_block, $reused->adviser_name, $reused->capacity]);
+        $this->assertSame($reused->id, ClassSchedule::query()->where('term_id', $this->nextFirst->id)->sole()->section_id);
+        $page->assertSet('data.section_id', $reused->id);
+
+        // Now listed as this school year's own (no "from"), once.
+        $page->fillForm($form)
+            ->assertFormFieldExists('section_id', fn ($field) => $field->getOptions() === [$reused->id => 'BSIT 1-A (Block)']);
+    }
+
     public function test_page_suggests_the_next_school_year_and_copies(): void
     {
         Livewire::test(CopyClassPrograms::class)

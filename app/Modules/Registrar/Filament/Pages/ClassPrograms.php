@@ -255,11 +255,14 @@ class ClassPrograms extends Page implements HasTable
                         Select::make('section_id')
                             ->label('Section')
                             ->placeholder('Select / enter new')
+                            // Sections of every school year, so one can be used again; an older one is set up for this
+                            // school year when its first schedule is added.
                             ->options(fn (Get $get) => ($term = $this->term($get)) && $get('grade_level_id')
-                                ? Section::query()->where('school_year_id', $term->school_year_id)->where('grade_level_id', $get('grade_level_id'))
-                                    ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $get('program_id')))
-                                    ->orderBy('name')->get()->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->typeLabel()})"])
+                                ? app(ClassScheduleService::class)->reusableSections($term, (int) $get('grade_level_id'), $get('program_id') ? (int) $get('program_id') : null)
+                                    ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->typeLabel()})"
+                                        .($s->school_year_id !== $term->school_year_id ? " · from {$s->schoolYear?->name}" : '')])
                                 : [])
+                            ->helperText('Sections of every school year are listed. One from another year is reused for this school year when you add a schedule.')
                             ->live(),
                         TextInput::make('new_section')
                             ->label('New section name')
@@ -358,7 +361,10 @@ class ClassPrograms extends Page implements HasTable
 
         $term = Term::query()->findOrFail($data['term_id']);
         $sectionId = $data['section_id'] ?? null;
-        if (! $sectionId) {
+        if ($sectionId) {
+            // A section from another school year: the same section in this school year (created on first use).
+            $sectionId = $service->sectionInYear(Section::query()->findOrFail($sectionId), $term)[0]->id;
+        } else {
             if (blank($data['new_section'] ?? null)) {
                 throw ValidationException::withMessages(['data.new_section' => 'Choose a section or type a new section name.']);
             }

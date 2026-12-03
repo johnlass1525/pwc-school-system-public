@@ -3,7 +3,6 @@
 namespace App\Modules\Registrar\Services;
 
 use App\Modules\Registrar\Models\ClassSchedule;
-use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +55,7 @@ class ClassProgramCopyService
             foreach ($source as $schedule) {
                 $sectionId = $schedule->section_id;
                 if (! isset($targets[$sectionId])) {
-                    [$targets[$sectionId], $created] = $this->targetSection($schedule->section, $to);
+                    [$targets[$sectionId], $created] = $this->schedules->sectionInYear($schedule->section, $to);
                     $report[$created ? 'sections_created' : 'sections_reused']++;
                 }
 
@@ -84,29 +83,5 @@ class ClassProgramCopyService
 
             return $report;
         });
-    }
-
-    /** @return array{0: Section, 1: bool} the section to use in the target school year, and whether it was created */
-    private function targetSection(Section $section, Term $to): array
-    {
-        $existing = Section::query()
-            ->where('school_year_id', $to->school_year_id)
-            ->where('grade_level_id', $section->grade_level_id)
-            ->where('name', $section->name)
-            ->where(fn ($q) => $q->whereNull('program_id')->orWhere('program_id', $section->program_id))
-            ->first();
-        if ($existing) {
-            return [$existing, false];
-        }
-
-        return [Section::query()->create([
-            'school_year_id' => $to->school_year_id,
-            'grade_level_id' => $section->grade_level_id,
-            'program_id' => $section->program_id,
-            'name' => $section->name,
-            'is_block' => $section->is_block,
-            'adviser_name' => $section->adviser_name,
-            'capacity' => $section->capacity,
-        ]), true];
     }
 }
