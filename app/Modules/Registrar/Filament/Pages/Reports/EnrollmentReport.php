@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Pages\Reports;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Registrar\Filament\Pages\Concerns\PrintsEnrollmentReport;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
@@ -11,10 +12,15 @@ use App\Support\Filament\InSidebarSection;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
+use Filament\Support\Contracts\HasLabel;
+use Filament\Tables\Columns\Column;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 /**
@@ -25,6 +31,7 @@ abstract class EnrollmentReport extends Page implements HasTable
 {
     use InSidebarSection;
     use InteractsWithTable;
+    use PrintsEnrollmentReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
@@ -33,6 +40,58 @@ abstract class EnrollmentReport extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         return $schema->components([EmbeddedTable::make()]);
+    }
+
+    /**
+     * Print what the table shows: its visible columns and every row matching the filters and search (not only this
+     * page), in its order, under the group titles; the active filters are the subtitle.
+     *
+     * @return array<string, mixed>
+     */
+    protected function printPayload(): array
+    {
+        $table = $this->getTable();
+        $columns = collect($table->getVisibleColumns())->values();
+        $group = $table->getGrouping();
+
+        $rows = $this->getFilteredSortedTableQuery()->get()
+            ->map(fn (Model $record) => [
+                'group' => $group ? trim(strip_tags((string) $group->getTitle($record))) : null,
+                'cells' => $columns->map(fn (Column $column) => self::cellText($column->record($record)))->all(),
+            ]);
+        if ($group) {
+            $rows = $rows->sortBy('group'); // keep each group's rows together, in table order
+        }
+
+        return [
+            'subtitle' => collect($table->getFilters())->flatMap(fn ($filter) => $filter->getIndicators())
+                ->map(fn ($indicator) => strip_tags((string) $indicator->getLabel()))->implode(' · '),
+            'columns' => $columns->map(fn (Column $column) => strip_tags((string) $column->getLabel()))->all(),
+            'rows' => $rows->values()->all(),
+        ];
+    }
+
+    /** A cell as plain text: formatted like the table (labels, dates), lists one per line, "-" when empty. */
+    private static function cellText(Column $column): string
+    {
+        $state = $column->getState();
+        $values = $state instanceof Collection ? $state : collect(is_array($state) ? $state : [$state]);
+
+        $text = $values->map(function ($value) use ($column) {
+            if ($value === null || $value === '') {
+                return '';
+            }
+            $formatted = $column instanceof TextColumn ? $column->formatState($value) : $value;
+
+            return trim(strip_tags((string) match (true) {
+                $formatted instanceof HasLabel => $formatted->getLabel(),
+                $formatted instanceof \BackedEnum => $formatted->value,
+                $formatted instanceof \DateTimeInterface => $formatted->format('M j, Y'),
+                default => $formatted,
+            }));
+        })->filter(fn (string $v) => $v !== '')->implode("\n");
+
+        return $text !== '' ? $text : '-';
     }
 
     public static function canAccess(): bool

@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Pages\Reports;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Registrar\Filament\Pages\Concerns\PrintsEnrollmentReport;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Services\EnrollmentReportService;
 use App\Support\Filament\InSidebarSection;
@@ -18,6 +19,7 @@ use UnitEnum;
 class PreviousSchoolSummary extends Page
 {
     use InSidebarSection;
+    use PrintsEnrollmentReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
@@ -52,10 +54,19 @@ class PreviousSchoolSummary extends Page
                     ->options(fn () => SchoolYear::query()->orderByDesc('starts_on')->pluck('name', 'id')->all())
                     ->live(),
             ]),
-            View::make('registrar::reports.previous-schools')->viewData(fn () => [
-                'rows' => app(EnrollmentReportService::class)->previousSchools(($year = $this->data['school_year_id'] ?? null) ? (int) $year : null),
-            ]),
+            View::make('registrar::reports.previous-schools')->viewData(fn () => $this->summaryData()),
         ]);
+    }
+
+    /** @return array<string, mixed> the view's data for the chosen filters */
+    private function summaryData(): array
+    {
+        return ['rows' => app(EnrollmentReportService::class)->previousSchools(($year = $this->data['school_year_id'] ?? null) ? (int) $year : null)];
+    }
+
+    protected function printPayload(): array
+    {
+        return ['subtitle' => ($y = SchoolYear::query()->whereKey($this->data['school_year_id'] ?? 0)->value('name')) ? 'Admitted in '.$y : 'All students', 'view' => 'registrar::reports.previous-schools', 'data' => $this->summaryData()];
     }
 
     public function content(Schema $schema): Schema

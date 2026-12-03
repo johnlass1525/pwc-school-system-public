@@ -2,6 +2,7 @@
 
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
+use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
@@ -14,6 +15,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('checklist/{student}', [DocumentController::class, 'checklist'])->name('checklist');
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
+    Route::get('enrollment-report/{token}', [EnrollmentReportController::class, 'show'])->whereUuid('token')->name('enrollment-report');
 });
 
 // Fees & Assessment printouts.
