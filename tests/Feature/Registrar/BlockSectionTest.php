@@ -93,20 +93,20 @@ class BlockSectionTest extends RegistrarTestCase
         $changes = app(ChangeOfSubjectsService::class);
         $nstp = Subject::query()->where('code', 'NSTP 001')->firstOrFail();
 
-        // Add subjects: only non-block sections, and ITCC 001 (block section only) is not offered.
-        $this->assertSame([$this->open->id], array_keys($changes->sectionOptions($enrollment, $nstp)));
-        $this->assertSame(['NSTP 001'], Subject::query()->whereIn('id', array_keys($changes->subjectOptions($enrollment, $this->curriculum, false)))->pluck('code')->all());
-        try {
-            $changes->add($enrollment, $nstp, $this->block, 'Back subject');
-            $this->fail('Irregular student added a subject in a block section');
-        } catch (ValidationException $e) {
-            $this->assertStringContainsString('non-block section', $e->errors()['section_id'][0]);
-        }
-        $this->assertSame($this->open->id, $changes->add($enrollment, $nstp, $this->open, 'Back subject')->effectiveSectionId());
+        // Add subjects (user decision 2026-12-03): any section, block or non-block, for irregular students too.
+        $this->assertEqualsCanonicalizing([$this->block->id, $this->open->id], array_keys($changes->sectionOptions($enrollment, $nstp)));
+        $this->assertSame('BSIT 1-A (Block) · M-W 10:00 AM - 11:00 AM', $changes->sectionOptions($enrollment, $nstp)[$this->block->id]);
+        $this->assertSame(['ITCC 001', 'NSTP 001'], Subject::query()->whereIn('id', array_keys($changes->subjectOptions($enrollment, $this->curriculum, false)))->orderBy('code')->pluck('code')->all());
+        $this->assertSame($this->block->id, $changes->add($enrollment, $nstp, $this->block, 'Back subject')->effectiveSectionId());
 
-        // A block-load student still sees every section offering the subject.
-        $blockEnrollment = $service->enroll(Student::factory()->create(), $this->firstSem, $this->level('COL1'), $this->curriculum->program, $this->block);
-        $this->assertEqualsCanonicalizing([$this->block->id, $this->open->id], array_keys($changes->sectionOptions($blockEnrollment, $nstp)));
+        // "Show all subjects" lists other courses' subjects scheduled in any section.
+        $bsed = $this->program('BSEd', Department::College);
+        $bsedCurriculum = $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['GE1'], $bsed);
+        $bsedBlock = $this->section($this->level('COL1'), 'BSEd 1-A', $bsed);
+        app(ClassScheduleService::class)->save(['term_id' => $this->firstSem->id, 'section_id' => $bsedBlock->id, 'subject_id' => $this->subjectId('GE1'),
+            'curriculum_id' => $bsedCurriculum->id, 'days' => ['F'], 'time_from' => '08:00', 'time_to' => '09:00', 'offering_type' => 'regular']);
+        $all = Subject::query()->whereIn('id', array_keys($changes->subjectOptions($enrollment, null, true)))->orderBy('code')->pluck('code')->all();
+        $this->assertSame(['GE1', 'ITCC 001'], $all);
     }
 
     public function test_class_programs_marks_new_sections_and_shows_coverage(): void
