@@ -52,9 +52,12 @@ class EnrollmentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+    protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
     protected static ?int $navigationSort = 10;
+
+    /** The enrollments list, named as on the old system's menu. */
+    protected static ?string $navigationLabel = 'Advise a student';
 
     /** @return Collection<int, string> term id => "2026-2027 1st Semester", newest first */
     public static function termOptions(): Collection

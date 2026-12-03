@@ -27,6 +27,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 /**
  * Fee adjustment types (old "List of fee adjustment"): the discounts and scholarships chosen on Fee adjustments,
@@ -34,13 +35,17 @@ use UnitEnum;
  */
 class EducationalAssistanceResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = EducationalAssistance::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedGift;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Fee maintenance';
+    protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
+
+    /** In the Fee maintenance dropdown of the Fees & Assessment menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Fee maintenance';
 
     protected static ?int $navigationSort = 40;
 

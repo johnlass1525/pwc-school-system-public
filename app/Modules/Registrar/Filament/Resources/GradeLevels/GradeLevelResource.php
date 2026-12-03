@@ -20,9 +20,11 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 class GradeLevelResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = GradeLevel::class;
@@ -31,7 +33,10 @@ class GradeLevelResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar setup';
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Registrar setup';
 
     protected static ?int $navigationSort = 20;
 

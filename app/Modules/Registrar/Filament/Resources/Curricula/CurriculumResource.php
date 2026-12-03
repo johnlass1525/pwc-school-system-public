@@ -35,10 +35,12 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 /** Curriculum versions (prospectus) for Senior High strands and College programs. */
 class CurriculumResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = Curriculum::class;
@@ -49,7 +51,10 @@ class CurriculumResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar setup';
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Registrar setup';
 
     protected static ?int $navigationSort = 35;
 

@@ -30,17 +30,22 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 /** Cash and installment plans: tuition discount and installment due dates per school year. */
 class PaymentSchemeResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = PaymentScheme::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Fee maintenance';
+    protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
+
+    /** In the Fee maintenance dropdown of the Fees & Assessment menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Fee maintenance';
 
     protected static ?int $navigationSort = 30;
 

@@ -24,16 +24,21 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 class SchoolYearResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = SchoolYear::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar setup';
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Registrar setup';
 
     protected static ?int $navigationSort = 10;
 

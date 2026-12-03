@@ -34,7 +34,7 @@ class CopyClassPrograms extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentDuplicate;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+    protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
     protected static ?int $navigationSort = 26;
 

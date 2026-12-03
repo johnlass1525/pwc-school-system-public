@@ -41,9 +41,9 @@ class FacultySubjects extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+    protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 26;
+    protected static ?int $navigationSort = 27;
 
     protected static ?string $navigationLabel = 'Subjects faculty can teach';
 

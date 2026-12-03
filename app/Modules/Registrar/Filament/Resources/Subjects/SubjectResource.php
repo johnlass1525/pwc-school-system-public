@@ -27,16 +27,21 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 class SubjectResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = Subject::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar setup';
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Registrar setup';
 
     protected static ?int $navigationSort = 40;
 

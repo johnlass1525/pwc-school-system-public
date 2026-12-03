@@ -62,7 +62,7 @@ class ClassPrograms extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+    protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
     protected static ?int $navigationSort = 25;
 

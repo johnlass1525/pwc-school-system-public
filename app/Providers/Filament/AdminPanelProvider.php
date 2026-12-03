@@ -49,9 +49,8 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 NavigationGroup::make('Admission'),
                 NavigationGroup::make('Fees & Assessment'),
-                NavigationGroup::make('Fee maintenance')->collapsed(),
+                NavigationGroup::make('Enrollment'),
                 NavigationGroup::make('Registrar'),
-                NavigationGroup::make('Registrar setup')->collapsed(),
                 NavigationGroup::make('HR'),
                 NavigationGroup::make('HR setup')->collapsed(),
                 NavigationGroup::make('Payroll'),

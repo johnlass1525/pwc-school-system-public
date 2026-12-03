@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Support\Filament;
+
+use Filament\Navigation\NavigationItem;
+use Filament\Support\Icons\Heroicon;
+
+/**
+ * Sidebar dropdowns (sub modules) inside a menu, like Edtr: click to open or close, open while one of their pages is
+ * shown, pages listed without tree dots (the shared sidebar section view, turned on by data-sidebar-section).
+ * A page joins one by setting $navigationGroup and $navigationParentItem and using InSidebarSection.
+ */
+final class SidebarSection
+{
+    /** @var array<string, array{group: string, icon: Heroicon, sort: int}> dropdown label => its menu, icon and place */
+    public const SECTIONS = [
+        'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
+        'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
+        'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
+    ];
+
+    /** The dropdown's own menu item; its pages are added under it by Filament (one copy is kept, the rest dropped). */
+    public static function parent(string $label): NavigationItem
+    {
+        $section = self::SECTIONS[$label];
+
+        return NavigationItem::make($label)
+            ->group($section['group'])
+            ->icon($section['icon'])
+            ->extraAttributes(['data-sidebar-section' => str($label)->slug()->value()])
+            ->sort($section['sort']);
+    }
+}

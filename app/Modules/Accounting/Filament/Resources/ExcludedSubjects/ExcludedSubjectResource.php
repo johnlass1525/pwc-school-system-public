@@ -23,17 +23,22 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 /** Excluded subjects in fee assessment: their units are not charged tuition. */
 class ExcludedSubjectResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     protected static ?string $model = FeeExcludedSubject::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedNoSymbol;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Fee maintenance';
+    protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
+
+    /** In the Fee maintenance dropdown of the Fees & Assessment menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Fee maintenance';
 
     protected static ?int $navigationSort = 20;
 

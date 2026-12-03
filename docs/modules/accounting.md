@@ -6,7 +6,7 @@ Code: `app/Modules/Accounting`, migrations: `database/migrations/accounting`, te
 1. **Admission → Registration**: create the student, with course and curriculum.
 2. **Downpayment or promissory note (PN)**: the cashier takes the downpayment on **Payment**, choosing the term
    ("downpayment before enrollment"), or a **Promissory note** is filed for the term.
-3. **Registrar → Enrollments**: enroll. Enrollment is refused without a downpayment of at least the smallest scheme
+3. **Enrollment → Advise a student**: enroll. Enrollment is refused without a downpayment of at least the smallest scheme
    downpayment of the school year (2,500.00 for 2026-2027), or an active PN for that term. The enrollment form shows
    the status. On enrolling, the term's downpayments move onto the new enrollment's account.
 4. **Assessment**: assess the enrollment. Print the **Certification of Registration** (the assessment printout).
@@ -16,7 +16,7 @@ The rule is `config('fees.require_downpayment')` (env `FEES_REQUIRE_DOWNPAYMENT`
 except in tests/Feature/Accounting/EnrollmentFlowTest.php).
 
 ## Pages
-The sidebar has two groups right after **Admission**, following the old system's menu:
+The sidebar has the **Fees & Assessment** menu right after **Admission**, following the old system's menu. **Fee maintenance** (Fees, Excluded subjects, Payment schemes, Fee adjustment types) is a dropdown inside it, like Payment, no longer a menu of its own (user request 2026-12-03; `App\Support\Filament\SidebarSection`). The pages:
 
 **Fees & Assessment > Payment** is a dropdown (a sub module, styled like Edtr: click to open or close, open while one of its pages is shown, pages listed without tree dots) with its pages in the old system's PAYMENT order (user decisions 2026-12-02, `App\Modules\Accounting\Filament\PaymentMenu`; the dropdown is the shared sidebar section view, turned on by the `data-sidebar-section` attribute):
 

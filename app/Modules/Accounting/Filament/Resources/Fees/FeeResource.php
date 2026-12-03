@@ -40,6 +40,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+use App\Support\Filament\InSidebarSection;
 
 /**
  * Fee maintenance, set up per course / strand: pick the school year and course, then keep its own list of
@@ -48,6 +49,7 @@ use UnitEnum;
  */
 class FeeResource extends Resource
 {
+    use InSidebarSection;
     use ChecksPageAccess;
 
     /** Course filter value for fees without a course (the default list). */
@@ -60,7 +62,10 @@ class FeeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Fee maintenance';
+    protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
+
+    /** In the Fee maintenance dropdown of the Fees & Assessment menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Fee maintenance';
 
     protected static ?int $navigationSort = 10;
 

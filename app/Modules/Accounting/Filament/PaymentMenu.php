@@ -2,8 +2,8 @@
 
 namespace App\Modules\Accounting\Filament;
 
+use App\Support\Filament\SidebarSection;
 use Filament\Navigation\NavigationItem;
-use Filament\Support\Icons\Heroicon;
 
 /**
  * Fees & Assessment > Payment: a menu with its pages listed under it, like the old system's PAYMENT tree
@@ -34,12 +34,8 @@ final class PaymentMenu
 
     public static function parent(): NavigationItem
     {
-        // data-sidebar-section: shown as a dropdown (sub module) like Edtr, its pages listed without tree dots.
-        return NavigationItem::make(self::LABEL)
-            ->group(self::GROUP)
-            ->icon(Heroicon::OutlinedBanknotes)
-            ->extraAttributes(['data-sidebar-section' => 'payment'])
-            ->sort(20);
+        // A dropdown (sub module) like Edtr, its pages listed without tree dots.
+        return SidebarSection::parent(self::LABEL);
     }
 
     /**
