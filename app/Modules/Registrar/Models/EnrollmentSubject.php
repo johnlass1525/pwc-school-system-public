@@ -15,7 +15,7 @@ class EnrollmentSubject extends Model implements AuditableContract
     use Auditable;
 
     protected $fillable = [
-        'enrollment_id', 'subject_id', 'section_id', 'term', 'final_grade', 'remark', 'prerequisite_override',
+        'enrollment_id', 'subject_id', 'section_id', 'term', 'part', 'final_grade', 'remark', 'prerequisite_override',
         'dropped_on', 'drop_reason', 'hide_on_records',
     ];
 
@@ -28,6 +28,25 @@ class EnrollmentSubject extends Model implements AuditableContract
             'dropped_on' => 'date',
             'hide_on_records' => 'boolean',
         ];
+    }
+
+    /** @var array<string, string> part enrolled (Re-assign units): null = lecture and laboratory */
+    public const PARTS = ['lec' => 'Lecture only', 'lab' => 'Lab only'];
+
+    /** "Lecture + Lab", "Lecture only" or "Lab only". */
+    public function partLabel(): string
+    {
+        return self::PARTS[$this->part] ?? 'Lecture + Lab';
+    }
+
+    /** Units counted for the load and tuition: the subject's units, or only its lecture or laboratory units. */
+    public function unitsEnrolled(): float
+    {
+        return match ($this->part) {
+            'lec' => (float) $this->subject->lec_units,
+            'lab' => (float) $this->subject->lab_units,
+            default => (float) $this->subject->units,
+        };
     }
 
     public function enrollment(): BelongsTo

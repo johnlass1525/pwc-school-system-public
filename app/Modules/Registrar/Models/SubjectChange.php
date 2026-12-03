@@ -15,6 +15,8 @@ class SubjectChange extends Model
         'withdraw' => 'Withdrawn',
         'remove' => 'Removed (error in enrollment)',
         'restore' => 'Restored',
+        'schedule' => 'Changed schedule',
+        'part' => 'Re-assigned units (Lec/Lab)',
     ];
 
     protected $fillable = ['enrollment_id', 'subject_id', 'action', 'remark', 'section_id', 'reason', 'approved_on', 'changed_by'];

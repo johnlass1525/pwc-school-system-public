@@ -160,7 +160,7 @@ class AssessmentService
             ->pluck('subject_id')->all();
 
         return (float) $carried->reject(fn (EnrollmentSubject $s) => in_array($s->subject_id, $excluded, true))
-            ->sum(fn (EnrollmentSubject $s) => (float) $s->subject->units);
+            ->sum(fn (EnrollmentSubject $s) => $s->unitsEnrolled()); // Lec / Lab only counts that part
     }
 
     /** @return Collection<int, PaymentScheme> */

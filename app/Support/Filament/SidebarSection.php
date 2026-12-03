@@ -17,6 +17,7 @@ final class SidebarSection
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
         'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
+        'Change of Subjects' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedArrowsRightLeft, 'sort' => 80],
         'Statistics' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedChartBar, 'sort' => 85],
         'Reports' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 90],
     ];

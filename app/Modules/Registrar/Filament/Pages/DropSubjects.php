@@ -7,7 +7,7 @@ use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
-use BackedEnum;
+use App\Support\Filament\InSidebarSection;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Checkbox;
@@ -37,16 +37,18 @@ use UnitEnum;
  */
 class DropSubjects extends Page implements HasTable
 {
+    use InSidebarSection;
     use InteractsWithTable;
     use PicksStudentEnrollment;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMinusCircle;
-
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 12;
+    /** In the Change of Subjects dropdown of the Enrollment menu. */
+    protected static ?string $navigationParentItem = 'Change of Subjects';
 
-    protected static ?string $navigationLabel = 'Drop / withdraw subjects';
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Drop/Withdraw';
 
     protected static ?string $title = 'Change of subjects: drop / withdraw';
 

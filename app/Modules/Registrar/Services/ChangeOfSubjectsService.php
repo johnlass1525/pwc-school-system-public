@@ -58,7 +58,7 @@ class ChangeOfSubjectsService
     /** Units of the subjects still on the load (dropped / withdrawn not counted). */
     public function load(Enrollment $enrollment): float
     {
-        return $this->active($enrollment)->sum(fn (EnrollmentSubject $s) => (float) $s->subject->units);
+        return $this->active($enrollment)->sum(fn (EnrollmentSubject $s) => $s->unitsEnrolled());
     }
 
     /** @return Collection<int, EnrollmentSubject> */
@@ -330,6 +330,151 @@ class ChangeOfSubjectsService
             $enrollment->update(['max_units' => $new]); // audited
 
             return $enrollment->refresh();
+        });
+    }
+
+    /**
+     * The student's current load as shown on the change-of-subjects pages and the printed load: subjects carried with
+     * the part enrolled, units, section, schedule and room.
+     *
+     * @return array<int, array{id: int, code: string, title: string, part: string, units: float, section: string, schedule: string, room: string}>
+     */
+    public function loadRows(Enrollment $enrollment): array
+    {
+        return $this->active($enrollment)->map(function (EnrollmentSubject $line) use ($enrollment) {
+            $meetings = $this->schedules($enrollment, $line->subject_id, $line->effectiveSectionId());
+
+            return [
+                'id' => $line->id,
+                'code' => $line->subject->code,
+                'title' => $line->subject->name,
+                'part' => $line->partLabel(),
+                'units' => $line->unitsEnrolled(),
+                'section' => $line->section?->name ?? $enrollment->section?->name ?? '-',
+                'schedule' => $meetings->map(fn (ClassSchedule $s) => $s->schedule_text)->implode('; ') ?: 'Not scheduled',
+                'room' => $meetings->map(fn (ClassSchedule $s) => $s->room?->code ?? 'TBA')->unique()->implode(', ') ?: '-',
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Change schedule: take a subject on the load in another section that schedules it this semester (no clash with
+     * the student's other classes). Logged as "Changed schedule".
+     *
+     * @throws ValidationException
+     */
+    public function changeSchedule(EnrollmentSubject $line, Section $section, string $reason, ?string $approvedOn = null): EnrollmentSubject
+    {
+        $reason = $this->reason($reason);
+        $enrollment = $line->enrollment;
+        if ($line->isDropped()) {
+            throw ValidationException::withMessages(['line_id' => "{$line->subject->code} is dropped; restore it first."]);
+        }
+        if ($section->id === $line->effectiveSectionId()) {
+            throw ValidationException::withMessages(['section_id' => "{$line->subject->code} is already taken in {$section->name}."]);
+        }
+        $meetings = $this->schedules($enrollment, $line->subject, $section->id);
+        if ($meetings->isEmpty()) {
+            throw ValidationException::withMessages(['section_id' => "{$section->name} has no class schedule for {$line->subject->code} this semester."]);
+        }
+        if ($clash = $this->conflicts($enrollment, $line->subject, $section->id)) {
+            throw ValidationException::withMessages(['section_id' => 'Schedule conflict with '.implode(', ', $clash).'. Choose another section.']);
+        }
+
+        return DB::transaction(function () use ($line, $section, $enrollment, $meetings, $reason, $approvedOn) {
+            $line->update([
+                'section_id' => $section->id === $enrollment->section_id ? null : $section->id,
+                'term' => $meetings->first()->subject_term ?? $line->term,
+            ]); // audited
+            $this->log($enrollment, $line->subject_id, 'schedule', null, $section->id, $reason, $approvedOn);
+
+            return $line->refresh();
+        });
+    }
+
+    /**
+     * Re-assign units enrolled: take the lecture only, the laboratory only, or both (null). The units counted for the
+     * load and tuition follow; going back to more units may not pass the maximum load. Logged with the part as remark.
+     *
+     * @throws ValidationException
+     */
+    public function setPart(EnrollmentSubject $line, ?string $part, string $reason, ?string $approvedOn = null): EnrollmentSubject
+    {
+        $reason = $this->reason($reason);
+        $part = filled($part) ? $part : null;
+        $subject = $line->subject;
+        if ($part !== null && ! array_key_exists($part, EnrollmentSubject::PARTS)) {
+            throw ValidationException::withMessages(['part' => 'Choose Lecture + Lab, Lecture only or Lab only.']);
+        }
+        if (($part === 'lec' && (float) $subject->lec_units <= 0) || ($part === 'lab' && (float) $subject->lab_units <= 0)) {
+            throw ValidationException::withMessages(['part' => "{$subject->code} has no ".($part === 'lec' ? 'lecture' : 'laboratory').' units.']);
+        }
+        if ($part === $line->part) {
+            throw ValidationException::withMessages(['part' => "{$subject->code} is already enrolled as {$line->partLabel()}."]);
+        }
+
+        $enrollment = $line->enrollment;
+        $after = $this->load($enrollment) - $line->unitsEnrolled() + (new EnrollmentSubject(['part' => $part]))->setRelation('subject', $subject)->unitsEnrolled();
+        $max = $this->maxUnits($enrollment);
+        if ($max !== null && $after > $max) {
+            throw ValidationException::withMessages(['part' => sprintf('The load would be %.1f units, over the maximum of %.1f. Raise it on Override student load first.', $after, $max)]);
+        }
+
+        return DB::transaction(function () use ($line, $part, $enrollment, $reason, $approvedOn) {
+            $line->update(['part' => $part]); // audited
+            $this->log($enrollment, $line->subject_id, 'part', $part ?? 'both', $line->section_id, $reason, $approvedOn);
+
+            return $line->refresh();
+        });
+    }
+
+    /**
+     * Move students: enrollments of one section to another of the same school year, year level and course, and the same
+     * type (block / non-block), if it has room. Subjects taken in another section keep it. The move is noted on the
+     * enrollment's remarks and in the audit log.
+     *
+     * @param  array<int, int|string>  $enrollmentIds
+     * @return int students moved
+     *
+     * @throws ValidationException
+     */
+    public function moveStudents(Section $from, Section $to, array $enrollmentIds, string $reason): int
+    {
+        $reason = $this->reason($reason);
+        if ($from->is($to)) {
+            throw ValidationException::withMessages(['to_section_id' => 'Choose a different section to move to.']);
+        }
+        if ($from->school_year_id !== $to->school_year_id || $from->grade_level_id !== $to->grade_level_id
+            || ($from->program_id && $to->program_id && $from->program_id !== $to->program_id)) {
+            throw ValidationException::withMessages(['to_section_id' => "{$to->name} is not of the same school year, year level and course."]);
+        }
+        if ((bool) $from->is_block !== (bool) $to->is_block) {
+            throw ValidationException::withMessages(['to_section_id' => "{$from->name} is {$from->typeLabel()} and {$to->name} is {$to->typeLabel()}; move students between sections of the same type."]);
+        }
+
+        $enrollments = Enrollment::query()->where('section_id', $from->id)->whereIn('id', $enrollmentIds)->get();
+        if ($enrollments->isEmpty()) {
+            throw ValidationException::withMessages(['enrollment_ids' => 'Tick the students to move.']);
+        }
+
+        return DB::transaction(function () use ($from, $to, $enrollments, $reason) {
+            Section::query()->whereKey($to->id)->lockForUpdate()->first();
+            foreach ($enrollments->groupBy('term_id') as $termEnrollments) {
+                $term = $termEnrollments->first()->term;
+                if ($to->enrolledCount($term) + $termEnrollments->count() > $to->capacity) {
+                    throw ValidationException::withMessages(['to_section_id' => sprintf('%s has room for %d more (capacity %d).', $to->name, max(0, $to->capacity - $to->enrolledCount($term)), $to->capacity)]);
+                }
+            }
+
+            $note = sprintf('Moved from %s to %s on %s: %s', $from->name, $to->name, today()->format('M j, Y'), $reason);
+            foreach ($enrollments as $enrollment) {
+                $remarks = trim(($enrollment->remarks ? $enrollment->remarks."\n" : '').$note);
+                $enrollment->update(['section_id' => $to->id, 'remarks' => mb_strlen($remarks) > 255 ? mb_substr($note, 0, 255) : $remarks]); // audited
+                // A subject already taken in the new section no longer needs its own section.
+                $enrollment->subjects()->where('section_id', $to->id)->update(['section_id' => null]);
+            }
+
+            return $enrollments->count();
         });
     }
 

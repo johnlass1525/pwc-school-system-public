@@ -13,7 +13,7 @@ use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\SubjectChange;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
 use App\Modules\Registrar\Services\PrerequisiteService;
-use BackedEnum;
+use App\Support\Filament\InSidebarSection;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -48,16 +48,50 @@ use UnitEnum;
  */
 class AddSubjects extends Page implements HasTable
 {
+    use InSidebarSection {
+        getNavigationItems as sectionNavigationItems;
+    }
     use InteractsWithTable;
     use PicksStudentEnrollment;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPlusCircle;
+    /** Opened as "Add Subject (Other Course)": the course / curriculum to add from is chosen, not the student's own. */
+    public bool $otherCourse = false;
+
+    /** Add, and Add Subject (Other Course): this page opened for another course's subjects. */
+    public static function getNavigationItems(): array
+    {
+        $onPage = fn (): bool => \Filament\Support\original_request()->routeIs(static::getRouteName());
+        $items = static::sectionNavigationItems();
+        foreach ($items as $item) {
+            if ($item->getLabel() === static::getNavigationLabel()) {
+                $item->activeWhen(fn (): bool => $onPage() && ! \Filament\Support\original_request()->boolean('other'));
+            }
+        }
+
+        return [
+            ...$items,
+            \Filament\Navigation\NavigationItem::make('Add Subject (Other Course)')
+                ->group(static::getNavigationGroup())
+                ->parentItem(static::getNavigationParentItem())
+                ->sort(3)
+                ->url(static::getUrl(['other' => 1]))
+                ->activeWhen(fn (): bool => $onPage() && \Filament\Support\original_request()->boolean('other')),
+        ];
+    }
+
+    public function getTitle(): string
+    {
+        return $this->otherCourse ? 'Change of subjects: add subject (other course)' : (string) static::$title;
+    }
 
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 11;
+    /** In the Change of Subjects dropdown of the Enrollment menu. */
+    protected static ?string $navigationParentItem = 'Change of Subjects';
 
-    protected static ?string $navigationLabel = 'Add subjects';
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Add';
 
     protected static ?string $title = 'Change of subjects: add (also from other course)';
 
@@ -70,13 +104,18 @@ class AddSubjects extends Page implements HasTable
 
     public function mount(): void
     {
+        $this->otherCourse = request()->boolean('other');
         $defaults = $this->pickerDefaults();
         $this->form->fill([...$defaults, ...$this->courseDefaults($defaults['enrollment_id'] ?? null), 'show_all' => false]);
     }
 
-    /** @return array{program_id: ?int, curriculum_id: ?int} the student's own course and curriculum */
+    /** @return array{program_id: ?int, curriculum_id: ?int} the student's own course and curriculum (none for other course) */
     private function courseDefaults(?int $enrollmentId): array
     {
+        if ($this->otherCourse) {
+            return ['program_id' => null, 'curriculum_id' => null];
+        }
+
         $e = $enrollmentId ? \App\Modules\Registrar\Models\Enrollment::query()->find($enrollmentId) : null;
 
         return ['program_id' => $e?->program_id, 'curriculum_id' => $e?->curriculum_id];
