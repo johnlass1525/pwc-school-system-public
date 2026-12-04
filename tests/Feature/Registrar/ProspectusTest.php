@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\CreateCurriculum;
@@ -11,46 +12,57 @@ use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\ProspectusService;
-use Database\Seeders\BsitRegularCurriculum2021Seeder;
+use Database\Seeders\BsitCurricula20202021Seeder;
 use Livewire\Livewire;
 
 class ProspectusTest extends RegistrarTestCase
 {
-    public function test_bsit_2021_prospectus_totals_match_the_printed_one(): void
+    private function bsitCurriculum(ClassSchedule $class = ClassSchedule::Regular): Curriculum
     {
-        $this->seed(BsitRegularCurriculum2021Seeder::class);
-        $curriculum = Curriculum::query()->where('code', 'BSIT-2021')->sole();
+        return Curriculum::query()->where('class_schedule', $class)
+            ->whereHas('program', fn ($q) => $q->where('code', $class === ClassSchedule::Regular ? 'BSIT' : 'BSIT - EP'))->sole();
+    }
+
+    /**
+     * @param  array<int, array<int, array{0: int, 1: int, 2: int, 3: int, 4: int}>>  $printed  year => term => [lec hrs, lab hrs, lec units, lab units, units]
+     * @param  array<string, mixed>  $prospectus
+     */
+    private function assertTermTotals(array $printed, array $prospectus): void
+    {
+        foreach ($printed as $y => $terms) {
+            $this->assertCount(count($terms), $prospectus['years'][$y]['terms'], $prospectus['years'][$y]['label']);
+            foreach ($terms as $t => [$lecH, $labH, $lecU, $labU, $units]) {
+                $this->assertEquals(
+                    ['lec_hours' => $lecH, 'lab_hours' => $labH, 'lec_units' => $lecU, 'lab_units' => $labU, 'units' => $units],
+                    $prospectus['years'][$y]['terms'][$t]['totals'],
+                    "{$prospectus['years'][$y]['label']} {$prospectus['years'][$y]['terms'][$t]['label']}",
+                );
+            }
+        }
+    }
+
+    public function test_bsit_2020_prospectus_totals_match_the_printed_one(): void
+    {
+        $this->seed(BsitCurricula20202021Seeder::class);
+        $curriculum = $this->bsitCurriculum();
+        $this->assertSame('2020-2021', $curriculum->effective_school_year);
 
         $p = app(ProspectusService::class)->build($curriculum);
 
         $this->assertSame(['First Year', 'Second Year', 'Third Year', 'Fourth Year'], array_column($p['years'], 'label'));
         $this->assertSame('COLLEGE REGULAR', $p['department_line']);
-        [$first, $second, $summer] = $p['years'][0]['terms'];
+        $this->assertSame(['First Semester', 'Second Semester'], array_column($p['years'][0]['terms'], 'label'));
 
-        $this->assertSame(['First Semester', 'Second Semester', 'SUMMER'], [$first['label'], $second['label'], $summer['label']]);
-        $this->assertEquals(['lec_hours' => 378, 'lab_hours' => 36, 'lec_units' => 21, 'lab_units' => 2, 'units' => 23], $first['totals']);
-        $this->assertEquals(['lec_hours' => 396, 'lab_hours' => 18, 'lec_units' => 22, 'lab_units' => 1, 'units' => 23], $second['totals']);
-        $this->assertEquals(['lec_hours' => 162, 'lab_hours' => 54, 'lec_units' => 9, 'lab_units' => 3, 'units' => 12], $summer['totals']);
+        // Every term total of BSIT.pdf: [lec hrs, lab hrs, lec units, lab units, units].
+        $this->assertTermTotals([
+            [[360, 54, 20, 3, 23], [522, 54, 29, 3, 32]],
+            [[360, 54, 20, 3, 23], [468, 108, 26, 6, 32]],
+            [[324, 108, 18, 6, 24], [450, 144, 25, 8, 33]],
+            [[144, 18, 8, 1, 9], [18, 90, 1, 5, 6]],
+        ], $p);
 
-        // Every term total as printed on the prospectus (COURSES CURRICULUM.pdf).
-        $printed = [
-            [[378, 36, 21, 2, 23], [396, 18, 22, 1, 23], [162, 54, 9, 3, 12]],
-            [[360, 54, 20, 3, 23], [378, 36, 21, 2, 23], [72, 36, 4, 2, 6]],
-            [[288, 90, 16, 5, 21], [288, 90, 16, 5, 21], [126, 36, 7, 2, 9]],
-            [[144, 72, 8, 4, 12], [18, 90, 1, 5, 6]],
-        ];
-        foreach ($printed as $y => $terms) {
-            foreach ($terms as $t => [$lecH, $labH, $lecU, $labU, $units]) {
-                $this->assertEquals(
-                    ['lec_hours' => $lecH, 'lab_hours' => $labH, 'lec_units' => $lecU, 'lab_units' => $labU, 'units' => $units],
-                    $p['years'][$y]['terms'][$t]['totals'],
-                    "{$p['years'][$y]['label']} {$p['years'][$y]['terms'][$t]['label']}",
-                );
-            }
-        }
-
-        // "Total academic units for course ...: 179.0, Lecture Unit = 145.0, Lab Unit = 34.0"
-        $this->assertEquals([179, 145, 34], [$p['total_units'], $p['total_lec_units'], $p['total_lab_units']]);
+        // "Total academic units for course ...: 182.0"
+        $this->assertEquals([182, 147, 35], [$p['total_units'], $p['total_lec_units'], $p['total_lab_units']]);
 
         // Multiple prerequisites and the elective subject list.
         $dance = collect($p['years'][1]['terms'][0]['subjects'])->firstWhere('code', 'GEPE 003');
@@ -61,70 +73,60 @@ class ProspectusTest extends RegistrarTestCase
         ], $p['electives']);
 
         // Re-running the seeder changes nothing.
-        $this->seed(BsitRegularCurriculum2021Seeder::class);
-        $this->assertSame(60, $curriculum->subjects()->count());
+        $this->seed(BsitCurricula20202021Seeder::class);
+        $this->assertSame(61, $curriculum->subjects()->count());
+        $this->assertSame(1, Curriculum::query()->where('program_id', $curriculum->program_id)->count());
 
-        $itcc003 = collect($second['subjects'])->firstWhere('code', 'ITCC 003');
+        $itcc003 = collect($p['years'][0]['terms'][1]['subjects'])->firstWhere('code', 'ITCC 003');
         $this->assertSame('ITCC 002', $itcc003['prerequisites']);
-        $this->assertSame(['ITCC 001', 'ITCC 002'], array_slice(array_column($first['subjects'], 'code'), 0, 2), 'Order numbers respected');
+        $this->assertSame(['GECC 001', 'GECC 002'], array_slice(array_column($p['years'][0]['terms'][0]['subjects'], 'code'), 0, 2), 'Order numbers respected');
 
         $this->assertSame(3.0, (float) Subject::query()->where('code', 'ITCC 001')->value('units'), 'Total units = lec + lab');
     }
 
-    public function test_bsit_evening_2021_prospectus_totals_match_the_printed_one(): void
+    public function test_bsit_evening_2020_prospectus_totals_match_the_printed_one(): void
     {
-        $this->seed([BsitRegularCurriculum2021Seeder::class, \Database\Seeders\BsitEveningCurriculum2021Seeder::class]);
-        $curriculum = Curriculum::query()->where('code', 'BSIT-EVE-2021')->sole();
+        $this->seed(BsitCurricula20202021Seeder::class);
+        $curriculum = $this->bsitCurriculum(ClassSchedule::Evening);
 
-        $this->assertSame('BSIT Evening Curriculum 2021-2022', $curriculum->name);
         $this->assertSame('BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY (EVENING PROGRAM)', $curriculum->program_title);
-        $this->assertSame(2, Curriculum::query()->where('program_id', $curriculum->program_id)->count(), 'Regular and Evening side by side');
+        $this->assertSame(ClassSchedule::Evening, $curriculum->program->class_schedule);
 
         $p = app(ProspectusService::class)->build($curriculum);
         $this->assertSame('COLLEGE EVENING', $p['department_line']);
         $this->assertSame(['First Year', 'Second Year', 'Third Year', 'Fourth Year', 'Fifth Year'], array_column($p['years'], 'label'));
 
-        // Every term total as printed on COURSES CURRICULUM EVENING.pdf: [lec hrs, lab hrs, lec units, lab units, units].
-        $printed = [
-            [[288, 18, 16, 1, 17], [288, 18, 16, 1, 17], [198, 72, 11, 4, 15]],
-            [[270, 36, 15, 2, 17], [288, 18, 16, 1, 17], [108, 0, 6, 0, 6]],
-            [[144, 72, 8, 4, 12], [144, 72, 8, 4, 12], [108, 0, 6, 0, 6]],
-            [[216, 54, 12, 3, 15], [216, 54, 12, 3, 15], [90, 18, 5, 1, 6]],
-            [[144, 72, 8, 4, 12], [108, 108, 6, 6, 12]],
-        ];
-        foreach ($printed as $y => $terms) {
-            $this->assertCount(count($terms), $p['years'][$y]['terms'], $p['years'][$y]['label']);
-            foreach ($terms as $t => [$lecH, $labH, $lecU, $labU, $units]) {
-                $this->assertEquals(
-                    ['lec_hours' => $lecH, 'lab_hours' => $labH, 'lec_units' => $lecU, 'lab_units' => $labU, 'units' => $units],
-                    $p['years'][$y]['terms'][$t]['totals'],
-                    "{$p['years'][$y]['label']} {$p['years'][$y]['terms'][$t]['label']}",
-                );
-            }
-        }
+        // Every term total of BSIT (EVENING).pdf.
+        $this->assertTermTotals([
+            [[288, 18, 16, 1, 17], [414, 0, 23, 0, 23]],
+            [[270, 36, 15, 2, 17], [342, 72, 19, 4, 23]],
+            [[234, 90, 13, 5, 18], [306, 126, 17, 7, 24]],
+            [[252, 72, 14, 4, 18], [360, 72, 20, 4, 24]],
+            [[162, 54, 9, 3, 12], [18, 90, 1, 5, 6]],
+        ], $p);
 
-        $this->assertEquals([179, 145, 34], [$p['total_units'], $p['total_lec_units'], $p['total_lab_units']]);
-        $this->assertSame(60, $curriculum->subjects()->count());
+        $this->assertEquals([182, 147, 35], [$p['total_units'], $p['total_lec_units'], $p['total_lab_units']]);
+        $this->assertSame(61, $curriculum->subjects()->count());
         $this->assertSame(['GE Elective 1', 'GE Elective 2'], array_keys($p['electives']));
 
         // Same subjects are shared with the Regular curriculum (one subject record per code).
         $this->assertSame(1, Subject::query()->where('code', 'ITCC 003')->count());
-        $summer = collect($p['years'][0]['terms'][2]['subjects'])->firstWhere('code', 'ITCC 003');
-        $this->assertSame('ITCC 002', $summer['prerequisites']);
+        $itcc003 = collect($p['years'][1]['terms'][1]['subjects'])->firstWhere('code', 'ITCC 003');
+        $this->assertSame('ITCC 002', $itcc003['prerequisites']);
     }
 
     public function test_prospectus_page_and_pdf(): void
     {
-        $this->seed(BsitRegularCurriculum2021Seeder::class);
-        $curriculum = Curriculum::query()->where('code', 'BSIT-2021')->sole();
+        $this->seed(BsitCurricula20202021Seeder::class);
+        $curriculum = $this->bsitCurriculum();
         $this->actingAs($this->userWithRole('teacher'));
 
         $this->get(CurriculumResource::getUrl('view', ['record' => $curriculum]))->assertOk()
             ->assertSee('BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY')
-            ->assertSee('2021 - 2022')
+            ->assertSee('2020 - 2021')
             ->assertSee('Second Semester')
             ->assertSee('TOTAL ACADEMIC UNIT(S): 23.0')
-            ->assertSee('TOTAL ACADEMIC UNIT(S): 12.0');
+            ->assertSee('TOTAL ACADEMIC UNIT(S): 33.0');
 
         $pdf = $this->get(route('documents.prospectus', $curriculum))->assertOk();
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
@@ -162,8 +164,8 @@ class ProspectusTest extends RegistrarTestCase
     public function test_builder_filters_by_year_and_term_and_creates_subjects_inline(): void
     {
         $this->actingAs($this->userWithRole('registrar'));
-        $this->seed(BsitRegularCurriculum2021Seeder::class);
-        $curriculum = Curriculum::query()->where('code', 'BSIT-2021')->sole();
+        $this->seed(BsitCurricula20202021Seeder::class);
+        $curriculum = $this->bsitCurriculum();
         $this->get(CurriculumResource::getUrl('edit', ['record' => $curriculum]))->assertOk();
 
         $rm = Livewire::test(CurriculumSubjectsRelationManager::class, ['ownerRecord' => $curriculum, 'pageClass' => EditCurriculum::class]);
@@ -186,7 +188,7 @@ class ProspectusTest extends RegistrarTestCase
         ])->assertHasNoTableActionErrors();
 
         $p = app(ProspectusService::class)->build($curriculum->fresh());
-        $this->assertSame(26.0, $p['years'][0]['terms'][1]['totals']['units']);
+        $this->assertSame(35.0, $p['years'][0]['terms'][1]['totals']['units']);
     }
 
     public function test_subject_form_fills_hours_from_units(): void

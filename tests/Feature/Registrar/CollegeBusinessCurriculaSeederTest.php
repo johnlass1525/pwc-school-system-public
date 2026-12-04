@@ -27,6 +27,14 @@ class CollegeBusinessCurriculaSeederTest extends RegistrarTestCase
             $units = collect(CurriculumImportService::readCsv(database_path("data/curricula/{$file}")))
                 ->sum(fn (array $row) => (float) $row['lec_units'] + (float) $row['lab_units']);
             $this->assertEquals(self::PRINTED_UNITS[$file], $units, $file);
+
+            // Every semester is a normal load (the printed ones go up to 35 units): a missed year heading would merge
+            // two years into one semester.
+            $heaviest = collect(CurriculumImportService::readCsv(database_path("data/curricula/{$file}")))
+                ->groupBy(fn (array $row) => "{$row['year']}|{$row['term']}")
+                ->map(fn ($rows) => $rows->sum(fn (array $row) => (float) $row['lec_units'] + (float) $row['lab_units']))
+                ->max();
+            $this->assertLessThanOrEqual(36, $heaviest, $file);
         }
         $this->assertCount(16, CollegeBusinessCurriculaSeeder::curricula());
     }

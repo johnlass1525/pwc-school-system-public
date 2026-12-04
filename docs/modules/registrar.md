@@ -162,8 +162,7 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - Certificate wording is standard boilerplate; edit the Blade templates to match the school's official wording.
 
 ## Loaded curricula
-- **BSIT Regular 2021-2022** (4 years, 60 subjects, 179 units): `php artisan db:seed --class=BsitRegularCurriculum2021Seeder`
-- **BSIT Evening 2021-2022** (5 years, 60 subjects, 179 units): `php artisan db:seed --class=BsitEveningCurriculum2021Seeder`. As printed, 4th Year 1st Sem has ITPC 007 requiring ITPC 016 in the same semester, so a student taking both together needs a prerequisite override for ITPC 007.
+- **BSIT Regular and Evening 2020-2021** (from BSIT.pdf and BSIT (EVENING).pdf; 61 subjects, 182 units each; Regular 4 years on course BSIT, Evening 5 years on BSIT - EP; GE Elective 1 and 2 options): `php artisan db:seed --class=BsitCurricula20202021Seeder`. Data in `database/data/curricula/bsit-2020-2021.csv` and `bsit-ep-2020-2021.csv`. These replaced the 2021-2022 BSIT curricula on 2026-12-04, when the old BSIT courses, their fees, sections, schedules and sample enrollments were deleted.
 - Both are safe to re-run. Subject groups were set from the code prefix; adjust under Subjects if needed.
 - To add another course from its prospectus: copy one of these seeders (they extend `Database\Seeders\Curricula\CurriculumDataSeeder`) and replace the subject list.
 

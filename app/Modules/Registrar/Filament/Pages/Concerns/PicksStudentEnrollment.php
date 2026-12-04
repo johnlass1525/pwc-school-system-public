@@ -124,7 +124,7 @@ trait PicksStudentEnrollment
         $course = $e->program
             ? mb_strtoupper($e->program->name)
                 .($e->curriculum?->major ? ' MAJOR IN '.mb_strtoupper($e->curriculum->major) : '')
-                .($e->curriculum?->class_schedule === ClassScheduleEnum::Evening ? ' (EVENING PROGRAM)' : '')
+                .($e->curriculum?->class_schedule === ClassScheduleEnum::Evening && ! str_contains(mb_strtoupper($e->program->name), 'EVENING') ? ' (EVENING PROGRAM)' : '')
             : null;
         $max = $service->maxUnits($e);
         $entry = fn (string $name, string $label, mixed $state) => TextEntry::make($name)->label($label)->state($state)->placeholder('-');

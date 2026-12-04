@@ -25,18 +25,18 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 2,second_semester,GEPE 002,Fitness Exercises,36.0,0.0,2.0,0.0,GEPE 001
 2,second_semester,MMAPC 002,Typography and Layout,36.0,18.0,2.0,1.0,"MMACC 005,MMACC 006"
 2,second_semester,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
-2,first_semester,MMAPC 004,Fundamentals in Film and Video Production,36.0,18.0,2.0,1.0,"MMACC 007,MMAPC 001"
-2,first_semester,MMAPC 005,Multimedia Publishing,36.0,18.0,2.0,1.0,"MMAPC 002,MMAPC 001"
-2,first_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
-2,first_semester,GEEL 001A,GE Elective 1,54.0,0.0,3.0,0.0,
-2,first_semester,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
-2,first_semester,GEPE 003,Dance Theatre,36.0,0.0,2.0,0.0,"GEPE 002,GEPE 001"
-2,second_semester,MMAPC 006,3D Modeling,36.0,18.0,2.0,1.0,MMACC 004
-2,second_semester,MMAPC 007,Digital Sound Production,36.0,18.0,2.0,1.0,MMAPC 004
-2,second_semester,MMACC 008,Research Methods,54.0,0.0,3.0,0.0,
-2,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
-2,second_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
-2,second_semester,GEPE 004,Sports Nutrition,36.0,0.0,2.0,0.0,"GEPE 001,GEPE 002"
+3,first_semester,MMAPC 004,Fundamentals in Film and Video Production,36.0,18.0,2.0,1.0,"MMACC 007,MMAPC 001"
+3,first_semester,MMAPC 005,Multimedia Publishing,36.0,18.0,2.0,1.0,"MMAPC 002,MMAPC 001"
+3,first_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
+3,first_semester,GEEL 001A,GE Elective 1,54.0,0.0,3.0,0.0,
+3,first_semester,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
+3,first_semester,GEPE 003,Dance Theatre,36.0,0.0,2.0,0.0,"GEPE 002,GEPE 001"
+3,second_semester,MMAPC 006,3D Modeling,36.0,18.0,2.0,1.0,MMACC 004
+3,second_semester,MMAPC 007,Digital Sound Production,36.0,18.0,2.0,1.0,MMAPC 004
+3,second_semester,MMACC 008,Research Methods,54.0,0.0,3.0,0.0,
+3,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
+3,second_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
+3,second_semester,GEPE 004,Sports Nutrition,36.0,0.0,2.0,0.0,"GEPE 001,GEPE 002"
 4,first_semester,MMAPC 008,Interactive Media Design,36.0,18.0,2.0,1.0,MMAPC 005
 4,first_semester,MMAPC 009,3D Animation,36.0,18.0,2.0,1.0,MMAPC 006
 4,first_semester,MMAPC 010,Post-Production Techniques,36.0,18.0,2.0,1.0,MMAPC 007

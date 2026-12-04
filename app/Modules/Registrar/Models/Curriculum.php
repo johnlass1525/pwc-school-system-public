@@ -86,7 +86,7 @@ class Curriculum extends Model implements AuditableContract
     protected function programTitle(): Attribute
     {
         return Attribute::get(fn () => $this->program
-            ? mb_strtoupper($this->program->name).($this->class_schedule === ClassSchedule::Evening ? ' (EVENING PROGRAM)' : '')
+            ? mb_strtoupper($this->program->name).($this->class_schedule === ClassSchedule::Evening && ! str_contains(mb_strtoupper($this->program->name), 'EVENING') ? ' (EVENING PROGRAM)' : '')
             : mb_strtoupper($this->department?->getLabel() ?? ''));
     }
 
