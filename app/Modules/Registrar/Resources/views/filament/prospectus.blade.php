@@ -26,7 +26,7 @@
     <div style="text-align:center; font-weight:700; letter-spacing:.05em; margin-bottom:.5rem;">{{ $p['department_line'] }}</div>
     <div class="pros-head">
         <div>Course: <b>{{ $c->program_title }}</b></div>
-        <div>Major: <b>{{ $c->major ? mb_strtoupper($c->major) : '' }}</b></div>
+        <div>Major: <b>{{ mb_strtoupper($c->major ?? $c->program?->major ?? '') }}</b></div>
         <div>Curriculum Year : <b>{{ $c->curriculum_year ?? '-' }}</b></div>
         <div>{{ $c->reference ? "Reference: {$c->reference}" : '' }}</div>
     </div>

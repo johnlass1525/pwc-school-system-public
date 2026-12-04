@@ -1,0 +1,65 @@
+year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
+1,first_semester,GECC 001,Understanding the Self,54.0,0.0,3.0,0.0,
+1,first_semester,PWC 001,Peace Education and Spirituality,54.0,0.0,3.0,0.0,
+1,first_semester,GEPE 001,Movement Enhancement,36.0,0.0,2.0,0.0,
+1,first_semester,NSTP 001,National Service Training Program 1,54.0,0.0,3.0,0.0,
+1,first_semester,TEPC 001,The Child and Adolescent Learner and Learning Principles,54.0,0.0,3.0,0.0,
+1,first_semester,PWTE 001,Basic Grammar,54.0,0.0,3.0,0.0,
+1,second_semester,GECC 002,Purposive Communication,54.0,0.0,3.0,0.0,
+1,second_semester,GEPE 002,Fitness Exercises,36.0,0.0,2.0,0.0,GEPE 001
+1,second_semester,GECC 003,Readings in Philippine History,54.0,0.0,3.0,0.0,
+1,second_semester,NSTP 002,National Service Training Program 2,54.0,0.0,3.0,0.0,
+1,second_semester,TEPC 002,The Teaching Profession,54.0,0.0,3.0,0.0,TEPC 001
+1,second_semester,PWTE 002,Basic Mathematics,54.0,0.0,3.0,0.0,
+1,second_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
+1,second_semester,PWTE 003,General Science,54.0,0.0,3.0,0.0,
+2,first_semester,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
+2,first_semester,GEPE 003,Dance Theatre,36.0,0.0,2.0,0.0,"GEPE 002,GEPE 001"
+2,first_semester,TEPC 003,"The Teacher and the Community, School, Culture and",54.0,0.0,3.0,0.0,TEPC 002
+2,first_semester,TEPC 005,Facilitating Learner-Centered Teaching,54.0,0.0,3.0,0.0,TEPC 001
+2,first_semester,PESC 001,Philosophical and Socio-Anthropological Foundations of Physical,54.0,0.0,3.0,0.0,
+2,first_semester,PESC 002,Anatomy and Physiology of Human Movement,36.0,18.0,2.0,1.0,
+2,second_semester,GECC 004,Mathematics in the Modern World,54.0,0.0,3.0,0.0,
+2,second_semester,GEPE 004,Sports Nutrition,36.0,0.0,2.0,0.0,"GEPE 001,GEPE 002"
+2,second_semester,GECC 005,Ethics,54.0,0.0,3.0,0.0,
+2,second_semester,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
+2,second_semester,TEPC 004,Foundation of Special and Inclusive Education,54.0,0.0,3.0,0.0,TEPC 002
+2,second_semester,PESC 003,Physiology of Exercise and Physical Activity,36.0,18.0,2.0,1.0,PESC 002
+2,second_semester,PESC 004,"Principles Motor Control and Learning of Exercise, Sports and",36.0,18.0,2.0,1.0,
+2,second_semester,GEEL 001A,GE Elective 1,54.0,0.0,3.0,0.0,
+2,second_semester,GECC 009,Life and Works of Rizal,54.0,0.0,3.0,0.0,
+3,first_semester,GECC 007,The Contemporary World,54.0,0.0,3.0,0.0,
+3,first_semester,GECC 008,"Science, Technology and Society",54.0,0.0,3.0,0.0,
+3,first_semester,TEPC 006,Technology for Teaching and Learning 1,54.0,0.0,3.0,0.0,
+3,first_semester,TEPC 007,Assessment of Learning 1,54.0,0.0,3.0,0.0,
+3,first_semester,PESC 005,Sports and Exercise Psychology,36.0,18.0,2.0,1.0,PESC 004
+3,first_semester,PECC 001,"Applied Motor Control and Learning of Exercise, Sports and",36.0,18.0,2.0,1.0,PESC 004
+3,first_semester,PECC 002,Curriculum and Assessment for Physical Education and Health,54.0,0.0,3.0,0.0,
+3,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
+3,second_semester,TEPC 008,Assessment of Learning 2,54.0,0.0,3.0,0.0,TEPC 007
+3,second_semester,TEPC 009,The Teacher and the School Curriculum,54.0,0.0,3.0,0.0,TEPC 002
+3,second_semester,TEPC 010,Building and Enhancing New Literacy accross the Curriculum,54.0,0.0,3.0,0.0,
+3,second_semester,PECP 001,Philippine Traditional Dances,36.0,18.0,2.0,1.0,
+3,second_semester,PECP 002,Movement Education,36.0,18.0,2.0,1.0,
+3,second_semester,PECP 005,Swimming and Aquatics,18.0,36.0,1.0,2.0,
+3,second_semester,PECP 008,Personal Community & Environmental Health,54.0,0.0,3.0,0.0,
+3,second_semester,PECP 009,Emergency Preparedness and Safety Management,54.0,0.0,3.0,0.0,
+4,first_semester,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
+4,first_semester,PWTE 004,Methods of Research and Statistics,54.0,0.0,3.0,0.0,
+4,first_semester,PECC 003,Technology for Teaching and Learning Physical Education and,36.0,18.0,2.0,1.0,
+4,first_semester,PECP 003,International Dance and Other Forms,36.0,18.0,2.0,1.0,PECP 001
+4,first_semester,PECP 004,Philippine Traditional Games,54.0,0.0,3.0,0.0,
+4,first_semester,PECP 010,"Team Sports (Soccer, Football, Basketball, Volleyball, Baseball,",54.0,0.0,3.0,0.0,
+4,first_semester,PECP 011,"Drug Education, Consumer Health Education and Healthy",54.0,0.0,3.0,0.0,
+4,second_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
+4,second_semester,PESC 006,Research 1 in Physical Education,54.0,0.0,3.0,0.0,
+4,second_semester,PEEL 001,Music in the K-12 Curriculum,36.0,18.0,2.0,1.0,
+4,second_semester,PEEL 002,Arts in the K-12 Curriculum,36.0,18.0,2.0,1.0,
+4,second_semester,PECC 004,Process of Teaching Physical Education & Health Education,54.0,0.0,3.0,0.0,
+4,second_semester,PECP 006,Coordinated School Health Program,54.0,0.0,3.0,0.0,
+4,second_semester,PECP 007,Individual and Dual Sports,54.0,0.0,3.0,0.0,
+5,first_semester,TEPC 011,Field Study 1 (Teaching-Learning Observation),54.0,0.0,3.0,0.0,
+5,first_semester,TEPC 012,Field Study 2 (Participation and Teaching Assistantship),54.0,0.0,3.0,0.0,
+5,first_semester,PWTE 005,Competency Appraisal 1 (General Education),54.0,0.0,3.0,0.0,
+5,first_semester,PWTE 006,Competency Appraisal 2 (Professional Education),54.0,0.0,3.0,0.0,
+5,second_semester,TEPC 013,Teaching Internship (300 hours),108.0,0.0,6.0,0.0,

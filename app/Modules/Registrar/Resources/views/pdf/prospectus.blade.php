@@ -15,7 +15,7 @@
     <table class="info" style="margin-bottom: 6px;">
         <tr>
             <td>Course: <span class="b">{{ $c->program_title }}</span></td>
-            <td>Major: <span class="b">{{ $c->major ? mb_strtoupper($c->major) : '' }}</span></td>
+            <td>Major: <span class="b">{{ mb_strtoupper($c->major ?? $c->program?->major ?? '') }}</span></td>
         </tr>
         <tr>
             <td>Curriculum Year : <span class="b">{{ $c->curriculum_year ?? '-' }}</span></td>
