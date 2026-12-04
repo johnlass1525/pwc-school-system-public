@@ -136,7 +136,7 @@ class ClassScheduleTest extends RegistrarTestCase
 
         Livewire::test(ClassPrograms::class)
             ->fillForm([
-                'program_id' => $bsit->id, 'curriculum_id' => $curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
+                'level' => 'college', 'program_id' => $bsit->id, 'curriculum_id' => $curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
                 'term_id' => $this->firstSem->id, 'new_section' => 'BSIT 1-C',
                 'subject_id' => $itcc, 'offering_type' => 'regular',
                 'days' => ['T', 'TH'], 'time_from' => '13:00', 'time_to' => '16:00', 'room_id' => $room->id,
@@ -161,7 +161,7 @@ class ClassScheduleTest extends RegistrarTestCase
 
         Livewire::test(ClassPrograms::class)
             ->fillForm([
-                'program_id' => $bsit->id, 'curriculum_id' => $curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
+                'level' => 'college', 'program_id' => $bsit->id, 'curriculum_id' => $curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
                 'term_id' => $this->firstSem->id, 'section_id' => $a->id,
                 'subject_id' => Subject::query()->where('code', 'GECC 001')->value('id'), 'component' => 'lec', 'offering_type' => 'regular',
                 'days' => ['M'], 'time_from' => '08:00', 'time_to' => '09:00',

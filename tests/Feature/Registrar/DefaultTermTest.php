@@ -59,11 +59,12 @@ class DefaultTermTest extends RegistrarTestCase
         $academics = $this->program('ACADEMICS', Department::SeniorHigh);
         $bsit = $this->program('BSIT', Department::College);
 
+        // Basic Education (Senior High here) runs on the Full year; College on the current semester.
         Livewire::test(ClassPrograms::class)
             ->assertSet('data.term_id', $this->firstSem->id)
-            ->fillForm(['program_id' => $academics->id])
+            ->fillForm(['level' => 'bed', 'bed_grade_level_id' => $this->level('G11')->id, 'bed_program_id' => $academics->id])
             ->assertSet('data.term_id', $this->fullYear->id)
-            ->fillForm(['program_id' => $bsit->id])
+            ->fillForm(['level' => 'college', 'program_id' => $bsit->id])
             ->assertSet('data.term_id', $this->firstSem->id);
     }
 

@@ -17,6 +17,7 @@ final class SidebarSection
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
         'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
+        'Class Programs' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedCalendarDays, 'sort' => 65],
         'Faculty' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 70],
         'Advising & Scheduling' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserPlus, 'sort' => 75],
         'Change of Subjects' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedArrowsRightLeft, 'sort' => 80],

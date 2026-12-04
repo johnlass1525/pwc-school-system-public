@@ -3,12 +3,12 @@
 namespace App\Modules\Registrar\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Support\Filament\InSidebarSection;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\ClassProgramCopyService;
 use App\Support\Forms\YearSemesterPicker;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -32,13 +32,18 @@ use UnitEnum;
  */
 class CopyClassPrograms extends Page
 {
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentDuplicate;
+    use InSidebarSection;
 
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 26;
+    /** In the Class Programs dropdown of the Enrollment menu. */
+    protected static ?string $navigationParentItem = 'Class Programs';
 
-    protected static ?string $title = 'Copy class programs';
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Use Previous Class Program';
+
+    protected static ?string $title = 'Use previous class program';
 
     protected static ?string $slug = 'copy-class-programs';
 

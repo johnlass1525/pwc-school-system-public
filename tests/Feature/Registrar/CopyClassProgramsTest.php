@@ -95,7 +95,7 @@ class CopyClassProgramsTest extends RegistrarTestCase
     public function test_class_programs_lists_sections_of_every_school_year_and_reuses_them(): void
     {
         $form = [
-            'program_id' => $this->bsitA->program_id, 'curriculum_id' => \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $this->bsitA->program_id)->value('id'),
+            'level' => 'college', 'program_id' => $this->bsitA->program_id, 'curriculum_id' => \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $this->bsitA->program_id)->value('id'),
             'grade_level_id' => $this->level('COL1')->id, 'term_id_year' => '2027-2028', 'term_id' => $this->nextFirst->id,
         ];
 

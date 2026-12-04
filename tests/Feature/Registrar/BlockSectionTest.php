@@ -113,7 +113,7 @@ class BlockSectionTest extends RegistrarTestCase
     {
         $this->schedule($this->block, 'ITCC 001', '08:00');
         $form = [
-            'program_id' => $this->curriculum->program_id, 'curriculum_id' => $this->curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
+            'level' => 'college', 'program_id' => $this->curriculum->program_id, 'curriculum_id' => $this->curriculum->id, 'grade_level_id' => $this->level('COL1')->id,
             'term_id' => $this->firstSem->id,
         ];
 

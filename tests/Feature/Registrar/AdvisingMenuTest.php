@@ -40,7 +40,7 @@ class AdvisingMenuTest extends RegistrarTestCase
         $this->assertSame(Assessment::getUrl(), $xpath->query('./ul/li[3]//a', $menu)->item(0)->getAttribute('href'));
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
     }
 
     public function test_assessment_entry_shows_only_to_those_who_may_assess(): void
