@@ -36,13 +36,13 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         // Then the dropdowns: Advising & Scheduling (Advise a student), Change of Subjects, Statistics, Reports.
         $this->assertSame([
-            'Sections & class lists', 'Class programs', 'Copy class programs', 'Subjects faculty can teach',
-            'Advising & Scheduling', 'Advise a student',
-        ], array_slice($groups['Enrollment'], 0, 6));
+            'Sections & class lists', 'Class programs', 'Copy class programs', 'Faculty', 'Subjects Faculty Can Teach',
+        ], array_slice($groups['Enrollment'], 0, 5));
+        $this->assertContains('Advise a student', $groups['Enrollment']);
         $this->assertContains('Change of Subjects', $groups['Enrollment']);
         $this->assertContains('Statistics', $groups['Enrollment']);
         $this->assertContains('Reports', $groups['Enrollment']);
-        foreach (['Advise a student', 'Add', 'Class programs', 'Subjects faculty can teach'] as $moved) {
+        foreach (['Advise a student', 'Add', 'Class programs', 'Subjects Faculty Can Teach'] as $moved) {
             $this->assertNotContains($moved, $groups['Registrar'] ?? []);
         }
         $this->assertContains('Encode grades', $groups['Registrar']);

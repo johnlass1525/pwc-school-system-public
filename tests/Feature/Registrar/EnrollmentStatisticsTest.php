@@ -110,6 +110,6 @@ class EnrollmentStatisticsTest extends RegistrarTestCase
         $this->assertSame(['Enrollees', 'Enrollment Comparison', 'Subjects', 'Subjects Schedule', 'Rooms'], $labels);
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
     }
 }

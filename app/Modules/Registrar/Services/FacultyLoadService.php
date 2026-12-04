@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Services;
 
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\ClassSubstitution;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use Illuminate\Support\Collection;
@@ -117,7 +118,8 @@ class FacultyLoadService
         }
 
         return app(ClassScheduleService::class)->save([
-            ...$schedule->only(['term_id', 'section_id', 'subject_id', 'curriculum_id', 'days', 'time_from', 'time_to', 'room_id', 'is_requested']),
+            ...$schedule->only(['term_id', 'section_id', 'subject_id', 'curriculum_id', 'days', 'time_from', 'time_to', 'room_id']),
+            'is_requested' => (bool) $schedule->is_requested,
             'subject_term' => $schedule->subject_term?->value,
             'offering_type' => $schedule->offering_type->value,
             'instructor_id' => $employee->id,
@@ -142,6 +144,101 @@ class FacultyLoadService
             ->get()
             ->sortBy(fn (ClassSchedule $s) => [$s->subject->code, $s->section->name, $s->component->value])
             ->values();
+    }
+
+    /**
+     * Faculty for a semester: active employees with a list of subjects they can teach or a class that semester.
+     *
+     * @return Collection<int, Employee> by name
+     */
+    public function faculty(Term $term): Collection
+    {
+        return Employee::query()->active()->with(['department', 'position'])
+            ->where(fn ($q) => $q->whereHas('teachableSubjects')
+                ->orWhereIn('id', ClassSchedule::query()->where('term_id', $term->id)->whereNotNull('instructor_id')->select('instructor_id')))
+            ->get()
+            ->sortBy(fn (Employee $e) => $e->full_name)
+            ->values();
+    }
+
+    /**
+     * Summary of faculty load: each faculty member's classes, units handled, maximum and standing.
+     *
+     * @return array<int, array{employee: Employee, classes: int, units: float, max: ?float, status: string}>
+     */
+    public function summary(Term $term): array
+    {
+        return $this->faculty($term)->map(function (Employee $employee) use ($term) {
+            $units = $this->load($employee, $term);
+            $max = $employee->max_load_units !== null ? (float) $employee->max_load_units : null;
+
+            return [
+                'employee' => $employee,
+                'classes' => $this->schedules($employee, $term)->unique(fn (ClassSchedule $s) => "{$s->subject_id}|{$s->section_id}")->count(),
+                'units' => $units,
+                'max' => $max,
+                'status' => match (true) {
+                    $units <= 0 => 'No load',
+                    $max === null => 'No maximum set',
+                    $units > $max => 'Overload',
+                    $units === $max => 'Full load',
+                    default => 'Underload',
+                },
+            ];
+        })->all();
+    }
+
+    /**
+     * Plotted load: the faculty member's classes by day of the week, in time order, for a timetable.
+     *
+     * @return array<string, array<int, ClassSchedule>> day code (M, T, W, TH, F, SAT, S) => classes
+     */
+    public function plot(Employee $employee, Term $term): array
+    {
+        $schedules = $this->schedules($employee, $term)->sortBy('time_from');
+
+        return collect(array_keys(ClassSchedule::DAYS))
+            ->mapWithKeys(fn (string $day) => [$day => $schedules->filter(fn (ClassSchedule $s) => in_array($day, $s->days ?? [], true))->values()->all()])
+            ->all();
+    }
+
+    /**
+     * Substitution: another faculty member handles a class for a period. The substitute must not be its instructor,
+     * may teach the subject (when they have a list), and has no class of their own at that time.
+     *
+     * @throws ValidationException
+     */
+    public function substitute(ClassSchedule $class, Employee $substitute, string $startsOn, string $endsOn, string $reason): ClassSubstitution
+    {
+        $reason = trim($reason);
+        $errors = [];
+        if ($substitute->id === $class->instructor_id) {
+            $errors['substitute_id'] = 'The substitute is already the instructor of this class.';
+        }
+        if ($endsOn < $startsOn) {
+            $errors['ends_on'] = 'The end date must be on or after the start date.';
+        }
+        if (mb_strlen($reason) < 5) {
+            $errors['reason'] = 'Give the reason (at least 5 characters).';
+        }
+        $list = $substitute->teachableSubjects()->pluck('subjects.id');
+        if ($list->isNotEmpty() && ! $list->contains($class->subject_id)) {
+            $errors['substitute_id'] = "{$substitute->full_name} is not set to teach {$class->subject->code}.";
+        }
+        $clash = ClassSchedule::query()->with('subject')->where('term_id', $class->term_id)->where('instructor_id', $substitute->id)
+            ->whereKeyNot($class->id)->where('time_from', '<', $class->time_to)->where('time_to', '>', $class->time_from)->get()
+            ->first(fn (ClassSchedule $s) => array_intersect($s->days ?? [], $class->days ?? []) !== []);
+        if ($clash) {
+            $errors['substitute_id'] = "{$substitute->full_name} has {$clash->subject->code} ({$clash->schedule_text}) at that time.";
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return ClassSubstitution::query()->create([
+            'class_schedule_id' => $class->id, 'substitute_id' => $substitute->id,
+            'starts_on' => $startsOn, 'ends_on' => $endsOn, 'reason' => $reason, 'created_by' => auth()->id(),
+        ]);
     }
 
     /** @return array<string, mixed> for the printed faculty load */

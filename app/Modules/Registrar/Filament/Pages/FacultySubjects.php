@@ -3,12 +3,12 @@
 namespace App\Modules\Registrar\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Support\Filament\InSidebarSection;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\FacultyLoadService;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -37,15 +37,17 @@ use UnitEnum;
  */
 class FacultySubjects extends Page implements HasTable
 {
+    use InSidebarSection;
     use InteractsWithTable;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
     protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    protected static ?int $navigationSort = 27;
+    /** In the Faculty dropdown of the Enrollment menu. */
+    protected static ?string $navigationParentItem = 'Faculty';
 
-    protected static ?string $navigationLabel = 'Subjects faculty can teach';
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Subjects Faculty Can Teach';
 
     protected static ?string $title = 'Subjects faculty can teach';
 
