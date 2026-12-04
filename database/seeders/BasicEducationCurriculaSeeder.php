@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\DB;
  * high school subjects. Units and hours per week come from the per-grade curriculum lists ("CURR BED TO SHS" PDFs);
  * subjects not on those lists have 0.
  *
- * Curricula (user decisions 2026-12-04): Preschool (Pre-Nursery to Kinder), Elementary (Grades 1-6, the regular
- * GSG subjects without "-S") and Junior High (Grades 7-10 = HSYR1-4, every subject required). A curriculum's subject
- * lines are replaced by this list while no enrollment uses the curriculum. Safe to run again.
+ * Curricula (user decisions 2026-12-04): Preschool (Pre-Nursery to Kinder), Elementary (Grades 1-6) and Junior High
+ * (Grades 7-10), each grade with only the subjects on its curriculum PDF. A curriculum's subject lines are replaced by
+ * this list while no enrollment uses the curriculum. Safe to run again.
  *
  *   php artisan db:seed --class=BasicEducationCurriculaSeeder
  */
@@ -535,42 +535,34 @@ class BasicEducationCurriculaSeeder extends Seeder
                     'GSG1 LANG', 'GSG1 RDG', 'GSG1 MATH', 'GSG1 MT',
                     'GSG1 FIL', 'GSG1 ARAL PAN', 'GSG1 ART', 'GSG1 HEALTH',
                     'GSG1 MUSIC', 'GSG1 PE', 'GSG1 ESP', 'GSG1 SLE',
-                    'GSG1 WRI', 'GSG1 SCTG', 'GSG1 COMP', 'GSG1 HR',
+                    'GSG1 WRI', 'GSG1 SCTG', 'GSG1 COMP',
                 ],
                 'G2' => [
                     'GSG2 LANG', 'GSG2 RDG', 'GSG2 MATH', 'GSG2 MT',
                     'GSG2 FIL', 'GSG2 ARAL PAN', 'GSG2 ART', 'GSG2 HEALTH',
                     'GSG2 MUSIC', 'GSG2 PE', 'GSG2 COMP', 'GSG2 ESP',
-                    'GSG2 SLE', 'GSG2 WRI', 'GSG2 SCTG', 'GSG2 CHAR ED',
-                    'GSG2 HELE', 'GSG2 HR', 'GSG2 MAPE', 'GSG2 SCI',
+                    'GSG2 SLE', 'GSG2 WRI', 'GSG2 SCTG',
                 ],
                 'G3' => [
                     'GSG3 LANG', 'GSG3 RDG', 'GSG3 MATH', 'GSG3 MT',
                     'GSG3 SCI', 'GSG3 FIL', 'GSG3 ARAL PAN', 'GSG3 ART',
                     'GSG3 HEALTH', 'GSG3 MUSIC', 'GSG3 PE', 'GSG3 COMP',
-                    'GSG3 CHAR ED', 'GSG3 SLE', 'GSG3 SCTG', 'GSG3 ESP',
-                    'GSG3 HELE', 'GSG3 HR', 'GSG3 MAPE', 'GSG3 WRI',
+                    'GSG3 CHAR ED', 'GSG3 SLE', 'GSG3 SCTG',
                 ],
                 'G4' => [
                     'GSG4 LANG', 'GSG4 RDG', 'GSG4 MATH', 'GSG4 SCI',
                     'GSG4 FIL', 'GSG4 ARAL PAN', 'GSG4 MAPE', 'GSG4 COMP',
                     'GSG4 HELE', 'GSG4 CHAR ED', 'GSG4 SLE', 'GSG4 SCTG',
-                    'GSG4 ART', 'GSG4 COMM ENG', 'GSG4 HR', 'GSG4 MUSIC',
-                    'GSG4 PE', 'GSG4 RES 1',
                 ],
                 'G5' => [
                     'GSG5 LANG', 'GSG5 RDG', 'GSG5 MATH', 'GSG5 SCI',
                     'GSG5 FIL', 'GSG5 ARAL PAN', 'GSG5 MAPE', 'GSG5 COMP',
                     'GSG5 HELE', 'GSG5 CHAR ED', 'GSG5 SLE', 'GSG5 SCTG',
-                    'GSG5 ART', 'GSG5 BM', 'GSG5 GEN', 'GSG5 HR',
-                    'GSG5 MUSIC', 'GSG5 PE', 'GSG5 RES 2',
                 ],
                 'G6' => [
                     'GSG6 LANG', 'GSG6 RDG', 'GSG6 MATH', 'GSG6 SCI',
                     'GSG6 FIL', 'GSG6 ARAL PAN', 'GSG6 MAPE', 'GSG6 COMP',
                     'GSG6 HELE', 'GSG6 CHAR ED', 'GSG6 SLE', 'GSG6 SCTG',
-                    'GSG6 ART', 'GSG6 CHEM', 'GSG6 HR', 'GSG6 MUSIC',
-                    'GSG6 PE', 'GSG6 RES 3',
                 ],
             ],
             Department::JuniorHigh->value => [
@@ -578,15 +570,13 @@ class BasicEducationCurriculaSeeder extends Seeder
                     'HSYR1 FIL', 'HSYR1 ENG', 'HSYR1 ES', 'HSYR1 MATH',
                     'HSYR1 SCI', 'HSYR1 AP', 'HSYR1 COMP', 'HSYR1 HE',
                     'HSYR1 ART', 'HSYR1 HEALTH', 'HSYR1 MUSIC', 'HSYR1 PE',
-                    'HSYR1 EDP', 'HSYR1 DEV RDG', 'HSYR1 ENVI SCI', 'HSYR1 HR',
-                    'HSYR1 MAPEH',
+                    'HSYR1 EDP', 'HSYR1 DEV RDG',
                 ],
                 'G8' => [
                     'HSYR2 FIL', 'HSYR2 ENG', 'HSYR2 MATH', 'HSYR2 SCI',
                     'HSYR2 AP', 'HSYR2 COMP', 'HSYR2 HE', 'HSYR2 ART',
                     'HSYR2 HEALTH', 'HSYR2 MUSIC', 'HSYR2 PE', 'HSYR2 EDP',
                     'HSYR2 EL', 'HSYR2 HR', 'HSYR2 INTRO TO RES', 'HSYR2 DEV RDG',
-                    'HSYR2 COMP2', 'HSYR2 HE2', 'HSYR2 MAPEH',
                 ],
                 'G9' => [
                     'HSYR3 ACCTG', 'HSYR3 AP', 'HSYR3 ART', 'HSYR3 BIOTECH',
@@ -594,16 +584,12 @@ class BasicEducationCurriculaSeeder extends Seeder
                     'HSYR3 EL', 'HSYR3 ENG', 'HSYR3 ENTREP', 'HSYR3 FIL',
                     'HSYR3 HEALTH', 'HSYR3 JRNLSM', 'HSYR3 MATH', 'HSYR3 MKTG',
                     'HSYR3 MUSIC', 'HSYR3 PE', 'HSYR3 PRAC ELEC', 'HSYR3 SCI',
-                    'HSYR3 THEATRE', 'HSYR3 HE', 'HSYR3 HR', 'HSYR3 MAPEH',
+                    'HSYR3 THEATRE',
                 ],
                 'G10' => [
                     'HSYR4 FIL', 'HSYR4 ENG', 'HSYR4 MATH', 'HSYR4 SCI',
                     'HSYR4 AP', 'HSYR4 COMP', 'HSYR4 HE', 'HSYR4 MAPEH',
                     'HSYR4 EDP', 'HSYR4 EL', 'HSYR4 CAT', 'HSYR4 HR',
-                    'HSYR4 ACTG', 'HSYR4 ADV CHEM', 'HSYR4 ART', 'HSYR4 BSC ELEC',
-                    'HSYR4 HEALTH', 'HSYR4 MKTG', 'HSYR4 MUSIC', 'HSYR4 PE',
-                    'HSYR4 PUB SPKNG', 'HSYR4 QNTVE RES', 'HSYR4 QNTVE RES2', 'HSYR4 QTY RES',
-                    'HSYR4 THEATRE',
                 ],
             ],
         ];
