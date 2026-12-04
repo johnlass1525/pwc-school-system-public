@@ -42,7 +42,7 @@ class ProspectusService
 
         return [
             'curriculum' => $curriculum,
-            'department_line' => mb_strtoupper($curriculum->program->department->getLabel().' '.$curriculum->class_schedule->getLabel()), // "COLLEGE REGULAR"
+            'department_line' => mb_strtoupper($curriculum->department->getLabel().' '.$curriculum->class_schedule->getLabel()), // "COLLEGE REGULAR"
             'years' => $years->all(),
             'total_units' => $allTerms->sum(fn ($t) => $t['totals']['units']),
             'total_lec_units' => $allTerms->sum(fn ($t) => $t['totals']['lec_units']),

@@ -91,21 +91,46 @@ class CurriculumResource extends Resource
                     ->columnSpan(2)
                     ->columns(2)
                     ->schema([
-                        // College or Basic Education first (Senior High strands; Pre-Nursery to Grade 10 subjects are
-                        // set per grade level on Grade levels & subjects).
+                        // College or Basic Education first; Basic Education then asks the department (Pre-Nursery to
+                        // Grade 10 curricula have no course, Senior High curricula belong to a strand).
                         ToggleButtons::make('level')
                             ->label('Curriculum for')
-                            ->options(['college' => 'College', 'bed' => 'Basic Education (Senior High strands)'])
+                            ->options(['college' => 'College', 'bed' => 'Basic Education'])
                             ->inline()
                             ->required()
                             ->dehydrated(false)
                             ->live()
                             ->default(fn () => in_array(request()->query('level'), ['college', 'bed'], true) ? request()->query('level') : null)
                             ->afterStateHydrated(fn (ToggleButtons $component, ?Curriculum $record) => $record
-                                ? $component->state($record->program?->department === Department::College ? 'college' : 'bed') : null)
-                            ->afterStateUpdated(fn (Set $set) => $set('program_id', null))
+                                ? $component->state($record->department === Department::College ? 'college' : 'bed') : null)
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('department', null);
+                                $set('program_id', null);
+                            })
                             ->disabledOn('edit')
-                            ->helperText('Pre-Nursery to Grade 10 subjects are set per grade level on Grade levels & subjects.')
+                            ->columnSpanFull(),
+                        ToggleButtons::make('department')
+                            ->label('Department')
+                            ->options(self::basicEducationOptions())
+                            ->inline()
+                            ->required(fn (Get $get) => $get('level') === 'bed')
+                            ->visible(fn (Get $get) => $get('level') === 'bed')
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, $state) {
+                                $set('program_id', null);
+                                $set('class_schedule', ClassSchedule::defaultFor(Department::fromState($state))->value);
+                            })
+                            ->helperText(fn (Get $get) => self::isGradeSchool($get)
+                                ? 'A new curriculum version for these grade levels, e.g. when DepEd changes the Grade 7 subjects. Students keep the curriculum they started with.'
+                                : null)
+                            ->disabledOn('edit')
+                            ->columnSpanFull(),
+                        Toggle::make('copy_grade_level_subjects')
+                            ->label('Start with the current grade-level subjects')
+                            ->helperText('Copies the subjects on Grade levels & subjects for this department; change them on Build.')
+                            ->default(true)
+                            ->dehydrated(false)
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && self::isGradeSchool($get))
                             ->columnSpanFull(),
                         Select::make('program_id')
                             ->label(fn (Get $get) => $get('level') === 'bed' ? 'Strand' : 'Course')
@@ -114,7 +139,8 @@ class CurriculumResource extends Resource
                                 'bed' => self::programOptions($record?->program_id, [Department::SeniorHigh]),
                                 default => [],
                             })
-                            ->visible(fn (Get $get) => filled($get('level')))
+                            ->visible(fn (Get $get) => $get('level') === 'college'
+                                || ($get('level') === 'bed' && Department::fromState($get('department')) === Department::SeniorHigh))
                             ->required()
                             ->searchable()
                             ->live()
@@ -128,17 +154,20 @@ class CurriculumResource extends Resource
                             ->placeholder('None')
                             ->datalist(fn (Get $get) => Curriculum::query()->where('program_id', $get('program_id'))
                                 ->whereNotNull('major')->distinct()->pluck('major')->all())
+                            ->visible(fn (Get $get) => ! self::isGradeSchool($get))
                             ->disabledOn('edit'),
                         ToggleButtons::make('class_schedule')
                             ->label('Class')
-                            ->options(fn (Get $get) => ClassSchedule::optionsFor(self::departmentOf($get('program_id'))))
+                            ->options(fn (Get $get) => ClassSchedule::optionsFor(self::chosenDepartment($get)))
                             ->default(ClassSchedule::Regular->value)
                             ->inline()
                             ->required()
                             ->disabledOn('edit')
-                            ->helperText(fn (Get $get) => self::departmentOf($get('program_id')) === Department::SeniorHigh
-                                ? 'Private: students from a private school; Public: students from a public school (SHS voucher).'
-                                : 'Regular runs up to 4th year; Evening up to 5th year.'),
+                            ->helperText(fn (Get $get) => match (self::chosenDepartment($get)) {
+                                Department::SeniorHigh => 'Private: students from a private school; Public: students from a public school (SHS voucher).',
+                                Department::Preschool, Department::Elementary, Department::JuniorHigh => null,
+                                default => 'Regular runs up to 4th year; Evening up to 5th year.',
+                            }),
                         Grid::make(2)->schema([
                             TextInput::make('year_from')
                                 ->label('Curriculum year')
@@ -172,10 +201,36 @@ class CurriculumResource extends Resource
                 Section::make('Existing curriculum years')
                     ->columnSpan(1)
                     ->schema([
-                        Text::make(fn (Get $get) => self::existingYears($get('program_id')))
+                        Text::make(fn (Get $get) => self::existingYears($get('program_id'), self::isGradeSchool($get) ? self::chosenDepartment($get) : null))
                             ->color('gray'),
                     ]),
             ]);
+    }
+
+    /** @return array<string, string> Basic Education departments with their grade levels */
+    public static function basicEducationOptions(): array
+    {
+        return [
+            Department::Preschool->value => 'Preschool (Pre-Nursery to Kinder)',
+            Department::Elementary->value => 'Elementary (Grades 1-6)',
+            Department::JuniorHigh->value => 'Junior High (Grades 7-10)',
+            Department::SeniorHigh->value => 'Senior High (Grades 11-12, by strand)',
+        ];
+    }
+
+    /** Basic Education, Pre-Nursery to Grade 10: a curriculum without a course. */
+    private static function isGradeSchool(Get $get): bool
+    {
+        $department = Department::fromState($get('department'));
+
+        return $get('level') === 'bed' && $department !== null && ! $department->requiresProgram();
+    }
+
+    /** The department the form is for: the course's, or the Basic Education department chosen. */
+    private static function chosenDepartment(Get $get): ?Department
+    {
+        return self::departmentOf($get('program_id'))
+            ?? ($get('level') === 'bed' ? Department::fromState($get('department')) : null);
     }
 
     private static function departmentOf(mixed $programId): ?Department
@@ -183,16 +238,18 @@ class CurriculumResource extends Resource
         return $programId ? Program::query()->find($programId)?->department : null;
     }
 
-    /** "2018 - 2019 · 2021 - 2022 (major in English)" links for the chosen course. */
-    private static function existingYears(mixed $programId): HtmlString|string
+    /** "2018 - 2019 · 2021 - 2022 (major in English)" links for the chosen course or grade-school department. */
+    private static function existingYears(mixed $programId, ?Department $department = null): HtmlString|string
     {
-        if (! $programId) {
+        if (! $programId && ! $department) {
             return 'Choose a course to see its curricula.';
         }
 
-        $curricula = Curriculum::query()->where('program_id', $programId)->orderBy('effective_school_year')->get();
+        $curricula = Curriculum::query()
+            ->when($programId, fn ($q) => $q->where('program_id', $programId), fn ($q) => $q->whereNull('program_id')->where('department', $department))
+            ->orderBy('effective_school_year')->get();
         if ($curricula->isEmpty()) {
-            return 'None yet. This will be the first curriculum for this course.';
+            return $programId ? 'None yet. This will be the first curriculum for this course.' : "None yet. This will be the first {$department->getLabel()} curriculum.";
         }
 
         return new HtmlString($curricula->map(fn (Curriculum $c) => sprintf(
@@ -216,17 +273,29 @@ class CurriculumResource extends Resource
         $data['effective_school_year'] = "{$data['year_from']}-{$data['year_to']}";
         unset($data['year_from'], $data['year_to']);
 
-        $program = Program::query()->findOrFail($data['program_id'] ?? $record->program_id);
-        $major = $data['major'] ?? $record?->major;
+        $programId = $record ? $record->program_id : ($data['program_id'] ?? null);
+        $program = $programId ? Program::query()->withTrashed()->findOrFail($programId) : null;
+        $department = $program?->department ?? $record?->department ?? Department::fromState($data['department'] ?? null);
+        if (! $program && (! $department || $department->requiresProgram())) {
+            throw ValidationException::withMessages(['data.program_id' => 'Choose the course or strand.']);
+        }
+        $major = $program ? ($data['major'] ?? $record?->major) : null;
         $schedule = ClassSchedule::tryFrom((string) (($data['class_schedule'] ?? null) instanceof ClassSchedule ? $data['class_schedule']->value : ($data['class_schedule'] ?? '')))
             ?? $record?->class_schedule ?? ClassSchedule::Regular;
+        if (! in_array($schedule, ClassSchedule::forDepartment($department), true)) {
+            $schedule = ClassSchedule::defaultFor($department);
+        }
+        if (! $record) {
+            $data = [...$data, 'program_id' => $program?->id, 'department' => $department, 'major' => $major, 'class_schedule' => $schedule];
+        }
+        $owner = $program?->code ?? $department->getLabel();
 
-        $suggested = Curriculum::suggestCodeAndName($program, $major, $data['effective_school_year'], $schedule);
+        $suggested = Curriculum::suggestCodeAndName($program ?? $department, $major, $data['effective_school_year'], $schedule);
         $data['code'] = filled($data['code'] ?? null) ? $data['code'] : $suggested['code'];
         $data['name'] = filled($data['name'] ?? null) ? $data['name'] : $suggested['name'];
 
         $duplicate = Curriculum::query()
-            ->where('program_id', $program->id)
+            ->when($program, fn ($q) => $q->where('program_id', $program->id), fn ($q) => $q->whereNull('program_id')->where('department', $department))
             ->where('class_schedule', $schedule)
             ->where('effective_school_year', $data['effective_school_year'])
             ->where(fn ($q) => filled($major) ? $q->where('major', $major) : $q->whereNull('major'))
@@ -234,7 +303,7 @@ class CurriculumResource extends Resource
             ->exists();
         if ($duplicate) {
             throw ValidationException::withMessages([
-                'data.year_from' => "{$program->code} already has a {$schedule->getLabel()} curriculum for {$data['effective_school_year']}".(filled($major) ? " (major in {$major})" : '').'.',
+                'data.year_from' => "{$owner} already has a {$schedule->getLabel()} curriculum for {$data['effective_school_year']}".(filled($major) ? " (major in {$major})" : '').'.',
             ]);
         }
 
@@ -270,8 +339,10 @@ class CurriculumResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => $query->with('program')->withCount(['subjects', 'students']))
             ->defaultSort('effective_school_year', 'desc')
             ->columns([
+                // Pre-Nursery to Grade 10 curricula show their department instead of a course.
                 TextColumn::make('program.code')->label('Course')->sortable()->searchable()
-                    ->description(fn (Curriculum $record) => $record->program->name),
+                    ->state(fn (Curriculum $record) => $record->program?->code ?? $record->department?->getLabel())
+                    ->description(fn (Curriculum $record) => $record->program?->name ?? 'Basic Education'),
                 TextColumn::make('major')->placeholder('-'),
                 TextColumn::make('class_schedule')->label('Class')->badge()
                     ->color(fn (ClassSchedule $state) => $state === ClassSchedule::Evening ? 'warning' : 'gray'),

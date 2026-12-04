@@ -65,6 +65,7 @@ class ViewCurriculum extends ViewRecord
                         $data = CurriculumResource::prepareForSave([
                             ...$data,
                             'program_id' => $this->record->program_id,
+                            'department' => $this->record->department,
                             'major' => $this->record->major,
                             'class_schedule' => $this->record->class_schedule->value,
                         ]);

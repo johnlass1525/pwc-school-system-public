@@ -33,7 +33,12 @@ enum ClassSchedule: string implements HasLabel
     /** @return array<int, self> the classes a department's curricula use */
     public static function forDepartment(?Department $department): array
     {
-        return $department === Department::SeniorHigh ? [self::Private, self::Public] : [self::Regular, self::Evening];
+        return match ($department) {
+            Department::SeniorHigh => [self::Private, self::Public],
+            // Pre-Nursery to Grade 10 curricula are Regular only.
+            Department::Preschool, Department::Elementary, Department::JuniorHigh => [self::Regular],
+            default => [self::Regular, self::Evening],
+        };
     }
 
     /** @return array<string, string> value => label, for a department */

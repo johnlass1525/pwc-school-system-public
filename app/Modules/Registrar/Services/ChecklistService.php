@@ -76,7 +76,7 @@ class ChecklistService
             'student' => $student,
             'curriculum' => $curriculum,
             // College grades print as 1.50 / 2.00; Senior High percentages as whole numbers.
-            'gradeDecimals' => $curriculum?->program->department->usesPointScale() ? 2 : 0,
+            'gradeDecimals' => $curriculum?->department?->usesPointScale() ? 2 : 0,
             'terms' => $terms->all(),
             'others' => $others->all(),
             'totals' => [

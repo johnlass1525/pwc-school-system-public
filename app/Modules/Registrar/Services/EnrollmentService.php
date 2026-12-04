@@ -161,8 +161,8 @@ class EnrollmentService
                     .' no class schedule yet for this year level\'s subjects this semester. Set up its class program first.']);
             }
 
-            if ($curriculum && ((int) $student->program_id !== $program->id || (int) $student->curriculum_id !== $curriculum->id)) {
-                $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]); // audited
+            if ($curriculum && ((int) $student->program_id !== (int) $program?->id || (int) $student->curriculum_id !== $curriculum->id)) {
+                $student->update(['program_id' => $program?->id, 'curriculum_id' => $curriculum->id]); // audited
             }
             $this->syncStanding($student, $level);
 
@@ -189,7 +189,7 @@ class EnrollmentService
     {
         $passed = $this->prerequisites->passedSubjectIds($student);
         // Irregular students take subjects that non-block sections offer.
-        $scheduled = self::requiresSchedule($level ?? $curriculum->program?->department) ? self::scheduledSubjectIds($term, null, false) : null;
+        $scheduled = self::requiresSchedule($level?->department ?? $curriculum->department) ? self::scheduledSubjectIds($term, null, false) : null;
 
         return $curriculum->subjects()
             ->with(['subject', 'gradeLevel', 'prerequisites'])
@@ -226,7 +226,7 @@ class EnrollmentService
 
     private function enrollIrregular(Student $student, Term $term, GradeLevel $level, ?Program $program, ?Section $section, ?Curriculum $curriculum, array $subjectIds): Enrollment
     {
-        if (! $curriculum) {
+        if (! $curriculum || ! $level->department->requiresProgram()) {
             throw ValidationException::withMessages(['load_type' => 'Choosing subjects is for Senior High and College students.']);
         }
 
@@ -300,7 +300,7 @@ class EnrollmentService
     private function resolveCurriculum(Student $student, GradeLevel $level, ?Program $program, ?Curriculum $curriculum): ?Curriculum
     {
         if (! $level->department->requiresProgram()) {
-            return null;
+            return $this->resolveGradeSchoolCurriculum($student, $level, $curriculum);
         }
 
         $curriculum ??= ((int) $student->program_id === $program->id && $student->curriculum_id)
@@ -316,6 +316,27 @@ class EnrollmentService
         }
 
         return $curriculum;
+    }
+
+    /**
+     * Pre-Nursery to Grade 10: the curriculum given, the student's own one for the department, or the department's
+     * newest open one. Null (the grade level's list on Grade levels & subjects) when there is none, or when it has no
+     * subjects for the grade level.
+     *
+     * @throws ValidationException
+     */
+    private function resolveGradeSchoolCurriculum(Student $student, GradeLevel $level, ?Curriculum $curriculum): ?Curriculum
+    {
+        if ($curriculum && ($curriculum->department !== $level->department || ! $curriculum->isForGradeSchool())) {
+            throw ValidationException::withMessages(['curriculum_id' => "{$curriculum->name} is not a {$level->department->getLabel()} curriculum."]);
+        }
+
+        $own = $student->curriculum;
+        $curriculum ??= ($own && $own->isForGradeSchool() && $own->department === $level->department)
+            ? $own
+            : Curriculum::latestForDepartment($level->department);
+
+        return $curriculum && $curriculum->subjects()->where('grade_level_id', $level->id)->exists() ? $curriculum : null;
     }
 
     /**

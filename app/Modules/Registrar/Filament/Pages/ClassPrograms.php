@@ -123,6 +123,28 @@ class ClassPrograms extends Page implements HasTable
         return ($id = $this->field($get, 'grade_level_id')) ? GradeLevel::find($id) : null;
     }
 
+    /**
+     * Pre-Nursery to Grade 10 curricula of the grade level's department that list the grade level, newest first.
+     *
+     * @return array<int, string> id => label
+     */
+    private function gradeSchoolCurricula(Get $get): array
+    {
+        $level = $this->isBed($get) ? $this->level($get) : null;
+        if (! $level || $level->department->requiresProgram()) {
+            return [];
+        }
+
+        return Curriculum::query()
+            ->whereNull('program_id')
+            ->where('department', $level->department)
+            ->whereHas('subjects', fn ($q) => $q->where('grade_level_id', $level->id))
+            ->orderByDesc('is_active')->orderByDesc('effective_school_year')->orderByDesc('id')
+            ->get()
+            ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
+            ->all();
+    }
+
     /** The department whose terms apply: the BED grade level's, or the college course's. */
     private function department(Get $get): ?\App\Modules\Registrar\Enums\Department
     {
@@ -207,9 +229,8 @@ class ClassPrograms extends Page implements HasTable
         $term = $this->term($get);
         $curriculumId = $this->field($get, 'curriculum_id');
         $levelId = $this->field($get, 'grade_level_id');
-        // Pre-Nursery to Grade 10: the grade level's own subject list (no curriculum); otherwise the curriculum's.
-        $needsCurriculum = $department->requiresProgram();
-        if (($needsCurriculum && ! $curriculumId) || ! $levelId || ! $term) {
+        // Pre-Nursery to Grade 10: the chosen curriculum's subjects, or the grade level's own list (no curriculum).
+        if (($department->requiresProgram() && ! $curriculumId) || ! $levelId || ! $term) {
             return [];
         }
 
@@ -217,7 +238,7 @@ class ClassPrograms extends Page implements HasTable
 
         return CurriculumSubject::query()
             ->with('subject')
-            ->when($needsCurriculum, fn ($q) => $q->where('curriculum_id', $curriculumId), fn ($q) => $q->whereNull('curriculum_id'))
+            ->when($curriculumId, fn ($q) => $q->where('curriculum_id', $curriculumId), fn ($q) => $q->whereNull('curriculum_id'))
             ->where('grade_level_id', $levelId)
             ->when($term->type !== TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
             ->when(filled($subjectTerm), fn ($q) => $q->where(fn ($q) => $q->where('term', $subjectTerm)->orWhereNull('term')))
@@ -263,6 +284,8 @@ class ClassPrograms extends Page implements HasTable
                             ->afterStateUpdated(function (Get $get, Set $set) use ($reset) {
                                 $reset(['bed_program_id', 'bed_curriculum_id', 'section_id', 'subject_id'])($set);
                                 $this->fitTerm($get, $set);
+                                // Pre-Nursery to Grade 10: the department's newest curriculum that lists this grade level.
+                                $set('bed_curriculum_id', array_key_first($this->gradeSchoolCurricula($get)));
                             }),
                         Select::make('bed_program_id')
                             ->label('Strand')
@@ -279,9 +302,10 @@ class ClassPrograms extends Page implements HasTable
                             ->label('Curriculum')
                             ->options(fn (Get $get) => $get('bed_program_id')
                                 ? Curriculum::query()->where('program_id', $get('bed_program_id'))->orderByDesc('effective_school_year')->get()
-                                    ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])
-                                : [])
-                            ->visible(fn (Get $get) => (bool) $this->level($get)?->department->requiresProgram())
+                                    ->mapWithKeys(fn (Curriculum $c) => [$c->id => $c->label])->all()
+                                : $this->gradeSchoolCurricula($get))
+                            ->placeholder('Grade-level subjects (no curriculum)')
+                            ->visible(fn (Get $get) => (bool) $this->level($get)?->department->requiresProgram() || $this->gradeSchoolCurricula($get) !== [])
                             ->live()
                             ->afterStateUpdated($reset(['subject_id'])),
                     ]),

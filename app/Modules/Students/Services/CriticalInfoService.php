@@ -91,7 +91,7 @@ class CriticalInfoService
             if ($enrollment->subjects()->whereHas('grades')->exists()) {
                 throw ValidationException::withMessages(['enrollment_id' => 'Grades are already encoded for that semester; its course can no longer be changed.']);
             }
-            if ($enrollment->gradeLevel->department !== $curriculum->program->department) {
+            if ($enrollment->gradeLevel->department !== $curriculum->department) {
                 throw ValidationException::withMessages(['enrollment_id' => "That enrollment is {$enrollment->gradeLevel->name}; the course must be in the same department."]);
             }
         }
@@ -100,7 +100,7 @@ class CriticalInfoService
             $new = ['program_id' => $curriculum?->program_id, 'curriculum_id' => $curriculum?->id];
             // A year level from another department no longer fits (e.g. SHS strand -> college course).
             $level = $student->gradeLevel;
-            if ($level && $level->department !== ($curriculum?->program->department ?? $level->department)) {
+            if ($level && $level->department !== ($curriculum?->department ?? $level->department)) {
                 $new['grade_level_id'] = null;
             }
             if ($enrollment) {

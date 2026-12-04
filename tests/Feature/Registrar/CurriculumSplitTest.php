@@ -40,6 +40,8 @@ class CurriculumSplitTest extends RegistrarTestCase
             ->fillForm(['level' => 'college'])
             ->assertFormFieldExists('program_id', fn ($field) => array_keys(array_replace(...array_values($field->getOptions()))) === [$bsit->id])
             ->fillForm(['level' => 'bed'])
+            ->assertFormFieldIsHidden('program_id')
+            ->fillForm(['level' => 'bed', 'department' => Department::SeniorHigh->value])
             ->assertFormFieldExists('program_id', fn ($field) => $field->getLabel() === 'Strand'
                 && in_array($academics->id, array_keys(array_replace(...array_values($field->getOptions()))), true)
                 && ! in_array($bsit->id, array_keys(array_replace(...array_values($field->getOptions()))), true));

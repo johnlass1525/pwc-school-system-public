@@ -13,14 +13,12 @@ class ListCurricula extends ListRecords
 {
     protected static string $resource = CurriculumResource::class;
 
-    /** College and Basic Education (Senior High strands) curricula apart. */
+    /** College and Basic Education (Pre-Nursery to Grade 12) curricula apart. */
     public function getTabs(): array
     {
-        $department = fn (array $departments) => fn (Builder $query) => $query->whereHas('program', fn (Builder $p) => $p->whereIn('department', $departments));
-
         return [
-            'college' => Tab::make('College')->modifyQueryUsing($department([Department::College])),
-            'bed' => Tab::make('Basic Education')->modifyQueryUsing($department([Department::SeniorHigh])),
+            'college' => Tab::make('College')->modifyQueryUsing(fn (Builder $query) => $query->where('department', Department::College)),
+            'bed' => Tab::make('Basic Education')->modifyQueryUsing(fn (Builder $query) => $query->where('department', '!=', Department::College)),
         ];
     }
 

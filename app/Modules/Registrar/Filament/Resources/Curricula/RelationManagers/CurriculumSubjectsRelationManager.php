@@ -62,7 +62,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
     private function yearOptions(): array
     {
         return GradeLevel::query()
-            ->where('department', $this->curriculum()->program->department)
+            ->where('department', $this->curriculum()->department)
             ->orderBy('sort_order')
             ->get()
             ->mapWithKeys(fn (GradeLevel $l) => [$l->id => ProspectusService::yearLabel($l)])
@@ -72,7 +72,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
     /** @return array<string, string> */
     private function termOptions(): array
     {
-        $department = $this->curriculum()->program->department;
+        $department = $this->curriculum()->department;
 
         return collect($department->curriculumTermTypes())
             ->mapWithKeys(fn (TermType $t) => [$t->value => ProspectusService::termLabel($t)])
@@ -82,7 +82,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
     /** College curricula split semesters into 1st and 2nd Term. */
     private function usesTerms(): bool
     {
-        return $this->curriculum()->program->department === Department::College;
+        return $this->curriculum()->department === Department::College;
     }
 
     private function filterValue(string $filter): ?string
@@ -92,7 +92,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        $department = $this->curriculum()->program->department;
+        $department = $this->curriculum()->department;
 
         return $schema->columns(2)->components([
             Select::make('grade_level_id')

@@ -19,6 +19,7 @@ class CurriculumService
         return DB::transaction(function () use ($source, $data, $closeSource) {
             $copy = Curriculum::query()->create([
                 ...Arr::only($data, ['code', 'name', 'effective_school_year', 'reference', 'notes']),
+                'department' => $source->department,
                 'program_id' => $source->program_id,
                 'major' => $source->major,
                 'class_schedule' => $source->class_schedule,
@@ -37,6 +38,37 @@ class CurriculumService
             }
 
             return $copy;
+        });
+    }
+
+    /**
+     * Fill a new Preschool, Elementary or Junior High curriculum with the department's grade-level subject lists
+     * (Grade levels & subjects). Subjects already in the curriculum are skipped.
+     *
+     * @return int subjects copied
+     */
+    public function copyGradeLevelSubjects(Curriculum $curriculum): int
+    {
+        if (! $curriculum->isForGradeSchool() || ! $curriculum->department) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($curriculum) {
+            $copied = 0;
+            CurriculumSubject::query()
+                ->whereNull('curriculum_id')
+                ->whereHas('gradeLevel', fn ($q) => $q->where('department', $curriculum->department))
+                ->orderBy('grade_level_id')->orderBy('sort_order')->orderBy('id')
+                ->get()
+                ->each(function (CurriculumSubject $row) use ($curriculum, &$copied) {
+                    $line = $curriculum->subjects()->firstOrCreate(
+                        ['grade_level_id' => $row->grade_level_id, 'subject_id' => $row->subject_id],
+                        ['term_type' => $row->term_type, 'term' => $row->term, 'sort_order' => $row->sort_order],
+                    );
+                    $copied += $line->wasRecentlyCreated ? 1 : 0;
+                });
+
+            return $copied;
         });
     }
 }

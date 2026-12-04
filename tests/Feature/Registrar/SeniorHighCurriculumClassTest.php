@@ -18,12 +18,12 @@ class SeniorHighCurriculumClassTest extends RegistrarTestCase
         $techPro = Program::query()->where('code', 'TECH PRO')->sole();
         $bsit = $this->program('BSIT', \App\Modules\Registrar\Enums\Department::College);
 
-        $form = Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'program_id' => $techPro->id]);
+        $form = Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'department' => 'senior_high', 'program_id' => $techPro->id]);
         $form->assertFormSet(['class_schedule' => 'private'])
             ->assertFormFieldExists('class_schedule', fn ($field) => array_keys($field->getOptions()) === ['private', 'public']);
-        $form->fillForm(['level' => 'bed', 'program_id' => $techPro->id, 'class_schedule' => 'public', 'year_from' => 2026, 'year_to' => 2027])
+        $form->fillForm(['level' => 'bed', 'department' => 'senior_high', 'program_id' => $techPro->id, 'class_schedule' => 'public', 'year_from' => 2026, 'year_to' => 2027])
             ->call('create')->assertHasNoFormErrors();
-        Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'program_id' => $techPro->id, 'class_schedule' => 'private', 'year_from' => 2026, 'year_to' => 2027])
+        Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'department' => 'senior_high', 'program_id' => $techPro->id, 'class_schedule' => 'private', 'year_from' => 2026, 'year_to' => 2027])
             ->call('create')->assertHasNoFormErrors();
 
         $public = Curriculum::query()->where('program_id', $techPro->id)->where('class_schedule', ClassSchedule::Public)->sole();
