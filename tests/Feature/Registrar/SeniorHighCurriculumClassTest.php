@@ -18,12 +18,12 @@ class SeniorHighCurriculumClassTest extends RegistrarTestCase
         $techPro = Program::query()->where('code', 'TECH PRO')->sole();
         $bsit = $this->program('BSIT', \App\Modules\Registrar\Enums\Department::College);
 
-        $form = Livewire::test(CreateCurriculum::class)->fillForm(['program_id' => $techPro->id]);
+        $form = Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'program_id' => $techPro->id]);
         $form->assertFormSet(['class_schedule' => 'private'])
             ->assertFormFieldExists('class_schedule', fn ($field) => array_keys($field->getOptions()) === ['private', 'public']);
-        $form->fillForm(['program_id' => $techPro->id, 'class_schedule' => 'public', 'year_from' => 2026, 'year_to' => 2027])
+        $form->fillForm(['level' => 'bed', 'program_id' => $techPro->id, 'class_schedule' => 'public', 'year_from' => 2026, 'year_to' => 2027])
             ->call('create')->assertHasNoFormErrors();
-        Livewire::test(CreateCurriculum::class)->fillForm(['program_id' => $techPro->id, 'class_schedule' => 'private', 'year_from' => 2026, 'year_to' => 2027])
+        Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'bed', 'program_id' => $techPro->id, 'class_schedule' => 'private', 'year_from' => 2026, 'year_to' => 2027])
             ->call('create')->assertHasNoFormErrors();
 
         $public = Curriculum::query()->where('program_id', $techPro->id)->where('class_schedule', ClassSchedule::Public)->sole();
@@ -31,11 +31,11 @@ class SeniorHighCurriculumClassTest extends RegistrarTestCase
         $this->assertSame(['TECH PRO-PUB-2026', 'TECH PRO Public Curriculum 2026-2027'], [$public->code, $public->name]);
 
         // College keeps Regular / Evening.
-        Livewire::test(CreateCurriculum::class)->fillForm(['program_id' => $bsit->id])
+        Livewire::test(CreateCurriculum::class)->fillForm(['level' => 'college', 'program_id' => $bsit->id])
             ->assertFormFieldExists('class_schedule', fn ($field) => array_keys($field->getOptions()) === ['regular', 'evening']);
 
         // Registering a Tech Pro student: the curriculum follows the last school (Private / Public).
-        $form = Livewire::test(CreateStudent::class)->fillForm(['program_id' => $techPro->id]);
+        $form = Livewire::test(CreateStudent::class)->fillForm(['level' => 'bed', 'program_id' => $techPro->id]);
         $this->assertSame($private->id, (int) $form->get('data.curriculum_id'), 'private by default');
         $form->fillForm(['public_school' => true]);
         $this->assertSame($public->id, (int) $form->get('data.curriculum_id'), 'public school student');

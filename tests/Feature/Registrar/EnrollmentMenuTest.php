@@ -68,7 +68,7 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         $registrar = $groups['Registrar'];
         $start = array_search('Registrar setup', $registrar, true);
-        $this->assertSame(['School Years', 'Grade levels & subjects', 'Programs & Strands', 'Curricula', 'Subjects', 'Rooms'], array_slice($registrar, $start + 1, 6));
+        $this->assertSame(['School Years', 'Grade levels & subjects', 'Programs & Strands', 'Curriculum', 'Subjects', 'Rooms'], array_slice($registrar, $start + 1, 6));
 
         // Both are Edtr-style dropdowns (closed here) without tree dots.
         foreach (['fee-maintenance', 'registrar-setup'] as $marker) {

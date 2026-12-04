@@ -47,7 +47,10 @@ class CurriculumResource extends Resource
 
     protected static ?string $modelLabel = 'curriculum';
 
-    protected static ?string $pluralModelLabel = 'curricula';
+    /** Shown as "Curriculum" in the menu and on the list (user request 2026-12-04). */
+    protected static ?string $pluralModelLabel = 'curriculum';
+
+    protected static ?string $navigationLabel = 'Curriculum';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
@@ -60,12 +63,17 @@ class CurriculumResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    /** @return array<string, array<int, string>> grouped "Senior High School" / "College" => [id => "BSEd - Bachelor of ..."] */
-    /** @param  int|null  $include  a program to list even when inactive (the record's current one) */
-    public static function programOptions(?int $include = null): array
+    /**
+     * Courses with curricula, grouped "Senior High School" / "College" => [id => "BSEd - Bachelor of ..."].
+     *
+     * @param  int|null  $include  a program to list even when inactive (the record's current one)
+     * @param  array<int, Department>|null  $departments  only these (default: Senior High and College)
+     * @return array<string, array<int, string>>
+     */
+    public static function programOptions(?int $include = null, ?array $departments = null): array
     {
         return Program::query()
-            ->whereIn('department', [Department::SeniorHigh, Department::College])
+            ->whereIn('department', $departments ?? [Department::SeniorHigh, Department::College])
             ->where(fn ($q) => $q->where('is_active', true)->when($include, fn ($q) => $q->orWhere('id', $include)))
             ->orderBy('code')
             ->get()
@@ -83,9 +91,30 @@ class CurriculumResource extends Resource
                     ->columnSpan(2)
                     ->columns(2)
                     ->schema([
+                        // College or Basic Education first (Senior High strands; Pre-Nursery to Grade 10 subjects are
+                        // set per grade level on Grade levels & subjects).
+                        ToggleButtons::make('level')
+                            ->label('Curriculum for')
+                            ->options(['college' => 'College', 'bed' => 'Basic Education (Senior High strands)'])
+                            ->inline()
+                            ->required()
+                            ->dehydrated(false)
+                            ->live()
+                            ->default(fn () => in_array(request()->query('level'), ['college', 'bed'], true) ? request()->query('level') : null)
+                            ->afterStateHydrated(fn (ToggleButtons $component, ?Curriculum $record) => $record
+                                ? $component->state($record->program?->department === Department::College ? 'college' : 'bed') : null)
+                            ->afterStateUpdated(fn (Set $set) => $set('program_id', null))
+                            ->disabledOn('edit')
+                            ->helperText('Pre-Nursery to Grade 10 subjects are set per grade level on Grade levels & subjects.')
+                            ->columnSpanFull(),
                         Select::make('program_id')
-                            ->label('Course')
-                            ->options(fn () => self::programOptions())
+                            ->label(fn (Get $get) => $get('level') === 'bed' ? 'Strand' : 'Course')
+                            ->options(fn (Get $get, ?Curriculum $record) => match ($get('level')) {
+                                'college' => self::programOptions($record?->program_id, [Department::College]),
+                                'bed' => self::programOptions($record?->program_id, [Department::SeniorHigh]),
+                                default => [],
+                            })
+                            ->visible(fn (Get $get) => filled($get('level')))
                             ->required()
                             ->searchable()
                             ->live()

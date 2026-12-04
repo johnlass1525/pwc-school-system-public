@@ -28,7 +28,7 @@ class ElectiveAndScheduleTest extends RegistrarTestCase
 
         foreach (['regular', 'evening'] as $schedule) {
             Livewire::test(CreateCurriculum::class)
-                ->fillForm(['program_id' => $bsit->id, 'class_schedule' => $schedule, 'year_from' => 2021, 'year_to' => 2022])
+                ->fillForm(['level' => 'college', 'program_id' => $bsit->id, 'class_schedule' => $schedule, 'year_from' => 2021, 'year_to' => 2022])
                 ->call('create')
                 ->assertHasNoFormErrors();
         }
@@ -41,7 +41,7 @@ class ElectiveAndScheduleTest extends RegistrarTestCase
 
         // A second Evening 2021-2022 is rejected.
         Livewire::test(CreateCurriculum::class)
-            ->fillForm(['program_id' => $bsit->id, 'class_schedule' => 'evening', 'year_from' => 2021, 'year_to' => 2022])
+            ->fillForm(['level' => 'college', 'program_id' => $bsit->id, 'class_schedule' => 'evening', 'year_from' => 2021, 'year_to' => 2022])
             ->call('create')
             ->assertHasFormErrors(['year_from']);
 

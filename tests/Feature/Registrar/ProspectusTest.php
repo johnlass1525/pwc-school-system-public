@@ -136,7 +136,7 @@ class ProspectusTest extends RegistrarTestCase
         $bsed = $this->program('BSEd', Department::College);
 
         Livewire::test(CreateCurriculum::class)
-            ->fillForm(['program_id' => $bsed->id, 'major' => 'English', 'year_from' => 2021, 'reference' => 'CMO No. 75 s. 2017'])
+            ->fillForm(['level' => 'college', 'program_id' => $bsed->id, 'major' => 'English', 'year_from' => 2021, 'reference' => 'CMO No. 75 s. 2017'])
             ->assertSchemaStateSet(['year_to' => 2022])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -147,12 +147,12 @@ class ProspectusTest extends RegistrarTestCase
 
         // Same course, major and year again is rejected; a different major is fine.
         Livewire::test(CreateCurriculum::class)
-            ->fillForm(['program_id' => $bsed->id, 'major' => 'English', 'year_from' => 2021, 'year_to' => 2022])
+            ->fillForm(['level' => 'college', 'program_id' => $bsed->id, 'major' => 'English', 'year_from' => 2021, 'year_to' => 2022])
             ->call('create')
             ->assertHasFormErrors(['year_from']);
 
         Livewire::test(CreateCurriculum::class)
-            ->fillForm(['program_id' => $bsed->id, 'major' => 'Mathematics', 'year_from' => 2021, 'year_to' => 2022])
+            ->fillForm(['level' => 'college', 'program_id' => $bsed->id, 'major' => 'Mathematics', 'year_from' => 2021, 'year_to' => 2022])
             ->call('create')
             ->assertHasNoFormErrors();
 

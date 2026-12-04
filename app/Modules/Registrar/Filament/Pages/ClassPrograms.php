@@ -292,7 +292,7 @@ class ClassPrograms extends Page implements HasTable
                     ->schema([
                         Select::make('program_id')
                             ->label('Course')
-                            ->options(fn () => CurriculumResource::programOptions())
+                            ->options(fn () => CurriculumResource::programOptions(departments: [\App\Modules\Registrar\Enums\Department::College]))
                             ->searchable()
                             ->visible(fn (Get $get) => ! $this->isBed($get))
                             ->required(fn (Get $get) => ! $this->isBed($get))
