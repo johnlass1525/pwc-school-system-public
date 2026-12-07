@@ -1,6 +1,6 @@
 # Accounts module (user accounts)
 
-Staff login accounts for the admin panel. Code: `app/Modules/Accounts/`, screen **Settings → User accounts**.
+Staff login accounts for the admin panel. Code: `app/Modules/Accounts/`, screen **System Administration → User Management → User Accounts**.
 
 ## Data
 - **users**: username (login, unique), full name, email (optional, unique), password (hashed), **is_active**, **last_login_at**. Audited (password, remember token and last sign-in are never written to the audit log).
@@ -15,11 +15,13 @@ Staff login accounts for the admin panel. Code: `app/Modules/Accounts/`, screen 
 - You can't deactivate your own account or remove your own Super Admin role, and the **last active super admin** can't be deactivated or demoted.
 - **Reset password**: an admin sets a new password and tells the user, who can change it on their profile. Logged as `password_reset` (without the password); "remember me" sessions are cleared.
 - Role changes are logged (`sync` audit event with old and new roles).
-- Sign-ins update "Last sign-in" (not logged).
+- Successful sign-ins update "Last sign-in" and add a Login Activity entry. Successful admin panel page visits record the module and page name. Page visit entries contain neither query strings nor form contents.
 
 ## Page access (per user)
-Every page in the panel needs its own permission `page.<key>` (list: `app/Modules/Accounts/Support/PageAccess.php`). The **Page access** section of the account form lists the pages grouped like the sidebar; tick the pages the user may open.
-- A ticked page is **fully usable**: the user also gets the permissions that page needs (e.g. Enrollments gives registrar.view + registrar.enroll; Class programs and Sections give registrar.setup; Employees gives hr.manage, so pay and IDs too). Unticking a page removes them again. Leave requests has two entries: file own leave, and approve others.
+The **Module access** section of the account form groups assignable pages by menu and submodule. Its catalog in `app/Modules/Accounts/Support/PageAccess.php` includes Enrollment reports and statistics, Fees and Assessment, HR and Edtr screens, and the System Administration Profile. Shared shortcuts use the permission for their destination. Dashboard, personal account settings, and personal Login Activity are available to all signed-in staff.
+- A ticked page is **fully usable**. The user gets the permissions that page needs. Enrollments gives `registrar.view` and `registrar.enroll`, Class programs and Sections give `registrar.setup`, and Personal Data gives `hr.manage`, including access to pay and IDs. Unticking a page removes its permissions. Leave has separate entries for filing your own applications and approving applications.
+- Assign the **Teacher** role to allow sign-in at `/faculty/login`. Link the teacher's employee record in User Accounts so their Registrar class assignments appear in the Faculty Portal. It has its own sign-in session and shows only the teacher's assigned classes and their students.
+- Leave approval and rejection also require a linked active employee in the HRD Clerk, HRD Administrative Assistant, or HRD Director position. Evaluation and questionnaires require the assigned page and the HR officer role or a linked active employee in one of those HRD positions.
 - An account may have only pages (no role), only roles, or both. A **role** opens every page of its modules (RolesAndPermissionsSeeder::ROLE_PAGES) with the role's own abilities; pages given directly add to that, and the form shows "Also opened by role: …" for pages a role already opens.
 - Caveat: abilities are per module, not per page. A user with a role that opens e.g. Curricula (view only) who is also given Class programs (which gives registrar.setup) can then edit curricula too. For strict page-only access, give pages without a role.
 - **Super Admin ignores page access** (sees everything).
@@ -31,7 +33,14 @@ Every page in the panel needs its own permission `page.<key>` (list: `app/Module
 `accounts.manage` (+ page `accounts.users`): open User accounts, create/edit accounts, reset passwords, deactivate. No role has it by default; super admins always can. To let e.g. the HR officer manage accounts, give their account or role this permission.
 
 ## Screens
-- **Settings → User accounts**: list (username, name, email, roles, employee no., active, last sign-in; filter by role and active; search), **New account**, Edit, Reset password, Deactivate / Activate.
+- **System Administration → User Management → User Accounts** lists username, name, email, roles, employee number, active status, and last sign-in. It supports creating and editing accounts, password resets, activation, and deactivation.
+- **Profile** lets staff with Profile access and HR management permission create or edit a basic personnel record. Search by employee ID or name to open an existing record in the Profile editor. New records use the Personal Data ID rules. Create staff sign-in accounts through User Accounts.
+- **Login Activity** shows sign-ins, page visits, and existing audit records with the affected record and names of changed fields. Staff can also open their own activity from the user menu. Super admins can filter activity by staff account. The user's own account details are accessible from the user menu.
+- **Assign RFID to Login ID** and **Fingerprint Enrollment** under User Management open the same enrollment pages as HR → Personnel. Each link uses its corresponding RFID or fingerprint page permission.
+- **Fingerprint Bypass** under User Management requires its own Module access permission. It lets authorized staff enable or remove RFID-only attendance for a selected employee or student assistant.
+- **Student Password** lets authorized staff look up a student's login ID, password status, and retry count. Staff can reset the login ID or password to the student number, approve a verified student's browser for setup after a reset, or clear the retry count. Registrars have access by default.
+- **Set System Color Scheme** under Set Parameters saves the system name, logo, and primary and accent colors in a shared settings record. Super admins can open this page or assign it through Module access. Saves are audited.
+- **Set Parameters** and **Override Parameters** link to existing work for school year and term dates, room capacity, prerequisite exceptions, and student load. Each shortcut uses its destination's page permissions. Reference entries awaiting a matching screen appear unavailable.
 - Account form: username, full name, email, HR employee record, active toggle (edit), password + confirm (create), roles with what each role can do.
 
 ## Also

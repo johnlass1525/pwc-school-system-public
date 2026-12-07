@@ -56,7 +56,7 @@ class CopyClassPrograms extends Page
     /** Same access as editing Class programs. */
     public static function canAccess(): bool
     {
-        return PageAccess::allows(ClassPrograms::class) && (bool) auth()->user()?->can('registrar.setup');
+        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.setup');
     }
 
     public function mount(): void

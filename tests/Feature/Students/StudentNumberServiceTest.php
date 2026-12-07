@@ -35,13 +35,15 @@ class StudentNumberServiceTest extends TestCase
         $this->assertStringStartsWith('30-', app(StudentNumberService::class)->next());
     }
 
-    public function test_a_number_already_taken_is_never_reused(): void
+    public function test_taken_student_numbers_and_portal_usernames_are_never_issued(): void
     {
         Student::factory()->create(['student_no' => '26-1111-111']);
         $archived = Student::factory()->create(['student_no' => '26-2222-222']);
         $archived->delete();
+        $account = Student::factory()->create();
+        $account->forceFill(['portal_username' => '26-3333-333'])->save();
 
-        $tries = ['1111-111', '2222-222', '3464-372'];
+        $tries = ['1111-111', '2222-222', '3333-333', '3464-372'];
         $number = app(StudentNumberService::class)
             ->useRandom(function () use (&$tries) {
                 return array_shift($tries);

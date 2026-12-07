@@ -4,6 +4,7 @@ namespace App\Modules\HR\Services;
 
 use App\Modules\HR\Imports\AttendancePunchesImport;
 use App\Modules\HR\Models\AttendanceLog;
+use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -26,16 +27,41 @@ class AttendanceService
     /**
      * @return array{minutes_late: int, minutes_undertime: int}
      */
-    public function computeMinutes(?string $timeIn = null, ?string $timeOut = null): array
+    public function computeMinutes(?string $timeIn = null, ?string $timeOut = null, ?array $schedule = null): array
     {
-        $schedule = config('hr.schedule');
-        $start = Carbon::createFromTimeString($schedule['time_in'])->addMinutes($schedule['grace_minutes']);
+        $schedule ??= config('hr.schedule');
+        if (($schedule['rest_day'] ?? false) || ($schedule['non_dtr'] ?? false)) {
+            return ['minutes_late' => 0, 'minutes_undertime' => 0];
+        }
+        $start = Carbon::createFromTimeString($schedule['time_in']);
         $end = Carbon::createFromTimeString($schedule['time_out']);
+        $actualIn = $timeIn ? Carbon::createFromTimeString($timeIn) : null;
+        $actualOut = $timeOut ? Carbon::createFromTimeString($timeOut) : null;
+        $requiredMinutes = $schedule['required_minutes'] ?? null;
 
-        $late = $timeIn ? max(0, (int) $start->diffInMinutes(Carbon::createFromTimeString($timeIn), false)) : 0;
-        $undertime = $timeOut ? max(0, (int) Carbon::createFromTimeString($timeOut)->diffInMinutes($end, false)) : 0;
+        $lateAfter = ($requiredMinutes === null ? $start : $end)->copy()->addMinutes($schedule['grace_minutes']);
+        $late = $actualIn ? max(0, (int) $lateAfter->diffInMinutes($actualIn)) : 0;
+        $undertime = $requiredMinutes === null
+            ? ($actualOut ? max(0, (int) $actualOut->diffInMinutes($end)) : 0)
+            : $this->flexibleUndertime($actualIn?->max($start), $actualOut, $requiredMinutes, $schedule['break_starts_at'] ?? null, $schedule['break_ends_at'] ?? null);
 
         return ['minutes_late' => $late, 'minutes_undertime' => $undertime];
+    }
+
+    private function flexibleUndertime(?Carbon $start, ?Carbon $end, int $requiredMinutes, ?string $breakStart, ?string $breakEnd): int
+    {
+        if ($start === null || $end === null) {
+            return 0;
+        }
+
+        $worked = (int) $start->diffInMinutes($end);
+        if ($breakStart !== null && $breakEnd !== null) {
+            $overlapStart = $start->max(Carbon::createFromTimeString($breakStart));
+            $overlapEnd = $end->min(Carbon::createFromTimeString($breakEnd));
+            $worked -= max(0, (int) $overlapStart->diffInMinutes($overlapEnd));
+        }
+
+        return max(0, $requiredMinutes - max(0, $worked));
     }
 
     /** Create or replace a day's record and recompute late / undertime. */
@@ -46,16 +72,23 @@ class AttendanceService
         }
 
         $date = Carbon::parse($date)->toDateString();
+        $schedule = app(EdtrService::class)->scheduleFor($employee, $date);
 
         $log = AttendanceLog::query()->where('employee_id', $employee->id)->whereDate('work_date', $date)->first()
             ?? new AttendanceLog(['employee_id' => $employee->id, 'work_date' => $date]);
+
+        if ($remarks === null && ! $schedule['non_dtr'] && ($timeIn xor $timeOut)) {
+            $field = $timeIn ? 'missing_out' : 'missing_in';
+            $remarks = EdtrSetting::valuesFor('late-ut-messages')[$field] ?? ('Missing '.($timeIn ? 'time out' : 'time in'));
+        }
 
         $log->fill([
             'time_in' => $timeIn ? Carbon::parse($timeIn)->format('H:i:s') : null,
             'time_out' => $timeOut ? Carbon::parse($timeOut)->format('H:i:s') : null,
             'source' => $source,
-            'remarks' => $remarks ?? (($timeIn xor $timeOut) ? 'Missing '.($timeIn ? 'time out' : 'time in') : null),
-            ...$this->computeMinutes($timeIn, $timeOut),
+            'remarks' => $remarks,
+            'exception_status' => null,
+            ...$this->computeMinutes($timeIn, $timeOut, $schedule),
         ])->save();
 
         return $log;

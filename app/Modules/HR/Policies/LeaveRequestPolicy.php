@@ -5,17 +5,18 @@ namespace App\Modules\HR\Policies;
 use App\Models\User;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Models\LeaveRequest;
+use Illuminate\Support\Str;
 
 /**
- * HR (hr.view / hr.manage) sees and files leave for everyone; approvers (hr.approve_leave)
- * decide on others' requests; staff with hr.file_own_leave and a linked employee record
- * see and file only their own.
+ * HR can file on behalf of eligible employees. Staff can view their own applications
+ * and file when eligible. Approvers can review pending requests, including their own.
  */
 class LeaveRequestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('hr.view') || $user->can('hr.approve_leave') || $this->canFileOwn($user);
+        return $user->can('hr.view') || $user->can('hr.approve_leave')
+            || ($user->can('hr.file_own_leave') && $user->employee()->exists());
     }
 
     public function view(User $user, LeaveRequest $request): bool
@@ -25,19 +26,45 @@ class LeaveRequestPolicy
 
     public function create(User $user): bool
     {
-        return $user->can('hr.manage') || $this->canFileOwn($user);
+        return $user->can('hr.manage') || ($user->can('hr.file_own_leave') && $user->employee?->isEligibleForLeave());
     }
 
     public function update(User $user, LeaveRequest $request): bool
     {
-        return false; // changes go through approve / reject / cancel
+        return false;
+    }
+
+    public function amend(User $user, LeaveRequest $request): bool
+    {
+        return $user->can('hr.manage') && $request->status === LeaveStatus::Pending && $request->employee->isEligibleForLeave();
     }
 
     public function approve(User $user, LeaveRequest $request): bool
     {
-        return $request->status === LeaveStatus::Pending
-            && $user->can('hr.approve_leave')
-            && ! $this->isOwn($user, $request); // nobody approves their own leave
+        return $this->reject($user, $request) && $request->employee->isEligibleForLeave()
+            && $request->leaveType->isAvailableTo($request->employee);
+    }
+
+    public function reject(User $user, LeaveRequest $request): bool
+    {
+        return $request->status === LeaveStatus::Pending && self::canReviewApplications($user);
+    }
+
+    public static function canReviewApplications(?User $user): bool
+    {
+        return $user?->can('hr.approve_leave') && self::hasActiveHrdPosition($user);
+    }
+
+    public static function hasActiveHrdPosition(User $user): bool
+    {
+        $employee = $user->employee;
+        if (! $employee?->employment_status?->isActive()) {
+            return false;
+        }
+
+        $title = Str::lower(Str::squish($employee->position?->title ?? ''));
+
+        return in_array($title, array_map(Str::lower(...), config('hr.leave_approver_positions', [])), true);
     }
 
     public function cancel(User $user, LeaveRequest $request): bool
@@ -57,11 +84,6 @@ class LeaveRequestPolicy
     public function deleteAny(User $user): bool
     {
         return false;
-    }
-
-    private function canFileOwn(User $user): bool
-    {
-        return $user->can('hr.file_own_leave') && $user->employee()->exists();
     }
 
     private function isOwn(User $user, LeaveRequest $request): bool

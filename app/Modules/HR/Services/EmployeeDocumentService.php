@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Modules\HR\Services;
+
+use App\Modules\HR\Models\Employee;
+use App\Modules\Registrar\Services\DocumentService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
+use Illuminate\Support\Facades\Storage;
+
+class EmployeeDocumentService
+{
+    public function __construct(private DocumentService $documents) {}
+
+    public function employeeFilePdf(Employee $employee): DomPdf
+    {
+        $employee->loadMissing(['department', 'position', 'currentContract', 'contracts.position']);
+
+        $pdf = Pdf::loadView('hr::pdf.employee-file', [
+            'employee' => $employee,
+            'school' => $this->documents->school(),
+            'photo' => $this->photo($employee),
+        ])->setOption('isFontSubsettingEnabled', true)
+            ->setOption('isRemoteEnabled', false)
+            ->setPaper(config('school.paper', 'letter'));
+
+        $pdf->render();
+        $dompdf = $pdf->getDomPDF();
+        $canvas = $dompdf->getCanvas();
+        $canvas->page_text($canvas->get_width() - 89, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}',
+            $dompdf->getFontMetrics()->getFont('Helvetica'), 8, [0.36, 0.36, 0.36]);
+
+        return $pdf;
+    }
+
+    /** @return array{src: string, width: int, height: int}|null */
+    private function photo(Employee $employee): ?array
+    {
+        if (blank($employee->photo_path) || dirname($employee->photo_path) !== 'employee-photos') {
+            return null;
+        }
+
+        $contents = Storage::disk('public')->get($employee->photo_path);
+        $size = $contents ? @getimagesizefromstring($contents) : false;
+
+        if (! $size || ! in_array($size['mime'], ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'], true)) {
+            return null;
+        }
+
+        $scale = min(96 / $size[0], 108 / $size[1]);
+
+        return [
+            'src' => 'data:'.$size['mime'].';base64,'.base64_encode($contents),
+            'width' => max(1, (int) round($size[0] * $scale)),
+            'height' => max(1, (int) round($size[1] * $scale)),
+        ];
+    }
+}

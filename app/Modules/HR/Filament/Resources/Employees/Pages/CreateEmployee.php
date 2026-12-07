@@ -6,7 +6,6 @@ use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Services\EmployeeService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class CreateEmployee extends CreateRecord
@@ -18,10 +17,10 @@ class CreateEmployee extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         try {
-            return app(EmployeeService::class)->hire(Arr::except($data, ['contract']), $data['contract']);
+            return app(EmployeeService::class)->hire($data);
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(
-                collect($e->errors())->mapWithKeys(fn ($m, $field) => ["data.contract.{$field}" => $m])->all()
+                collect($e->errors())->mapWithKeys(fn (array $messages, string $field): array => ["data.{$field}" => $messages])->all()
             );
         }
     }

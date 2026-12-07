@@ -3,7 +3,12 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Modules\Accounts\Services\AccountActivity;
 use App\Modules\Accounts\Services\AccountService;
+use App\Modules\HR\Models\FacultyEvaluation;
+use App\Modules\HR\Models\FacultyQuestionnaire;
+use App\Modules\HR\Models\LeaveRequest;
+use App\Support\SchoolTheme;
 use Composer\InstalledVersions;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Event;
@@ -15,11 +20,11 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Module folders under app/Modules and database/migrations/<module>.
      */
-    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Accounts'];
+    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Accounts', 'Faculty'];
 
     public function register(): void
     {
-        //
+        $this->app->scoped(SchoolTheme::class);
     }
 
     public function boot(): void
@@ -37,13 +42,24 @@ class AppServiceProvider extends ServiceProvider
 
         $this->loadViewsFrom(InstalledVersions::getInstallPath('filament/filament').'/resources/views', 'filament-panels-stock');
 
-        // Super admins pass every policy check.
-        Gate::before(fn ($user) => $user->hasRole('super_admin') ? true : null);
+        // HRD-only evaluation access and leave decisions use their model policies.
+        Gate::before(function (User $user, string $ability, array $arguments): ?bool {
+            $subject = $arguments[0] ?? null;
+
+            if ($subject === FacultyEvaluation::class || $subject instanceof FacultyEvaluation
+                || $subject === FacultyQuestionnaire::class || $subject instanceof FacultyQuestionnaire
+                || (in_array($ability, ['approve', 'reject'], true) && $subject instanceof LeaveRequest)) {
+                return null;
+            }
+
+            return $user->hasRole('super_admin') ? true : null;
+        });
 
         // Shown as "Last sign-in" on User accounts.
         Event::listen(Login::class, function (Login $event) {
             if ($event->user instanceof User) {
                 app(AccountService::class)->recordLogin($event->user);
+                app(AccountActivity::class)->recordSignIn($event->user);
             }
         });
     }

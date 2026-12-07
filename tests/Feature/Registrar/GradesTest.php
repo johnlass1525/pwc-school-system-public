@@ -182,12 +182,25 @@ class GradesTest extends RegistrarTestCase
         $this->assertSame(DocumentType::GradeCertification, $issuance->type);
         $this->get(route('documents.issuance', $issuance))->assertOk()->assertHeader('content-type', 'application/pdf');
 
+        // Grade Modification: Student ID and School Year / Term, Proceed, then Edit on the subject's row.
+        $student = $this->enrollments[1]->student;
+        $student->forceFill(['entry_remarks' => '* SUBMITTED 1.) Original PSA (10/12/2026)'])->save();
+        $line = $this->enrollments[1]->subjects()->sole();
         Livewire::test(GradeModification::class)
-            ->fillForm(['student_id' => $this->enrollments[1]->student_id])
-            ->fillForm(['enrollment_id' => $this->enrollments[1]->id])
-            ->callAction('modify', data: ['line_id' => $this->enrollments[1]->subjects()->sole()->id, 'period' => 'q1', 'grade' => 88, 'reason' => 'Recomputed', 'approved_by' => 'Principal'])
+            ->fillForm(['student_no' => 'NO-SUCH-ID', 'term_id' => $this->fullYear->id])
+            ->call('proceed')
+            ->assertSet('enrollmentId', null)
+            ->fillForm(['student_no' => strtolower($student->student_no)])
+            ->call('proceed')
+            ->assertSet('enrollmentId', $this->enrollments[1]->id)
+            ->assertSet('data.period', 'q4') // starts on the last grading period (Finals)
+            ->assertSeeInOrder(['Message set for this user', '1. * SUBMITTED 1.) Original PSA', 'Student name', mb_strtoupper($student->last_name),
+                'Course', 'Major', 'Year', 'Grades for', 'Subject Code', 'Subject Name', 'Credit Earned', 'Instructor', 'Grade', 'Remarks', 'ENG7']) // ("/" is escaped after a call)
+            ->fillForm(['period' => 'q1'])
+            ->callTableAction('edit', $line, data: ['grade' => 88, 'reason' => 'Recomputed', 'approved_by' => 'Principal'])
+            ->assertHasNoTableActionErrors()
             ->assertSee('Recomputed');
-        $this->assertSame('88.00', $this->enrollments[1]->subjects()->sole()->grades()->sole()->grade);
+        $this->assertSame('88.00', $line->grades()->sole()->grade);
     }
 
     public function test_only_the_assigned_instructor_encodes_and_sees_the_class(): void

@@ -7,6 +7,7 @@ use App\Modules\HR\Enums\CivilStatus;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Policies\EmployeePolicy;
 use App\Modules\Students\Enums\Sex;
+use BackedEnum;
 use Database\Factories\HR\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,16 +27,23 @@ class Employee extends Model implements AuditableContract
 {
     use Auditable, HasFactory, SoftDeletes;
 
-    /** employee_no is issued by EmployeeService. */
     protected $fillable = [
-        'biometric_id', 'user_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
+        'employee_no', 'biometric_id', 'user_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
         'civil_status', 'address', 'contact_no', 'email', 'photo_path', 'department_id', 'position_id',
-        'employment_status', 'date_hired', 'date_separated', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no',
+        'employment_status', 'date_hired', 'planned_contract_end', 'date_separated', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no',
         'bank_account_no', 'emergency_contact_name', 'emergency_contact_no', 'max_load_units',
+        'salutation', 'employment_category', 'employment_type', 'college', 'team', 'place_of_birth',
+        'nationality', 'religion', 'peraa_no', 'father_name', 'father_occupation', 'father_is_living',
+        'mother_name', 'mother_occupation', 'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type',
+        'distinguishing_marks', 'remarks', 'dropdown_labels',
     ];
 
-    /** Government/bank numbers are encrypted at rest; keep them out of the audit log too. */
-    protected $auditExclude = ['tin', 'sss_no', 'philhealth_no', 'pagibig_no', 'bank_account_no'];
+    /** Keep encrypted identifiers and private personal details out of the audit log. */
+    protected $auditExclude = [
+        'tin', 'sss_no', 'philhealth_no', 'pagibig_no', 'peraa_no', 'bank_account_no',
+        'religion', 'father_name', 'father_occupation', 'father_is_living', 'mother_name', 'mother_occupation',
+        'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type', 'distinguishing_marks', 'remarks', 'dropdown_labels',
+    ];
 
     protected function casts(): array
     {
@@ -43,6 +51,7 @@ class Employee extends Model implements AuditableContract
             'birthdate' => 'date',
             'max_load_units' => 'decimal:1',
             'date_hired' => 'date',
+            'planned_contract_end' => 'date',
             'date_separated' => 'date',
             'sex' => Sex::class,
             'civil_status' => CivilStatus::class,
@@ -51,7 +60,13 @@ class Employee extends Model implements AuditableContract
             'sss_no' => 'encrypted',
             'philhealth_no' => 'encrypted',
             'pagibig_no' => 'encrypted',
+            'peraa_no' => 'encrypted',
             'bank_account_no' => 'encrypted',
+            'father_is_living' => 'boolean',
+            'mother_is_living' => 'boolean',
+            'height_cm' => 'decimal:2',
+            'weight_lbs' => 'decimal:2',
+            'dropdown_labels' => 'array',
         ];
     }
 
@@ -78,6 +93,26 @@ class Employee extends Model implements AuditableContract
     public function contracts(): HasMany
     {
         return $this->hasMany(EmploymentContract::class);
+    }
+
+    public function previousEmployments(): HasMany
+    {
+        return $this->hasMany(EmployeePreviousEmployment::class);
+    }
+
+    public function serviceRecords(): HasMany
+    {
+        return $this->hasMany(EmployeeServiceRecord::class);
+    }
+
+    public function educationRecords(): HasMany
+    {
+        return $this->hasMany(EmployeeEducationRecord::class);
+    }
+
+    public function officialBusinessEntries(): HasMany
+    {
+        return $this->hasMany(EmployeeOfficialBusiness::class);
     }
 
     /** Subjects this faculty member can teach (Registrar > Subjects faculty can teach). */
@@ -123,8 +158,45 @@ class Employee extends Model implements AuditableContract
         });
     }
 
+    protected function age(): Attribute
+    {
+        return Attribute::get(fn (): ?int => $this->birthdate?->age);
+    }
+
+    protected function lengthOfService(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            $lastDay = $this->date_separated ?? today();
+
+            if ($this->date_hired === null || $this->date_hired->gt($lastDay)) {
+                return null;
+            }
+
+            return $this->date_hired->diffAsCarbonInterval($lastDay, skip: ['week'])
+                ->forHumans(['join' => true]);
+        });
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereIn('employment_status', EmploymentStatus::active());
+    }
+
+    public function isEligibleForLeave(): bool
+    {
+        return ! $this->trashed() && in_array($this->employment_status, EmploymentStatus::eligibleForLeave(), true);
+    }
+
+    /** @return array{id: int, name: string, value: string}|null */
+    public function dropdownSelection(string $field): ?array
+    {
+        $selection = $this->dropdown_labels[$field] ?? null;
+        $value = match (true) {
+            ($attribute = $this->getAttribute($field)) instanceof BackedEnum => $attribute->value,
+            is_bool($attribute) => (int) $attribute,
+            default => $attribute,
+        };
+
+        return $selection !== null && (string) $value === $selection['value'] ? $selection : null;
     }
 }

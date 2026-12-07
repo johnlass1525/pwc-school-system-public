@@ -5,6 +5,8 @@ namespace App\Modules\Accounts\Support;
 use App\Models\User;
 use App\Modules\Accounting\Filament\Pages\Assessment;
 use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
+use App\Modules\Accounting\Filament\Pages\InstallmentFees;
+use App\Modules\Accounting\Filament\Pages\OtherSchoolFees;
 use App\Modules\Accounting\Filament\Pages\Payment;
 use App\Modules\Accounting\Filament\Pages\PaymentModification;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
@@ -15,13 +17,58 @@ use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResour
 use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
+use App\Modules\Accounts\Filament\Pages\StudentPassword;
+use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
+use App\Modules\Accounts\Filament\SystemAdministrationMenu;
+use App\Modules\HR\Enums\HrReport;
+use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
+use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
+use App\Modules\HR\Filament\Pages\Edtr;
+use App\Modules\HR\Filament\Pages\HrReports;
+use App\Modules\HR\Filament\Pages\LeaveWorkflows;
+use App\Modules\HR\Filament\Pages\OfficialBusiness;
+use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
+use App\Modules\HR\Filament\Pages\ServiceRecordAndEducation;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
-use App\Modules\HR\Filament\Resources\Departments\DepartmentResource;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
+use App\Modules\HR\Filament\Resources\Employees\Pages\CreatePersonnelProfile;
+use App\Modules\HR\Filament\Resources\FacultyEvaluations\FacultyEvaluationResource;
+use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaireResource;
+use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
-use App\Modules\HR\Filament\Resources\Positions\PositionResource;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
+use App\Modules\Registrar\Filament\Pages\Advising\SearchSubject;
+use App\Modules\Registrar\Filament\Pages\ChangeOfSubjects\ChangeSchedule;
+use App\Modules\Registrar\Filament\Pages\ChangeOfSubjects\MoveStudents;
+use App\Modules\Registrar\Filament\Pages\ChangeOfSubjects\ReassignUnits;
+use App\Modules\Registrar\Filament\Pages\ChangeOfSubjects\PrintStudentLoad;
+use App\Modules\Registrar\Filament\Pages\CopyClassPrograms;
+use App\Modules\Registrar\Filament\Pages\ClassPrograms\PrintClassProgram;
+use App\Modules\Registrar\Filament\Pages\ClassPrograms\ClassProgramPerSubject;
+use App\Modules\Registrar\Filament\Pages\ClassPrograms\ClassesWithoutRoom;
+use App\Modules\Registrar\Filament\Pages\ClassPrograms\SubjectOfferingPerDepartment;
+use App\Modules\Registrar\Filament\Pages\Faculty\LoadingScheduling;
+use App\Modules\Registrar\Filament\Pages\Faculty\Substitution;
+use App\Modules\Registrar\Filament\Pages\Faculty\TeachingLoadAssignment;
+use App\Modules\Registrar\Filament\Pages\Faculty\PlottedLoad;
+use App\Modules\Registrar\Filament\Pages\Faculty\FacultyLoadSummary;
+use App\Modules\Registrar\Filament\Pages\Faculty\FacultyReports;
+use App\Modules\Registrar\Filament\Pages\Reports\EnrollmentSummary;
+use App\Modules\Registrar\Filament\Pages\Reports\PreviousSchoolSummary;
+use App\Modules\Registrar\Filament\Pages\Reports\ClassLists;
+use App\Modules\Registrar\Filament\Pages\Reports\DroppedSubjects;
+use App\Modules\Registrar\Filament\Pages\Reports\EnrollmentActivity;
+use App\Modules\Registrar\Filament\Pages\Reports\EnrollmentLists;
+use App\Modules\Registrar\Filament\Pages\Reports\SearchStudent;
+use App\Modules\Registrar\Filament\Pages\Reports\StudentMasterList;
+use App\Modules\Registrar\Filament\Pages\Reports\StudentSchedules;
+use App\Modules\Registrar\Filament\Pages\Reports\StudentsNotEnrolled;
+use App\Modules\Registrar\Filament\Pages\Statistics\Enrollees;
+use App\Modules\Registrar\Filament\Pages\Statistics\EnrollmentComparison;
+use App\Modules\Registrar\Filament\Pages\Statistics\RoomStatistics;
+use App\Modules\Registrar\Filament\Pages\Statistics\SubjectStatistics;
+use App\Modules\Registrar\Filament\Pages\Statistics\SubjectsSchedule;
 use App\Modules\Registrar\Filament\Pages\ClassPrograms;
 use App\Modules\Registrar\Filament\Pages\DropSubjects;
 use App\Modules\Registrar\Filament\Pages\EncodeGrades;
@@ -86,16 +133,68 @@ final class PageAccess
         'registrar.subjects' => ['Subjects', 'Registrar setup', SubjectResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.rooms' => ['Rooms', 'Registrar setup', RoomResource::class, ['registrar.view', 'registrar.setup']],
 
-        'hr.employees' => ['Employees (incl. pay and IDs)', 'HR', EmployeeResource::class, ['hr.view', 'hr.manage']],
-        'hr.leave_requests' => ['Leave requests: file own leave', 'HR', LeaveRequestResource::class, ['hr.file_own_leave']],
-        'hr.leave_approval' => ['Leave requests: approve others', 'HR', LeaveRequestResource::class, ['hr.view', 'hr.approve_leave']],
-        'hr.attendance' => ['Attendance', 'HR', AttendanceLogResource::class, ['hr.view', 'hr.attendance']],
-        'hr.departments' => ['Departments', 'HR setup', DepartmentResource::class, ['hr.view', 'hr.manage']],
-        'hr.positions' => ['Positions', 'HR setup', PositionResource::class, ['hr.view', 'hr.manage']],
-        'hr.leave_types' => ['Leave types', 'HR setup', LeaveTypeResource::class, ['hr.view', 'hr.manage']],
+        'registrar.search_subject' => ['Search Subject', 'Enrollment - Advising', SearchSubject::class, ['registrar.view']],
+
+        'registrar.change_schedule' => ['Change Schedule', 'Enrollment - Change of Subjects', ChangeSchedule::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.move_students' => ['Move Students', 'Enrollment - Change of Subjects', MoveStudents::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.reassign_units' => ['Re-assign Units', 'Enrollment - Change of Subjects', ReassignUnits::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.print_load' => ['Print New Student Load', 'Enrollment - Change of Subjects', PrintStudentLoad::class, ['registrar.view', 'registrar.enroll']],
+
+        'registrar.copy_class_program' => ['Use Previous Class Program', 'Enrollment - Class Programs', CopyClassPrograms::class, ['registrar.view', 'registrar.setup']],
+        'registrar.print_class_program' => ['Print Class Program', 'Enrollment - Class Programs', PrintClassProgram::class, ['registrar.view']],
+        'registrar.class_program_per_subject' => ['Class Program Per Subject', 'Enrollment - Class Programs', ClassProgramPerSubject::class, ['registrar.view']],
+        'registrar.classes_without_room' => ['Class Program without Room Assignment', 'Enrollment - Class Programs', ClassesWithoutRoom::class, ['registrar.view']],
+        'registrar.subject_offering_per_department' => ['Subject Offering Per College/Dept', 'Enrollment - Class Programs', SubjectOfferingPerDepartment::class, ['registrar.view']],
+
+        'registrar.faculty_loading' => ['Loading/Scheduling', 'Enrollment - Faculty', LoadingScheduling::class, ['registrar.view', 'registrar.setup']],
+        'registrar.faculty_substitution' => ['Substitution', 'Enrollment - Faculty', Substitution::class, ['registrar.view', 'registrar.setup']],
+        'registrar.teaching_load' => ['Teaching Load Assignment', 'Enrollment - Faculty', TeachingLoadAssignment::class, ['registrar.view']],
+        'registrar.plotted_load' => ['View/Print Plotted Load', 'Enrollment - Faculty', PlottedLoad::class, ['registrar.view']],
+        'registrar.faculty_load_summary' => ['Summary of Faculty Load', 'Enrollment - Faculty', FacultyLoadSummary::class, ['registrar.view']],
+        'registrar.faculty_reports' => ['Faculty Reports', 'Enrollment - Faculty', FacultyReports::class, ['registrar.view']],
+
+        'registrar.enrollment_summary' => ['Enrollment Summary', 'Enrollment - Reports', EnrollmentSummary::class, ['registrar.view']],
+        'registrar.previous_school_summary' => ['Summary of Students from Previous Schools', 'Enrollment - Reports', PreviousSchoolSummary::class, ['registrar.view']],
+        'registrar.class_lists' => ['Class Lists', 'Enrollment - Reports', ClassLists::class, ['registrar.view']],
+        'registrar.dropped_subjects_report' => ['Dropped Subject Student List', 'Enrollment - Reports', DroppedSubjects::class, ['registrar.view']],
+        'registrar.enrollment_activity' => ['Enrollment Add/Drop/Advised by Information', 'Enrollment - Reports', EnrollmentActivity::class, ['registrar.view']],
+        'registrar.enrollment_lists' => ['Enrollment Lists', 'Enrollment - Reports', EnrollmentLists::class, ['registrar.view']],
+        'registrar.search_student' => ['Search Student', 'Enrollment - Reports', SearchStudent::class, ['registrar.view']],
+        'registrar.student_master_list' => ['Student Master List', 'Enrollment - Reports', StudentMasterList::class, ['registrar.view']],
+        'registrar.student_schedules' => ['Student Schedules', 'Enrollment - Reports', StudentSchedules::class, ['registrar.view']],
+        'registrar.students_not_enrolled' => ['List of Students Not Enrolled', 'Enrollment - Reports', StudentsNotEnrolled::class, ['registrar.view']],
+
+        'registrar.enrollees' => ['Enrollees', 'Enrollment - Statistics', Enrollees::class, ['registrar.view']],
+        'registrar.enrollment_comparison' => ['Enrollment Comparison', 'Enrollment - Statistics', EnrollmentComparison::class, ['registrar.view']],
+        'registrar.room_statistics' => ['Rooms', 'Enrollment - Statistics', RoomStatistics::class, ['registrar.view']],
+        'registrar.subject_statistics' => ['Subjects', 'Enrollment - Statistics', SubjectStatistics::class, ['registrar.view']],
+        'registrar.subjects_schedule' => ['Subjects Schedule', 'Enrollment - Statistics', SubjectsSchedule::class, ['registrar.view']],
+
+        'hr.employees' => ['Personal Data and 201 File (incl. personnel shortcuts, pay, and IDs)', 'HR - Personnel', EmployeeResource::class, ['hr.view', 'hr.manage']],
+        'hr.previous_employment' => ['Previous Employment', 'HR - Personnel', PreviousEmploymentRecord::class, ['hr.view', 'hr.manage']],
+        'hr.service_record' => ['Service Record', 'HR - Personnel', ServiceRecordAndEducation::class, ['hr.view', 'hr.manage']],
+        'hr.education' => ['Education', 'HR - Personnel', ServiceRecordAndEducation::class, ['hr.view', 'hr.manage']],
+        'hr.official_business' => ['Official Business', 'HR - Personnel', OfficialBusiness::class, ['hr.view', 'hr.manage']],
+        'hr.assign_rfid' => ['Assign RFID Card', 'HR - Personnel', BiometricEnrollmentPage::class, ['hr.view', 'hr.manage']],
+        'hr.fingerprint_enrollment' => ['Fingerprint Enrollment', 'HR - Personnel', BiometricEnrollmentPage::class, ['hr.view', 'hr.manage']],
+
+        'hr.leave_requests' => ['Application (file own leave)', 'HR - Leave Application', LeaveRequestResource::class, ['hr.file_own_leave']],
+        'hr.leave_approval' => ['Application (approve leave)', 'HR - Leave Application', LeaveRequestResource::class, ['hr.view', 'hr.approve_leave']],
+        'hr.leave_types' => ['Leave Setting', 'HR - Leave Application', LeaveTypeResource::class, ['hr.view', 'hr.manage']],
+        'hr.leave_summary' => ['Leave Summary', 'HR - Leave Application', LeaveWorkflows::class, ['hr.file_own_leave']],
+        'hr.manual_leave_update' => ['Manual Leave Update', 'HR - Leave Application', ManualLeaveUpdate::class, ['hr.view', 'hr.manage']],
+        'hr.apply_leave_credit' => ['Apply Leave Credit', 'HR - Leave Application', LeaveWorkflows::class, ['hr.view', 'hr.manage']],
+        'hr.start_leave_interval' => ['Start of Leave Interval', 'HR - Leave Application', LeaveWorkflows::class, ['hr.view', 'hr.manage']],
+
+        'hr.attendance' => ['Attendance / Adjust Time-in / Time-out', 'HR - Attendance', AttendanceLogResource::class, ['hr.view', 'hr.attendance']],
+        'hr.biometric_punch_history' => ['Biometric Punch History', 'HR - Attendance', BiometricPunchHistory::class, ['hr.view', 'hr.attendance']],
+        'hr.evaluations' => ['Evaluation', 'HR - Evaluation', FacultyEvaluationResource::class, ['hr.evaluate']],
+        'hr.questionnaires' => ['Evaluation Questionnaires', 'HR - Evaluation', FacultyQuestionnaireResource::class, ['hr.evaluate']],
 
         'fees.assessment' => ['Assessment', 'Fees & Assessment', Assessment::class, ['fees.view', 'fees.assess']],
         'fees.payment' => ['Payment (cashier)', 'Fees & Assessment', Payment::class, ['fees.view', 'fees.collect']],
+        'fees.installment_fees' => ['Installment Fees', 'Fees & Assessment', InstallmentFees::class, ['fees.view', 'fees.collect']],
+        'fees.other_school_fees' => ['Other School Fees', 'Fees & Assessment', OtherSchoolFees::class, ['fees.view', 'fees.collect']],
         'fees.promissory_notes' => ['Promissory notes', 'Fees & Assessment', PromissoryNoteResource::class, ['fees.view', 'fees.promissory']],
         'fees.receipts' => ['Official receipts (re-print, cancel)', 'Fees & Assessment', PaymentResource::class, ['fees.view', 'fees.collect', 'fees.cancel']],
         'fees.adjustments' => ['Fee adjustments', 'Fees & Assessment', FeeAdjustmentResource::class, ['fees.view', 'fees.adjust']],
@@ -107,8 +206,34 @@ final class PageAccess
         'fees.educational_assistance' => ['Fee adjustment types', 'Fee maintenance', \App\Modules\Accounting\Filament\Resources\EducationalAssistances\EducationalAssistanceResource::class, ['fees.view', 'fees.setup']],
         'fees.payment_modification' => ['Payment modification', 'Fee maintenance', PaymentModification::class, ['fees.view', 'fees.modify']],
 
-        'accounts.users' => ['User accounts', 'Settings', UserResource::class, ['accounts.manage']],
+        'accounts.users' => ['User accounts', SystemAdministrationMenu::GROUP, UserResource::class, ['accounts.manage']],
+        'accounts.student_password' => ['Student Password', SystemAdministrationMenu::GROUP, StudentPassword::class, []],
+        'accounts.personnel_profile' => ['Profile', SystemAdministrationMenu::GROUP, CreatePersonnelProfile::class, ['hr.view', 'hr.manage']],
+        'hr.fingerprint_bypass' => ['Fingerprint Bypass', SystemAdministrationMenu::GROUP, BiometricEnrollmentPage::class, ['hr.view', 'hr.manage']],
+        'accounts.branding' => ['Set System Color Scheme', SystemAdministrationMenu::GROUP, SystemColorScheme::class, ['accounts.branding']],
     ];
+
+    /** @return array<string, array{string, string, class-string, list<string>}> */
+    public static function pages(): array
+    {
+        $pages = self::PAGES;
+
+        foreach (HrReport::cases() as $report) {
+            if ($report->isAvailable()) {
+                $pages['hr.reports.'.$report->value] = [$report->label(), 'HR - Reports and Statistics', HrReports::class, ['hr.view', 'hr.manage']];
+            }
+        }
+
+        foreach (Edtr::SCREENS as $group => $screens) {
+            foreach ($screens as $screen => $label) {
+                if ($screen !== 'adjust-punches') {
+                    $pages['hr.edtr.'.$screen] = [$label, 'Edtr - '.$group, Edtr::class, ['hr.view', 'hr.attendance', 'hr.manage']];
+                }
+            }
+        }
+
+        return $pages;
+    }
 
     public static function permission(string $key): string
     {
@@ -118,24 +243,26 @@ final class PageAccess
     /** @return array<int, string> page keys that open the given page class */
     public static function keysFor(string $class): array
     {
-        return array_keys(array_filter(self::PAGES, fn (array $page) => $page[2] === $class));
+        return array_keys(array_filter(self::pages(), fn (array $page) => $page[2] === $class));
     }
 
-    /** Whether the signed-in user (or $user) may open the page class. Pages not listed are open to all. */
+    public static function allowsPage(string $key, ?User $user = null): bool
+    {
+        return (bool) ($user ?? auth()->user())?->can(self::permission($key));
+    }
+
+    /** Whether the signed-in user (or $user) may open a registered page of the given class. */
     public static function allows(string $class, ?User $user = null): bool
     {
         $user ??= auth()->user();
         $keys = self::keysFor($class);
 
-        if ($keys === []) {
-            return true;
-        }
         if (! $user instanceof User) {
             return false;
         }
 
         foreach ($keys as $key) {
-            if ($user->can(self::permission($key))) {
+            if (self::allowsPage($key, $user)) {
                 return true;
             }
         }
@@ -146,7 +273,7 @@ final class PageAccess
     /** @return array<int, string> page keys matching "registrar.*" style patterns */
     public static function expand(array $patterns): array
     {
-        return collect(array_keys(self::PAGES))
+        return collect(array_keys(self::pages()))
             ->filter(fn (string $key) => collect($patterns)->contains(fn (string $p) => str_ends_with($p, '.*') ? str_starts_with($key, substr($p, 0, -1)) : $p === $key))
             ->values()
             ->all();
@@ -155,7 +282,7 @@ final class PageAccess
     /** @return array<string, array<string, string>> group => [key => label] for the account form */
     public static function grouped(): array
     {
-        return collect(self::PAGES)
+        return collect(self::pages())
             ->groupBy(fn (array $page) => $page[1], preserveKeys: true)
             ->map(fn ($pages) => $pages->map(fn (array $page) => $page[0])->all())
             ->all();

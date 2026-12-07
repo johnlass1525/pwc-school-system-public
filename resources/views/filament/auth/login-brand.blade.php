@@ -1,21 +1,23 @@
-{{-- School-branded header + maroon theme for the sign-in page (rendered only on Login via a scoped render hook). --}}
+{{-- School branding for the sign-in page (rendered only on Login via a scoped render hook). --}}
+@php($theme = app(\App\Support\SchoolTheme::class))
+
 <style>
     body.fi-body {
         min-height: 100vh;
         background:
             radial-gradient(circle at 15% 10%, rgb(255 255 255 / 0.10) 0, transparent 40%),
-            radial-gradient(circle at 85% 90%, rgb(255 210 120 / 0.12) 0, transparent 45%),
-            linear-gradient(160deg, #5c1a2a 0%, #7a1f33 45%, #3b0d18 100%) fixed !important;
+            radial-gradient(circle at 85% 90%, color-mix(in srgb, var(--school-accent) 22%, transparent) 0, transparent 45%),
+            linear-gradient(160deg, var(--school-primary-900) 0%, var(--school-primary-700) 45%, var(--school-primary-950) 100%) fixed !important;
     }
     .fi-simple-layout { min-height: 100vh; }
     .fi-simple-main-ctn { padding: 1.5rem 1rem; }
     .fi-simple-main {
         border-radius: 1.25rem !important;
         box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45) !important;
-        border-top: 5px solid #c9a227;
+        border-top: 5px solid var(--school-accent);
         overflow: hidden;
     }
-    .dark .fi-simple-main { background: #1f1115 !important; }
+    .dark .fi-simple-main { background: color-mix(in srgb, var(--school-primary-950) 60%, #121212) !important; }
 
     .pwc-login-brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 0.5rem; }
     .pwc-login-brand__seal {
@@ -23,21 +25,23 @@
         border-radius: 9999px;
         background: #fff;
         padding: 0.25rem;
-        box-shadow: 0 0 0 4px #fdf2f4, 0 8px 20px -6px rgb(92 26 42 / 0.45);
+        object-fit: contain;
+        box-shadow: 0 0 0 4px var(--school-primary-50), 0 8px 20px -6px color-mix(in srgb, var(--school-primary-900) 45%, transparent);
     }
     .pwc-login-brand__school {
         margin-top: 0.875rem;
         font-family: Georgia, 'Times New Roman', serif;
         font-size: 1.125rem; font-weight: 700; line-height: 1.3;
-        color: #6e1d30; letter-spacing: 0.01em;
+        color: var(--school-primary-800); letter-spacing: 0.01em;
     }
-    .dark .pwc-login-brand__school { color: #f5c6cf; }
+    .dark .pwc-login-brand__school { color: var(--school-primary-200); }
     .pwc-login-brand__system {
         margin-top: 0.25rem;
         font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
-        color: #a8892a;
+        color: var(--school-primary-700);
     }
-    .pwc-login-brand__rule { width: 3rem; height: 2px; background: #c9a227; border-radius: 2px; margin-top: 0.75rem; }
+    .dark .pwc-login-brand__system { color: var(--school-primary-200); }
+    .pwc-login-brand__rule { width: 3rem; height: 2px; background: var(--school-accent); border-radius: 2px; margin-top: 0.75rem; }
 
     .fi-simple-header { margin-top: 0.25rem; }
     .fi-simple-header-heading { font-size: 1.25rem !important; }
@@ -58,8 +62,8 @@
 </style>
 
 <div class="pwc-login-brand">
-    <img class="pwc-login-brand__seal" src="{{ asset('images/school-logo.png') }}" alt="{{ config('school.name') }} seal" width="104" height="104">
+    <img class="pwc-login-brand__seal" src="{{ $theme->logoUrl() }}" alt="" width="104" height="104">
     <div class="pwc-login-brand__school">{{ config('school.name') }}</div>
-    <div class="pwc-login-brand__system">{{ config('app.name') }}</div>
+    <div class="pwc-login-brand__system">{{ $theme->name() }}</div>
     <div class="pwc-login-brand__rule"></div>
 </div>

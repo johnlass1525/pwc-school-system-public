@@ -2,14 +2,18 @@
 
 namespace App\Modules\Accounts\Filament\Resources\Users;
 
-use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Models\User;
+use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
+use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use App\Modules\Accounts\Services\AccountService;
+use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
+use App\Modules\HR\Filament\Resources\Employees\Pages\CreatePersonnelProfile;
 use App\Modules\HR\Models\Employee;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -36,17 +40,25 @@ class UserResource extends Resource
 
     protected static ?string $model = User::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserCircle;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+    protected static string|UnitEnum|null $navigationGroup = SystemAdministrationMenu::GROUP;
 
     protected static ?string $navigationLabel = 'User accounts';
 
     protected static ?string $modelLabel = 'user account';
 
-    protected static ?int $navigationSort = 10;
-
     protected static ?string $recordTitleAttribute = 'username';
+
+    public static function registerNavigationItems(): void
+    {
+        if (static::canAccess() || CreatePersonnelProfile::canAccess() || BiometricEnrollmentPage::canAccess() || SystemColorScheme::canAccess()) {
+            Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
+        }
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return SystemAdministrationMenu::navigationItems();
+    }
 
     /** @return array<int, string> employees without a login account (plus the one linked to $record) */
     private static function employeeOptions(?User $record): array
@@ -112,8 +124,8 @@ class UserResource extends Resource
                         ->options(fn () => $service->assignableRoles(auth()->user()))
                         ->descriptions(AccountService::ROLE_DESCRIPTIONS),
                 ]),
-            Section::make('Page access')
-                ->description('Tick the pages this user may open. Each ticked page is fully usable (view, add, edit on that page).')
+            Section::make('Module access')
+                ->description('Select the pages this user may open. Dashboard, My Account, and personal Login Activity are available to signed-in staff.')
                 ->columnSpanFull()
                 ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                 ->schema(fn () => self::pageCheckboxes($service)),
@@ -123,7 +135,7 @@ class UserResource extends Resource
     /** Form field name for a page group, e.g. "Registrar setup" => "pages_registrar_setup". */
     public static function pageField(string $group): string
     {
-        return 'pages_'.str($group)->snake()->value();
+        return 'pages_'.str($group)->slug('_')->value();
     }
 
     /**
@@ -188,7 +200,7 @@ class UserResource extends Resource
                     ->color(fn (string $state) => $state === 'super_admin' ? 'danger' : 'primary'),
                 TextColumn::make('pages')
                     ->label('Pages given')
-                    ->state(fn (User $record) => collect(app(AccountService::class)->pagesOf($record))->map(fn (string $key) => PageAccess::PAGES[$key][0])->all())
+                    ->state(fn (User $record) => collect(PageAccess::pages())->only(app(AccountService::class)->pagesOf($record))->pluck(0)->all())
                     ->badge()
                     ->color('gray')
                     ->limitList(3)

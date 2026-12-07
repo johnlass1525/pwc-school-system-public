@@ -28,7 +28,7 @@ enum EmploymentStatus: string implements HasColor, HasLabel
         return $this->isActive() ? 'success' : 'gray';
     }
 
-    /** Still working at the school (gets leave credits, appears in attendance and payroll). */
+    /** Still working at the school. */
     public function isActive(): bool
     {
         return in_array($this, [self::Probationary, self::Regular, self::Contractual, self::PartTime], true);
@@ -38,5 +38,11 @@ enum EmploymentStatus: string implements HasColor, HasLabel
     public static function active(): array
     {
         return array_values(array_filter(self::cases(), fn (self $s) => $s->isActive()));
+    }
+
+    /** @return list<self> */
+    public static function eligibleForLeave(): array
+    {
+        return array_values(array_filter(self::active(), fn (self $status): bool => $status !== self::Probationary));
     }
 }

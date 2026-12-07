@@ -43,7 +43,7 @@ class WelcomeWidget extends Widget
             ['Sections', fn () => SectionResource::canAccess(), fn () => SectionResource::getUrl('index'), Heroicon::OutlinedRectangleGroup, 'gray'],
             ['Curricula', fn () => CurriculumResource::canAccess(), fn () => CurriculumResource::getUrl('index'), Heroicon::OutlinedBookOpen, 'gray'],
             ['New employee', fn () => EmployeeResource::canAccess() && $user->can('create', Employee::class), fn () => EmployeeResource::getUrl('create'), Heroicon::OutlinedIdentification, 'success'],
-            ['Leave requests', fn () => LeaveRequestResource::canAccess(), fn () => LeaveRequestResource::getUrl('index'), Heroicon::OutlinedCalendar, 'success'],
+            ['Leave', fn () => LeaveRequestResource::canAccess(), fn () => LeaveRequestResource::getUrl('index'), Heroicon::OutlinedCalendar, 'success'],
             ['Attendance', fn () => AttendanceLogResource::canAccess(), fn () => AttendanceLogResource::getUrl('index'), Heroicon::OutlinedClock, 'success'],
             ['User accounts', fn () => UserResource::canAccess(), fn () => UserResource::getUrl('index'), Heroicon::OutlinedUserCircle, 'warning'],
         ];

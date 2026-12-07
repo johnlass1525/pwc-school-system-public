@@ -2,12 +2,12 @@
 
 /*
 | School details printed on report cards, transcripts and certificates.
-| Set these in .env. Put the school logo at public/images/school-logo.png
-| (it is left out of documents until the file exists).
+| Set official school details in .env. The default logo is used when
+| there is no upload in System Administration's color scheme settings.
 */
 
 return [
-    // Official school name for printouts (the app itself is still called APP_NAME).
+    // Official school name for printouts.
     'name' => env('SCHOOL_NAME', env('APP_NAME', 'PWC School System')),
     'address' => env('SCHOOL_ADDRESS', ''),
     'contact' => env('SCHOOL_CONTACT', ''),

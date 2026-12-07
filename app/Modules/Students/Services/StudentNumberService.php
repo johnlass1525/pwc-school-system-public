@@ -26,7 +26,7 @@ class StudentNumberService
         for ($attempt = 0; $attempt < 50; $attempt++) {
             $number = sprintf('%s-%s', $prefix, $this->randomDigits());
 
-            if (! Student::withTrashed()->where('student_no', $number)->exists()) {
+            if (! Student::withTrashed()->where('student_no', $number)->orWhere('portal_username', $number)->exists()) {
                 return $number;
             }
         }

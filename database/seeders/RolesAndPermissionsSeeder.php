@@ -25,10 +25,10 @@ class RolesAndPermissionsSeeder extends Seeder
         // view: employee list and 201 files (no IDs/pay); manage: hire, edit, contracts, pay, IDs, setup;
         // approve_leave: approve/reject others' leave; attendance: import and edit attendance;
         // file_own_leave: staff linked to an employee record file their own leave
-        'hr' => ['view', 'manage', 'approve_leave', 'attendance', 'file_own_leave'],
+        'hr' => ['view', 'manage', 'approve_leave', 'attendance', 'file_own_leave', 'evaluate'],
         // manage: create login accounts, set roles, reset passwords, deactivate
         // (no role has it by default; super admins always can)
-        'accounts' => ['manage'],
+        'accounts' => ['manage', 'branding'],
         // Fees & Assessment. view: assessments, ledgers, receipts, collection; setup: fee maintenance;
         // assess: assess enrollments; collect: take payments and re-print ORs; adjust: discounts,
         // scholarships, charges, refunds; cancel: cancel ORs; promissory: file promissory notes
@@ -48,18 +48,18 @@ class RolesAndPermissionsSeeder extends Seeder
     ];
 
     /**
-     * role => pages it opens (keys of PageAccess::PAGES; "registrar.*" = every Registrar page).
+     * Role => pages it opens ("registrar.*" matches every Registrar page).
      * What a role can do on a page still comes from ROLES above.
      *
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
         'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection'],
-        'registrar' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.assessment', 'fees.ledger'],
-        'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests'],
-        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.assessment', 'fees.payment', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection'],
-        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'fees.*'],
-        'hr_officer' => ['hr.*'],
+        'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger'],
+        'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary'],
+        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection'],
+        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.*'],
+        'hr_officer' => ['hr.*', 'accounts.personnel_profile'],
         'payroll_officer' => ['hr.*'],
     ];
 
@@ -90,7 +90,7 @@ class RolesAndPermissionsSeeder extends Seeder
         }
 
         // Page access ("page.<key>"): every page needs its own permission.
-        foreach (array_keys(PageAccess::PAGES) as $key) {
+        foreach (array_keys(PageAccess::pages()) as $key) {
             Permission::findOrCreate(PageAccess::permission($key), 'web');
         }
         foreach (self::ROLE_PAGES as $roleName => $patterns) {

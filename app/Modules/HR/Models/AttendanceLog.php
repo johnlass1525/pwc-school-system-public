@@ -15,7 +15,7 @@ class AttendanceLog extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['employee_id', 'work_date', 'time_in', 'time_out', 'minutes_late', 'minutes_undertime', 'source', 'remarks'];
+    protected $fillable = ['employee_id', 'work_date', 'time_in', 'time_out', 'minutes_late', 'minutes_undertime', 'source', 'remarks', 'exception_status'];
 
     protected function casts(): array
     {

@@ -12,6 +12,7 @@ use App\Filament\Widgets\WelcomeWidget;
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountService;
 use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Students\Models\Student;
 use App\Services\DashboardService;
@@ -24,7 +25,7 @@ class DashboardTest extends RegistrarTestCase
     public function test_counts_cover_the_current_school_year(): void
     {
         $bsit = $this->program('BSIT', Department::College);
-        $this->curriculum($this->level('COL1'), \App\Modules\Registrar\Enums\TermType::FirstSemester, ['ITCC 001'], $bsit);
+        $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['ITCC 001'], $bsit);
         $enroll = app(EnrollmentService::class);
         $enroll->enroll(Student::factory()->create(), $this->fullYear, $this->level('G1'));
         $enroll->enroll(Student::factory()->create(), $this->fullYear, $this->level('G2'));
@@ -44,7 +45,7 @@ class DashboardTest extends RegistrarTestCase
         $this->assertSame('Good evening', $service->greeting(Carbon::parse('2026-11-27 19:00')));
     }
 
-    public function test_super_admin_sees_every_widget(): void
+    public function test_super_admin_sees_general_dashboard_widgets(): void
     {
         $this->actingAs(tap(User::factory()->create(['name' => 'Ana Cruz']))->assignRole('super_admin'));
 
@@ -52,10 +53,11 @@ class DashboardTest extends RegistrarTestCase
             ->assertSee('Good')->assertSee('Ana')
             ->assertSee('Enroll student')->assertSee('User accounts');
 
-        foreach ([RegistrarStatsWidget::class, EnrollmentByDepartmentChart::class, EnrollmentTrendChart::class, RecentEnrollmentsWidget::class, HrStatsWidget::class, PendingLeaveWidget::class] as $widget) {
+        foreach ([RegistrarStatsWidget::class, EnrollmentByDepartmentChart::class, EnrollmentTrendChart::class, RecentEnrollmentsWidget::class, HrStatsWidget::class] as $widget) {
             $this->assertTrue($widget::canView(), $widget);
             Livewire::test($widget)->assertOk();
         }
+        $this->assertFalse(PendingLeaveWidget::canView());
     }
 
     public function test_widgets_and_shortcuts_follow_page_access(): void
@@ -76,12 +78,12 @@ class DashboardTest extends RegistrarTestCase
         $this->get('/admin')->assertOk()->assertDontSee('Staff today')->assertDontSee('New employee');
     }
 
-    public function test_hr_officer_sees_staff_widgets_only(): void
+    public function test_hr_officer_without_an_approver_position_sees_the_staff_summary(): void
     {
         $this->actingAs($this->userWithRole('hr_officer'));
 
         $this->assertTrue(HrStatsWidget::canView());
-        $this->assertTrue(PendingLeaveWidget::canView());
+        $this->assertFalse(PendingLeaveWidget::canView());
         $this->assertFalse(RegistrarStatsWidget::canView());
         $this->assertFalse(EnrollmentTrendChart::canView());
         $this->get('/admin')->assertOk();

@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Services\DashboardService;
+use App\Support\SchoolTheme;
 use Filament\Widgets\ChartWidget;
 
 class EnrollmentTrendChart extends ChartWidget
@@ -39,7 +40,7 @@ class EnrollmentTrendChart extends ChartWidget
             'datasets' => [[
                 'label' => 'Enrollments',
                 'data' => array_values($data),
-                'backgroundColor' => '#9f2a43',
+                'backgroundColor' => app(SchoolTheme::class)->shade(600),
                 'borderRadius' => 4,
                 'maxBarThickness' => 28,
             ]],

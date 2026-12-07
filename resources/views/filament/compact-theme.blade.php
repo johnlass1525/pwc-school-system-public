@@ -1,4 +1,6 @@
 {{-- Compact sidebar + dashboard styles (injected at HEAD_END by AdminPanelProvider; no build step needed). --}}
+@include('filament.branding-colors')
+
 <style>
     /* ---------- Sidebar: tighter, smaller, organized ---------- */
     .fi-sidebar-nav { padding: 0.75rem 0.625rem; row-gap: 0.75rem; }
@@ -18,6 +20,9 @@
     .fi-sidebar-item-label { font-size: 0.8125rem; line-height: 1.15rem; }
     .fi-sidebar-item-icon { width: 1.05rem; height: 1.05rem; }
     .fi-sidebar-header { height: 3.25rem; }
+    .pwc-panel-brand { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.85rem; font-weight: 700; }
+    .pwc-panel-brand img { flex: none; object-fit: contain; }
+    .pwc-panel-brand span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .fi-topbar { min-height: 3.25rem; }
     /* Thin divider between groups so sections read clearly */
     .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group {
@@ -27,6 +32,7 @@
     .dark .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: rgb(255 255 255 / 0.08); }
 
     .pwc-sidebar-section-toggle { cursor: pointer; list-style: none; }
+    .pwc-sidebar-section-toggle > .fi-sidebar-item-label { text-transform: uppercase; }
     .pwc-sidebar-section-toggle::-webkit-details-marker { display: none; }
     .pwc-sidebar-section-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     .pwc-sidebar-section-chevron { display: flex; flex: none; }
@@ -37,38 +43,48 @@
     .pwc-sidebar-section .pwc-sidebar-subsection:not([open]) > summary .pwc-sidebar-section-chevron { transform: none; }
     .pwc-sidebar-section-items { margin-block-start: 0.125rem; padding-inline-start: 1rem; }
     .pwc-sidebar-section .fi-sidebar-item-label { white-space: normal; }
+    .pwc-sidebar-unavailable { opacity: 0.58; cursor: default; }
+    .pwc-sidebar-section .pwc-sidebar-unavailable:hover { background: transparent; }
+    #employee-photo, #contact-info, #current-employment, #employee-contracts { scroll-margin-top: 4.5rem; }
 
-    /* ---------- Light maroon & gray theme (light mode only; dark mode keeps Filament's dark look) ---------- */
+    html:not(.dark) .pwc-leave-lookup > .fi-section-header { background: #eaf7f8; }
+    html:not(.dark) .pwc-leave-balances { background: #f7f5fc; }
+    html:not(.dark) .pwc-leave-dates { background: #f5f4f3; }
+    .pwc-leave-lookup > .fi-section-header,
+    .pwc-leave-balances > .fi-section-header,
+    .pwc-leave-dates > .fi-section-header { padding-block: 0.875rem; }
+
+    /* ---------- School colors in the light theme ---------- */
     html:not(.dark) .fi-body { background: #f6f4f3; }
     html:not(.dark) .fi-sidebar {
-        background: linear-gradient(180deg, #fbf3f5 0%, #f8f1f2 100%);
-        border-right: 1px solid #f1dde2;
+        background: linear-gradient(180deg, var(--school-primary-50), color-mix(in srgb, var(--school-primary-100) 55%, white));
+        border-right: 1px solid var(--school-primary-100);
     }
-    html:not(.dark) .fi-sidebar-header { background: #fff; border-bottom: 3px solid #842138; }
-    html:not(.dark) .fi-sidebar-group-label { color: #842138; opacity: 0.85; }
-    html:not(.dark) .fi-sidebar-item-btn:hover { background: #f5e3e7; }
+    html:not(.dark) .fi-sidebar-header { background: #fff; border-bottom: 3px solid var(--school-primary-700); }
+    html:not(.dark) .fi-sidebar-group-label { color: var(--school-primary-700); opacity: 0.85; }
+    html:not(.dark) .fi-sidebar-item-btn:hover { background: var(--school-primary-100); }
     html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-        background: #ecc9d1;
-        box-shadow: inset 3px 0 0 #842138;
+        background: var(--school-primary-200);
+        box-shadow: inset 3px 0 0 var(--school-primary-700);
     }
     html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
-    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon { color: #6e1d30; font-weight: 600; }
-    html:not(.dark) .fi-sidebar-item-icon { color: #9a7f86; }
-    html:not(.dark) .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: #efdde1; }
-    html:not(.dark) .fi-topbar { background: #fff; border-bottom: 1px solid #ece6e6; box-shadow: inset 0 -2px 0 #f3e3e7; }
-    html:not(.dark) .fi-header-heading { color: #4a1522; }
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon { color: var(--school-primary-800); font-weight: 600; }
+    html:not(.dark) .fi-sidebar-item-icon { color: color-mix(in srgb, var(--school-primary-700) 55%, #8a8583); }
+    html:not(.dark) .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { border-top-color: var(--school-primary-100); }
+    html:not(.dark) .fi-topbar { background: #fff; border-bottom: 1px solid #ece6e6; box-shadow: inset 0 -2px 0 var(--school-primary-100); }
+    html:not(.dark) .fi-header-heading { color: var(--school-primary-900); }
     html:not(.dark) .fi-section,
     html:not(.dark) .fi-ta-ctn,
     html:not(.dark) .fi-wi-stats-overview-stat,
-    html:not(.dark) .fi-wi-chart { border-color: #ede4e5; }
-    html:not(.dark) .fi-wi-stats-overview-stat { border-top: 3px solid #e8c4cc; }
+    html:not(.dark) .fi-wi-chart { border-color: var(--school-primary-100); }
+    html:not(.dark) .fi-wi-stats-overview-stat { border-top: 3px solid var(--school-primary-200); }
 
     /* ---------- Dashboard welcome banner ---------- */
     .pwc-welcome {
         border-radius: 0.75rem;
         padding: 1.25rem 1.5rem;
-        background: linear-gradient(120deg, #5c1a2a 0%, #842138 50%, #b45468 115%);
-        border-bottom: 3px solid #c9a227;
+        background: linear-gradient(120deg, var(--school-primary-900) 0%, var(--school-primary-700) 50%, var(--school-primary-600) 115%);
+        border-bottom: 3px solid var(--school-accent);
         color: #fff;
         box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
     }
@@ -135,7 +151,7 @@
     .fi-ta-ctn .fi-pagination { padding-block: 0.5rem; }
     .fi-ta-ctn .fi-pagination-overview, .fi-ta-ctn .fi-pagination-item-label { font-size: 0.75rem; }
     /* Light zebra striping so long rows are easy to follow. */
-    html:not(.dark) .fi-ta-table > tbody > .fi-ta-row:nth-child(even) { background: #fbf8f8; }
+    html:not(.dark) .fi-ta-table > tbody > .fi-ta-row:nth-child(even) { background: color-mix(in srgb, var(--school-primary-50) 40%, white); }
     .dark .fi-ta-table > tbody > .fi-ta-row:nth-child(even) { background: rgb(255 255 255 / 0.02); }
 
     /* Tighter stat cards */

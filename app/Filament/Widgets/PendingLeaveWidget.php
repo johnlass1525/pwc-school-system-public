@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Models\LeaveRequest;
+use App\Modules\HR\Policies\LeaveRequestPolicy;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -19,7 +20,7 @@ class PendingLeaveWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return LeaveRequestResource::canAccess() && (bool) auth()->user()?->can('hr.approve_leave');
+        return LeaveRequestResource::canAccess() && LeaveRequestPolicy::canReviewApplications(auth()->user());
     }
 
     public function table(Table $table): Table
