@@ -10,10 +10,11 @@
         $changed = $saved && (abs((float) $saved->net - $result['net']) > 0.001 || abs((float) $saved->tuition_units - $result['units']) > 0.001);
     @endphp
     <div class="fees-box">
-        @if ($subjects->isNotEmpty() && $subjects->every(fn ($s) => ! $s->effectiveSectionId()))
+        @php($noSection = $subjects->reject(fn ($s) => $s->effectiveSectionId()))
+        @if ($noSection->isNotEmpty())
             <div class="fees-note">
-                This enrollment has no section, so the Certification of Registration can't show schedules and rooms.
-                Set the section on the enrollment (Registrar → Enrollments → Change section).
+                No section for {{ $noSection->map(fn ($s) => $s->subject?->code)->filter()->implode(', ') }}, so the Certification of Registration
+                can't show its schedule and room. Set it on Change of subjects → Change schedule (or the enrollment's section on Change section).
             </div>
         @endif
         @if ($changed)

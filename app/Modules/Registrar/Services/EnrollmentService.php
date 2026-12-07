@@ -333,6 +333,8 @@ class EnrollmentService
             foreach ($subjectIds as $id) {
                 $enrollment->subjects()->create(['subject_id' => $id, 'term' => $offer[$id]['line']->term]);
             }
+            // Non-block subjects come from several sections: record the section each one is taken in.
+            app(ChangeOfSubjectsService::class)->assignSections($enrollment);
 
             $this->skipped = [];
             $this->unscheduled = [];

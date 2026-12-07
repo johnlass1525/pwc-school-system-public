@@ -141,6 +141,64 @@ class ChangeOfSubjectsService
     }
 
     /**
+     * Give each subject on the load that has no section of its own (and none from the enrollment) the section it is
+     * taken in, so the schedule and section/room show on the assessment, the Certification of Registration and the
+     * change-of-subjects pages. Used for irregular (non-block) enrollments, whose subjects come from several sections.
+     *
+     * @return int subjects given a section
+     */
+    public function assignSections(Enrollment $enrollment): int
+    {
+        if (! $enrollment->gradeLevel?->department->requiresProgram()) {
+            return 0; // Basic Education classes follow the enrollment's section
+        }
+
+        $assigned = 0;
+        foreach ($this->active($enrollment) as $line) {
+            if ($line->effectiveSectionId() && $this->schedules($enrollment, $line->subject_id, $line->effectiveSectionId())->isNotEmpty()) {
+                continue;
+            }
+            if ($section = $this->pickSection($enrollment, $line->subject)) {
+                $line->update(['section_id' => $section->id]); // audited
+                $assigned++;
+            }
+        }
+
+        return $assigned;
+    }
+
+    /**
+     * The section a subject is taken in when none was chosen: among the sections that schedule it this semester (of
+     * the curriculum's class, Regular / Evening), the first with a free seat and no time conflict with the student's
+     * other classes; non-block sections first, then the emptiest. Falls back to one with a seat, then to any of them.
+     */
+    public function pickSection(Enrollment $enrollment, Subject $subject): ?Section
+    {
+        $sectionIds = ClassSchedule::query()
+            ->where('term_id', $enrollment->term_id)
+            ->where('subject_id', $subject->id)
+            ->distinct()
+            ->pluck('section_id');
+
+        $candidates = Section::query()
+            ->whereIn('id', $sectionIds)
+            ->forClassOf($enrollment->curriculum)
+            ->get()
+            ->map(fn (Section $section) => [
+                'section' => $section,
+                'size' => $this->classSize($enrollment->term_id, $section->id, $subject->id),
+            ])
+            ->sortBy(fn (array $c) => [$c['section']->is_block ? 1 : 0, $c['size'], $c['section']->name])
+            ->values();
+
+        $hasSeat = fn (array $c) => ! $c['section']->capacity || $c['size'] < $c['section']->capacity;
+
+        return ($candidates->first(fn (array $c) => $hasSeat($c) && $this->conflicts($enrollment, $subject, $c['section']->id) === [])
+            ?? $candidates->first($hasSeat)
+            ?? $candidates->first())['section'] ?? null;
+    }
+
+    /**
      * True when the subject may only be added in a section with its class schedule and the chosen section
      * (or, with none chosen, the student's own section) has none.
      */

@@ -202,6 +202,36 @@ class EnrollmentFlowTest extends RegistrarTestCase
         ]);
     }
 
+    public function test_irregular_subjects_print_the_schedule_and_section_they_are_taken_in(): void
+    {
+        $this->actingAs($this->userWithRole('registrar'));
+        config(['fees.require_downpayment' => false]);
+        $student = $this->student();
+        $room = \App\Modules\Registrar\Models\Room::query()->create(['building' => 'Main', 'code' => 'MG 402', 'name' => 'MG 402', 'type' => 'classroom', 'capacity_regular' => 40]);
+        $a = tap($this->section($this->level('COL1'), 'IRR-A', $this->bsit), fn ($s) => $s->update(['is_block' => false]));
+        $b = tap($this->section($this->level('COL1'), 'IRR-B', $this->bsit), fn ($s) => $s->update(['is_block' => false]));
+        $meet = fn ($section, string $code, array $days) => \App\Modules\Registrar\Models\ClassSchedule::query()->create([
+            'term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_id' => Subject::query()->where('code', $code)->value('id'),
+            'curriculum_id' => $this->curriculum->id, 'component' => 'lec', 'days' => $days, 'time_from' => '08:00', 'time_to' => '10:00', 'room_id' => $room->id,
+        ]);
+        $meet($b, 'GECC 001', ['M']);   // only IRR-B offers GECC 001, Monday 8-10
+        $meet($a, 'ITCC 001', ['M']);   // IRR-A's ITCC 001 clashes with it...
+        $meet($b, 'ITCC 001', ['T']);   // ...so ITCC 001 is taken in IRR-B on Tuesday
+
+        $ids = Subject::query()->whereIn('code', ['GECC 001', 'ITCC 001'])->orderBy('code')->pluck('id')->all();
+        $enrollment = app(EnrollmentService::class)->enroll($student, $this->firstSem, $this->level('COL1'), $this->bsit, null, $this->curriculum, $ids);
+        $this->assertNull($enrollment->section_id);
+
+        $rows = app(AssessmentService::class)->subjectRows($enrollment->fresh())->keyBy(fn ($r) => $r['line']->subject->code);
+        $this->assertSame(['M 8:00AM-10:00AM', 'IRR-B/MG 402'], [$rows['GECC 001']['schedule'], $rows['GECC 001']['section']]);
+        $this->assertSame(['T 8:00AM-10:00AM', 'IRR-B/MG 402'], [$rows['ITCC 001']['schedule'], $rows['ITCC 001']['section']]);
+
+        // Enrollments saved before the fix get their sections from the data migration (assignSections).
+        $enrollment->subjects()->update(['section_id' => null]);
+        $this->assertSame(2, app(\App\Modules\Registrar\Services\ChangeOfSubjectsService::class)->assignSections($enrollment->fresh()));
+        $this->assertSame(['IRR-B', 'IRR-B'], $enrollment->subjects()->with('section')->get()->pluck('section.name')->all());
+    }
+
     private function expectEnrollRefused(Student $student, string $message): void
     {
         try {
