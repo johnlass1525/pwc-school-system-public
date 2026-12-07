@@ -16,6 +16,7 @@ final class SidebarSection
     public const SECTIONS = [
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
+        'Grades' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedAcademicCap, 'sort' => 20],
         'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
         'Class Programs' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedCalendarDays, 'sort' => 65],
         'Faculty' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 70],

@@ -63,10 +63,11 @@ class GradingService
     /**
      * Record (or change) one period grade and recompute the subject's final grade.
      * Changing a grade that was already recorded requires a reason; the change is audited.
+     * A submitted or verified grade sheet can't be changed here; Grade Modification passes $afterVerification.
      *
      * @throws ValidationException
      */
-    public function encode(EnrollmentSubject $subject, string $period, float|string $value, ?User $by = null, ?string $reason = null): Grade
+    public function encode(EnrollmentSubject $subject, string $period, float|string $value, ?User $by = null, ?string $reason = null, bool $afterVerification = false): Grade
     {
         $department = $subject->enrollment->gradeLevel->department;
         $value = round((float) $value, 2);
@@ -81,6 +82,9 @@ class GradingService
         }
 
         $this->assertValid($department, $value, $rules);
+        if (! $afterVerification) {
+            app(GradeSheetService::class)->assertEditable($subject, $period);
+        }
 
         return DB::transaction(function () use ($subject, $period, $value, $by, $reason) {
             $grade = $subject->grades()->firstOrNew(['period' => $period]);
@@ -101,6 +105,7 @@ class GradingService
             ])->save();
 
             $this->recomputeFinal($subject->fresh(['grades', 'enrollment.gradeLevel', 'enrollment.term']));
+            app(GradeSheetService::class)->touch($subject, $period);
 
             return $grade;
         });

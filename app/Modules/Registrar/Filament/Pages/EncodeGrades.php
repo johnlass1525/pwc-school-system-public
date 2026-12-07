@@ -2,17 +2,21 @@
 
 namespace App\Modules\Registrar\Filament\Pages;
 
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\GradeSheetStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
-use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\GradeSheet;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
+use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
-use BackedEnum;
+use App\Support\Filament\InSidebarSection;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -25,35 +29,44 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
- * Encode one grading period for one subject of one section, the whole class at once.
+ * Grades > Grade Sheets: encode one grading period for one subject of one section, the whole class at once, then
+ * submit the grade sheet for the registrar's verification (Grade Sheets Verification). A submitted or verified sheet
+ * can't be changed here. As on the faculty portal, only the instructor assigned to the class (Class programs) encodes
+ * and submits it; a teacher sees only their own classes, the registrar sees every class read-only.
  */
 class EncodeGrades extends Page
 {
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
+    use InSidebarSection;
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?string $navigationParentItem = 'Grades';
 
-    protected static ?string $title = 'Encode grades';
+    protected static ?int $navigationSort = 20;
+
+    protected static ?string $navigationLabel = 'Grade Sheets';
+
+    protected static ?string $title = 'Grade Sheets';
 
     /** @var array<string, mixed> */
     public ?array $data = [];
 
-    /** @var array<int, array{student: string, original: ?float}> enrollment_subject_id => row */
+    /**
+     * @var array<int, array{student: string, student_no: string, name: string, course: ?string, level: ?string, credits: ?string, final: ?string, remark: ?string, remark_color: string, original: ?float}> enrollment_subject_id => row
+     */
     public array $rows = [];
 
     public static function canAccess(): bool
     {
-        return \App\Modules\Accounts\Support\PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.grades');
+        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.grades');
     }
 
     /**
@@ -80,7 +93,8 @@ class EncodeGrades extends Page
         return $schema
             ->statePath('data')
             ->components([
-                SchemaSection::make()
+                SchemaSection::make('Class and grading period')
+                    ->extraAttributes(['class' => 'faculty-selection faculty-grade-filters'])
                     ->schema([
                         ToggleButtons::make('level')
                             ->label('Encode grades for')
@@ -89,68 +103,71 @@ class EncodeGrades extends Page
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn ($state) => $this->chooseLevel($state)),
-                    ]),
-                SchemaSection::make()
-                    ->columns(6)
-                    ->visible(fn (Get $get) => filled($get('level')))
-                    ->schema([
-                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('term_id', \App\Support\Forms\YearSemesterPicker::terms(
-                            filter: fn (Term $term, Get $get) => $this->levelAccepts($get('level'), $term))),
-                            fn (Select $term) => $term
-                                ->label(fn (Get $get) => $get('level') === 'basic' ? 'Term' : 'Semester')
-                                ->required()
-                                ->live()
-                                ->afterStateUpdated(fn () => $this->resetFrom('term_id'))),
-                        Select::make('section_id')
-                            ->label('Section')
-                            ->options(fn (Get $get) => $this->sectionOptions($get('term_id'), $get('level')))
-                            ->searchable()
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(fn () => $this->resetFrom('section_id')),
-                        // College: 1st or 2nd Term of the semester (subjects run in one of them).
-                        Select::make('subject_term')
-                            ->label('Term')
-                            ->options(SubjectTerm::class)
-                            ->placeholder('Both terms')
-                            ->visible(fn (Get $get) => $this->usesSubjectTerms($get('term_id'), $get('section_id')))
-                            ->live()
-                            ->afterStateUpdated(fn () => $this->resetFrom('subject_term')),
-                        Select::make('subject_id')
-                            ->label('Subject')
-                            ->options(fn (Get $get) => $this->subjectOptions($get('term_id'), $get('section_id'), $get('subject_term')))
-                            ->searchable()
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(fn () => $this->loadRows()),
-                        Select::make('period')
-                            ->label('Grading period')
-                            ->options(fn (Get $get) => $this->periodOptions($get('section_id')))
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(fn () => $this->loadRows()),
+                        Grid::make(['default' => 1, 'md' => 3])
+                            ->visible(fn (Get $get) => filled($get('level')))
+                            ->schema([
+                                ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(
+                                    filter: fn (Term $term, Get $get) => $this->levelAccepts($get('level'), $term))),
+                                    fn (Select $term) => $term
+                                        ->label(fn (Get $get) => $get('level') === 'basic' ? 'Term' : 'Semester')
+                                        ->required()
+                                        ->live()
+                                        ->afterStateUpdated(fn () => $this->resetFrom('term_id'))),
+                                Select::make('section_id')
+                                    ->label('Section Handled')
+                                    ->options(fn (Get $get) => $this->sectionOptions($get('term_id'), $get('level')))
+                                    ->searchable()
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(fn () => $this->resetFrom('section_id')),
+                                // College: 1st or 2nd Term of the semester (subjects run in one of them).
+                                Select::make('subject_term')
+                                    ->label('Term')
+                                    ->options(SubjectTerm::class)
+                                    ->placeholder('Both terms')
+                                    ->visible(fn (Get $get) => $this->usesSubjectTerms($get('term_id'), $get('section_id')))
+                                    ->live()
+                                    ->afterStateUpdated(fn () => $this->resetFrom('subject_term')),
+                                Select::make('subject_id')
+                                    ->label('Subject Handled')
+                                    ->placeholder('Select a subject')
+                                    ->columnSpan(['md' => 2])
+                                    ->options(fn (Get $get) => $this->subjectOptions($get('term_id'), $get('section_id'), $get('subject_term')))
+                                    ->searchable()
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(fn () => $this->loadRows()),
+                                Select::make('period')
+                                    ->label('Grades for')
+                                    ->options(fn (Get $get) => $this->periodOptions($get('section_id')))
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(fn () => $this->loadRows()),
+                            ]),
                     ]),
 
-                SchemaSection::make('Grades')
-                    ->description(fn () => $this->scaleHint())
+                // The faculty portal's class panel and student grade roster.
+                View::make('registrar::grades.class-details')
                     ->visible(fn () => $this->rows !== [])
-                    // A closure, so the inputs follow $this->rows after loadRows() in the same request.
-                    ->schema(fn () => [
-                        Grid::make(['default' => 1, 'md' => 2, 'xl' => 3])->schema(
-                            collect($this->rows)->map(fn (array $row, int $id) => TextInput::make("grades.{$id}")
-                                ->label($row['student'])
-                                ->numeric()
-                                ->step($this->usesPoints() ? 0.25 : ($this->section()?->gradeLevel->department->usesPointScale() ? 0.01 : 1))
-                                ->hint($row['original'] !== null ? 'recorded' : null)
-                                ->hintColor('gray'))
-                                ->values()
-                                ->all()
-                        ),
-                        TextInput::make('change_reason')
-                            ->label('Reason for changing recorded grades')
-                            ->helperText('Required only if you change a grade that was already recorded. Saved to the audit log.')
-                            ->maxLength(255),
+                    ->viewData(fn () => [
+                        'schedules' => app(GradeSheetService::class)->classSchedules($this->data['term_id'], $this->data['section_id'], $this->data['subject_id']),
+                        'section' => $this->section(),
+                        'subject' => Subject::find($this->data['subject_id']),
                     ]),
+                View::make('registrar::grades.sheet-roster')
+                    ->visible(fn () => $this->rows !== [])
+                    ->viewData(fn () => [
+                        'rows' => $this->rows,
+                        'period' => $this->periodOptions($this->data['section_id'] ?? null)[$this->data['period'] ?? ''] ?? 'Period Grade',
+                        'canEncode' => $this->canEncode(),
+                        'step' => $this->usesPoints() ? 0.25 : ($this->section()?->gradeLevel->department->usesPointScale() ? 0.01 : 1),
+                        'note' => trim($this->scaleHint().' '.$this->sheetNote()),
+                    ]),
+                TextInput::make('change_reason')
+                    ->label('Reason for changing recorded grades')
+                    ->helperText('Required only if you change a grade that was already recorded. Saved to the audit log.')
+                    ->maxLength(255)
+                    ->visible(fn () => $this->rows !== [] && $this->canEncode()),
             ]);
     }
 
@@ -165,16 +182,45 @@ class EncodeGrades extends Page
                         Action::make('save')
                             ->label('Save grades')
                             ->submit('save')
-                            ->visible(fn () => $this->rows !== []),
+                            ->visible(fn () => $this->rows !== [] && $this->canEncode()),
                     ]),
                 ]),
         ]);
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('submitSheet')
+                ->label('Submit for verification')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalDescription('The registrar checks and verifies the grades before students see them. Once submitted, the grades can only be changed if the registrar returns the sheet.')
+                ->visible(fn () => $this->rows !== [] && $this->sheet() !== null && $this->canEncode())
+                ->action(function () {
+                    try {
+                        app(GradeSheetService::class)->assertTeaches(auth()->user(), $this->sheet());
+                        app(GradeSheetService::class)->submit($this->sheet(), auth()->user());
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title('Not submitted')->body(collect($e->errors())->flatten()->first())->send();
+
+                        return;
+                    }
+                    Notification::make()->success()->title('Grade sheet submitted for verification')->send();
+                }),
+        ];
+    }
+
     public function save(GradingService $grading): void
     {
+        if (! $this->teachesClass()) {
+            Notification::make()->danger()->title('Only the instructor assigned to this class can encode its grades')->send();
+
+            return;
+        }
+        // The roster's inputs are bound straight to data.grades (not form fields).
+        $grades = is_array($this->data['grades'] ?? null) ? $this->data['grades'] : [];
         $state = $this->form->getState();
-        $grades = $state['grades'] ?? [];
 
         $changed = collect($this->rows)
             ->map(fn (array $row, int $id) => ['id' => $id, 'new' => $grades[$id] ?? null, 'original' => $row['original']])
@@ -225,7 +271,8 @@ class EncodeGrades extends Page
             ->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
             ->join('students', 'students.id', '=', 'enrollments.student_id')
             ->where('enrollments.term_id', $termId)
-            ->where('enrollments.section_id', $sectionId)
+            ->where(fn ($q) => $q->where('enrollment_subjects.section_id', $sectionId)
+                ->orWhere(fn ($q) => $q->whereNull('enrollment_subjects.section_id')->where('enrollments.section_id', $sectionId)))
             ->where('enrollments.status', EnrollmentStatus::Enrolled)
             ->whereNull('enrollments.deleted_at')
             ->where('enrollment_subjects.subject_id', $subjectId)
@@ -233,14 +280,23 @@ class EncodeGrades extends Page
             ->orderByDesc('students.sex')
             ->orderBy('students.last_name')
             ->orderBy('students.first_name')
-            ->with(['enrollment.student', 'grades' => fn ($q) => $q->where('period', $period)])
+            ->with(['enrollment.student', 'enrollment.program', 'enrollment.gradeLevel', 'subject', 'grades' => fn ($q) => $q->where('period', $period)])
             ->get();
 
         $grades = [];
         foreach ($subjects as $es) {
             $original = $es->grades->first()?->grade;
+            $student = $es->enrollment->student;
             $this->rows[$es->id] = [
-                'student' => "{$es->enrollment->student->full_name} ({$es->enrollment->student->student_no})",
+                'student' => "{$student->full_name} ({$student->student_no})",
+                'student_no' => $student->student_no,
+                'name' => $student->full_name,
+                'course' => $es->enrollment->program?->code,
+                'level' => $es->enrollment->gradeLevel?->name,
+                'credits' => $es->final_grade === null ? null : number_format($es->remark === SubjectRemark::Passed ? $es->unitsEnrolled() : 0, 1),
+                'final' => $es->final_grade,
+                'remark' => $es->remark?->getLabel(),
+                'remark_color' => $es->remark?->getColor() ?? 'gray',
                 'original' => $original !== null ? (float) $original : null,
             ];
             $grades[$es->id] = $original !== null ? (float) $original : null;
@@ -268,7 +324,7 @@ class EncodeGrades extends Page
     {
         $termId = $this->defaultTermId(is_string($level) ? $level : null);
         $this->data['term_id'] = $termId;
-        $this->data[\App\Support\Forms\YearSemesterPicker::yearField('term_id')] = $termId ? Term::with('schoolYear')->find($termId)?->schoolYear->name : null;
+        $this->data[YearSemesterPicker::yearField('term_id')] = $termId ? Term::with('schoolYear')->find($termId)?->schoolYear->name : null;
         $this->resetFrom('term_id');
     }
 
@@ -313,11 +369,16 @@ class EncodeGrades extends Page
             return collect();
         }
 
+        $sheets = app(GradeSheetService::class);
+
         return Section::query()
             ->with('gradeLevel')
             ->where('school_year_id', $term->school_year_id)
             ->whereHas('gradeLevel', fn ($q) => $q->whereIn('department', $this->departmentsOf($level)))
-            ->whereHas('enrollments', fn ($q) => $q->where('term_id', $term->id))
+            ->unless($sheets->seesAllClasses(auth()->user()), fn ($q) => $q->whereIn('id', $sheets->classesFor(auth()->user(), $term->id)->select('section_id')))
+            ->where(fn ($q) => $q->whereHas('enrollments', fn ($q) => $q->where('term_id', $term->id))
+                ->orWhereIn('id', EnrollmentSubject::query()->whereNotNull('section_id')
+                    ->whereHas('enrollment', fn ($e) => $e->where('term_id', $term->id))->select('section_id')))
             ->get()
             ->sortBy(fn (Section $s) => [$s->gradeLevel->sort_order, $s->name])
             ->mapWithKeys(fn (Section $s) => [$s->id => $s->label]);
@@ -340,11 +401,16 @@ class EncodeGrades extends Page
 
         $subjectTerm = $subjectTerm instanceof SubjectTerm ? $subjectTerm->value : $subjectTerm;
 
+        $sheets = app(GradeSheetService::class);
+
         return Subject::query()
+            ->unless($sheets->seesAllClasses(auth()->user()), fn ($q) => $q->whereIn('id', $sheets->classesFor(auth()->user(), $termId)
+                ->where('section_id', $sectionId)->select('subject_id')))
             ->whereIn('id', EnrollmentSubject::query()
                 ->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
                 ->where('enrollments.term_id', $termId)
-                ->where('enrollments.section_id', $sectionId)
+                ->where(fn ($q) => $q->where('enrollment_subjects.section_id', $sectionId)
+                    ->orWhere(fn ($q) => $q->whereNull('enrollment_subjects.section_id')->where('enrollments.section_id', $sectionId)))
                 ->when(filled($subjectTerm), fn ($q) => $q->where('enrollment_subjects.term', $subjectTerm))
                 ->select('enrollment_subjects.subject_id'))
             ->orderBy('code')
@@ -358,6 +424,47 @@ class EncodeGrades extends Page
         $section = $sectionId ? Section::with('gradeLevel')->find($sectionId) : null;
 
         return $section ? app(GradingService::class)->periods($section->gradeLevel->department, $section->school_year_id) : [];
+    }
+
+    /** The grade sheet of the chosen class and period, once a grade is encoded. */
+    private function sheet(): ?GradeSheet
+    {
+        $termId = $this->data['term_id'] ?? null;
+        $sectionId = $this->data['section_id'] ?? null;
+        $subjectId = $this->data['subject_id'] ?? null;
+        $period = $this->data['period'] ?? null;
+
+        return $termId && $sectionId && $subjectId && $period
+            ? GradeSheet::query()->where(['term_id' => $termId, 'section_id' => $sectionId, 'subject_id' => $subjectId, 'period' => $period])->first()
+            : null;
+    }
+
+    /** The signed-in user is the class's assigned instructor (Class programs). */
+    private function teachesClass(): bool
+    {
+        return app(GradeSheetService::class)->teaches(auth()->user(), $this->data['term_id'] ?? null, $this->data['section_id'] ?? null, $this->data['subject_id'] ?? null);
+    }
+
+    /** The assigned instructor, while the sheet is not submitted or verified. */
+    private function canEncode(): bool
+    {
+        return $this->teachesClass() && ! ($this->sheet()?->status->isLocked() ?? false);
+    }
+
+    private function sheetNote(): string
+    {
+        $sheet = $this->sheet();
+        if (! $this->teachesClass()) {
+            return 'View only: the instructor assigned to this class on Class programs encodes and submits its grades.';
+        }
+
+        return match ($sheet?->status) {
+            null => '',
+            GradeSheetStatus::Submitted => 'Submitted for verification: the registrar has to return it before grades can be changed.',
+            GradeSheetStatus::Verified => 'Verified by the registrar: changes go through Grades > Grade Modification.',
+            GradeSheetStatus::Returned => "Returned by the registrar: {$sheet->return_reason}",
+            default => 'Encoded: submit it for verification when the whole class is graded.',
+        };
     }
 
     private function section(): ?Section

@@ -46,11 +46,24 @@ class EnrollmentMenuTest extends RegistrarTestCase
         foreach (['Advise a student', 'Add', 'New Class Program/Sections', 'Subjects Faculty Can Teach'] as $moved) {
             $this->assertNotContains($moved, $groups['Registrar'] ?? []);
         }
-        $this->assertContains('Encode grades', $groups['Registrar']);
+        $this->assertContains('Grade Sheets', $groups['Registrar']); // in the Grades dropdown
 
         // Enrollment comes right before Registrar.
         $order = array_keys($groups);
         $this->assertSame(array_search('Registrar', $order, true) - 1, array_search('Enrollment', $order, true));
+    }
+
+    public function test_grades_is_a_dropdown_in_the_registrar_menu(): void
+    {
+        $this->actingAs($this->userWithRole('super_admin'));
+        $html = $this->get(EnrollmentResource::getUrl('index'))->assertOk()->getContent();
+        $registrar = $this->sidebarGroups($html)['Registrar'];
+        $start = array_search('Grades', $registrar, true);
+
+        $this->assertNotFalse($start);
+        $this->assertSame(['Grading System', 'Grade Sheets', 'Grade Sheets Final Report', 'Grade Releasing', 'Grade Certification',
+            'Grade Sheets Verification', 'Grade Modification', 'Convert INC to Failed Grade'], array_slice($registrar, $start + 1, 8));
+        $this->assertSame(1, preg_match('/<li[^>]*data-sidebar-section="grades"/', $html));
     }
 
     public function test_fee_maintenance_and_registrar_setup_are_dropdowns_inside_their_menus(): void

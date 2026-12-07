@@ -3,6 +3,7 @@
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
+use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
 use App\Modules\Registrar\Http\Controllers\SchoolFormController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +23,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('sf9/{enrollment}', [SchoolFormController::class, 'sf9'])->name('sf9');
     Route::get('sf9/section/{section}/{term}', [SchoolFormController::class, 'sectionSf9'])->name('section-sf9');
     Route::get('sf10/{student}/{level}', [SchoolFormController::class, 'sf10'])->whereIn('level', ['es', 'jhs', 'shs'])->name('sf10');
+    Route::get('final-grade-sheet/{term}/{section}/{subject}', [FinalGradeSheetController::class, 'finalReport'])->name('final-grade-sheet');
 });
 
 // Fees & Assessment printouts.

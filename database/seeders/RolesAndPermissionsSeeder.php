@@ -21,7 +21,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // view: see enrollments, sections, setup; setup: school years, grade levels, programs,
         // subjects, curriculum, sections; enroll: enroll/withdraw/change load; grades: encode grades
         // and print report cards; documents: issue transcripts and certificates
-        'registrar' => ['view', 'setup', 'enroll', 'grades', 'documents'],
+        'registrar' => ['view', 'setup', 'enroll', 'grades', 'documents', 'verify_grades'],
         // view: employee list and 201 files (no IDs/pay); manage: hire, edit, contracts, pay, IDs, setup;
         // approve_leave: approve/reject others' leave; attendance: import and edit attendance;
         // file_own_leave: staff linked to an employee record file their own leave

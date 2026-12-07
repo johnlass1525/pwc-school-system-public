@@ -3,8 +3,11 @@
 namespace Tests\Feature\Registrar;
 
 use App\Models\User;
+use App\Modules\HR\Enums\EmploymentStatus;
+use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\GradeLevel;
@@ -44,6 +47,19 @@ abstract class RegistrarTestCase extends TestCase
     protected function userWithRole(string $role): User
     {
         return tap(User::factory()->create())->assignRole($role);
+    }
+
+    /** Make the user the instructor of the subject in the section this term (Class programs), as an active employee. */
+    protected function assignInstructor(User $user, Section $section, Subject|string $subject, Term $term): void
+    {
+        $employee = $user->employee()->first() ?? Employee::factory()->create([
+            'user_id' => $user->id, 'employment_status' => EmploymentStatus::Regular,
+        ]);
+        ClassSchedule::query()->create([
+            'term_id' => $term->id, 'section_id' => $section->id,
+            'subject_id' => is_string($subject) ? Subject::query()->where('code', $subject)->value('id') : $subject->id,
+            'component' => 'lec', 'days' => ['M'], 'time_from' => '08:00', 'time_to' => '09:00', 'instructor_id' => $employee->id,
+        ]);
     }
 
     protected function level(string $code): GradeLevel

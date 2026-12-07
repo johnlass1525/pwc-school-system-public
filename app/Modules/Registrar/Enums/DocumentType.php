@@ -10,6 +10,7 @@ enum DocumentType: string implements HasLabel
     case Transcript = 'transcript';
     case EnrollmentCertificate = 'enrollment_certificate';
     case GoodMoral = 'good_moral';
+    case GradeCertification = 'grade_certification';
 
     public function getLabel(): string
     {
@@ -17,6 +18,7 @@ enum DocumentType: string implements HasLabel
             self::Transcript => 'Transcript of Records',
             self::EnrollmentCertificate => 'Certificate of Enrollment',
             self::GoodMoral => 'Certificate of Good Moral Character',
+            self::GradeCertification => 'Certification of Grades',
         };
     }
 
@@ -26,6 +28,7 @@ enum DocumentType: string implements HasLabel
             self::Transcript => 'TOR',
             self::EnrollmentCertificate => 'COE',
             self::GoodMoral => 'GMC',
+            self::GradeCertification => 'COG',
         };
     }
 
@@ -35,11 +38,12 @@ enum DocumentType: string implements HasLabel
             self::Transcript => 'registrar::pdf.transcript',
             self::EnrollmentCertificate => 'registrar::pdf.certificate-enrollment',
             self::GoodMoral => 'registrar::pdf.certificate-good-moral',
+            self::GradeCertification => 'registrar::pdf.certificate-grades',
         };
     }
 
     public function requiresEnrollment(): bool
     {
-        return $this === self::EnrollmentCertificate;
+        return $this === self::EnrollmentCertificate || $this === self::GradeCertification;
     }
 }

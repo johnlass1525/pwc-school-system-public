@@ -34,7 +34,7 @@ class DocumentService
             if (! $enrollment || $enrollment->student_id !== $student->id) {
                 throw ValidationException::withMessages(['enrollment_id' => 'Choose the enrollment to certify.']);
             }
-            if ($enrollment->status !== EnrollmentStatus::Enrolled) {
+            if ($type === DocumentType::EnrollmentCertificate && $enrollment->status !== EnrollmentStatus::Enrolled) {
                 throw ValidationException::withMessages(['enrollment_id' => "Enrollment is {$enrollment->status->getLabel()}; only current enrollments can be certified."]);
             }
         }

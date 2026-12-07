@@ -53,6 +53,10 @@ return [
 
     'points_scale' => [1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00, 5.00],
 
+    // Grades > Convert INC to Failed Grade: an INC not completed this many months after its term ended becomes a
+    // failing grade (5.00, or the lowest percentage).
+    'inc_deadline_months' => (int) env('GRADING_INC_DEADLINE_MONTHS', 12),
+
     // DepEd descriptors for the report card.
     'descriptors' => [
         90 => 'Outstanding',

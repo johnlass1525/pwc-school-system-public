@@ -25,6 +25,13 @@ use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\ClassPrograms;
 use App\Modules\Registrar\Filament\Pages\DropSubjects;
 use App\Modules\Registrar\Filament\Pages\EncodeGrades;
+use App\Modules\Registrar\Filament\Pages\Grades\ConvertIncToFailed;
+use App\Modules\Registrar\Filament\Pages\Grades\GradeCertification;
+use App\Modules\Registrar\Filament\Pages\Grades\GradeModification;
+use App\Modules\Registrar\Filament\Pages\Grades\GradeReleasing;
+use App\Modules\Registrar\Filament\Pages\Grades\GradeSheetsFinalReport;
+use App\Modules\Registrar\Filament\Pages\Grades\GradeSheetsVerification;
+use App\Modules\Registrar\Filament\Pages\Grades\GradingSystem;
 use App\Modules\Registrar\Filament\Pages\FacultySubjects;
 use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
@@ -62,7 +69,14 @@ final class PageAccess
         'registrar.sections' => ['Sections & class lists', 'Registrar', SectionResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.class_programs' => ['Class programs', 'Registrar', ClassPrograms::class, ['registrar.view', 'registrar.setup']],
         'registrar.faculty_subjects' => ['Subjects faculty can teach', 'Registrar', FacultySubjects::class, ['registrar.view', 'registrar.setup']],
-        'registrar.encode_grades' => ['Encode grades', 'Registrar', EncodeGrades::class, ['registrar.view', 'registrar.grades']],
+        'registrar.grading_system' => ['Grading System', 'Registrar - Grades', GradingSystem::class, ['registrar.view', 'registrar.setup']],
+        'registrar.encode_grades' => ['Grade Sheets', 'Registrar - Grades', EncodeGrades::class, ['registrar.view', 'registrar.grades']],
+        'registrar.grade_sheets_final_report' => ['Grade Sheets Final Report', 'Registrar - Grades', GradeSheetsFinalReport::class, ['registrar.view', 'registrar.grades']],
+        'registrar.grade_releasing' => ['Grade Releasing', 'Registrar - Grades', GradeReleasing::class, ['registrar.view', 'registrar.verify_grades']],
+        'registrar.grade_certification' => ['Grade Certification', 'Registrar - Grades', GradeCertification::class, ['registrar.view', 'registrar.documents']],
+        'registrar.grade_sheets_verification' => ['Grade Sheets Verification', 'Registrar - Grades', GradeSheetsVerification::class, ['registrar.view', 'registrar.verify_grades']],
+        'registrar.grade_modification' => ['Grade Modification', 'Registrar - Grades', GradeModification::class, ['registrar.view', 'registrar.verify_grades']],
+        'registrar.convert_inc' => ['Convert INC to Failed Grade', 'Registrar - Grades', ConvertIncToFailed::class, ['registrar.view', 'registrar.verify_grades']],
         'registrar.issued_documents' => ['Issued documents', 'Registrar', DocumentIssuanceResource::class, ['registrar.view', 'registrar.documents']],
 
         'registrar.school_years' => ['School years', 'Registrar setup', SchoolYearResource::class, ['registrar.view', 'registrar.setup']],

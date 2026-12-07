@@ -170,6 +170,7 @@ class GradingTest extends RegistrarTestCase
         $math = Subject::query()->where('code', 'MATH7')->firstOrFail();
         $aMath = $a->subjects()->where('subject_id', $math->id)->sole();
         $bMath = $b->subjects()->where('subject_id', $math->id)->sole();
+        $this->assignInstructor($teacher, $section, $math, $this->fullYear); // only the class's instructor encodes
 
         $page = Livewire::test(EncodeGrades::class)
             ->fillForm(['level' => 'basic', 'term_id' => $this->fullYear->id, 'section_id' => $section->id, 'subject_id' => $math->id, 'period' => 'q1'])
