@@ -82,60 +82,53 @@ class StudentPortalTest extends RegistrarTestCase
         $manager->callAction(TestAction::make('resetPassword')->schemaComponent('passwordActions', schema: 'content'))->assertNotified('Student password reset');
         $student->refresh();
         $this->assertTrue($student->portal_requires_setup);
-        $this->assertTrue($student->portal_setup_requires_approval);
-        $this->assertNull($student->getAuthPassword());
-        $this->assertNotNull($student->portal_setup_code_hash);
+        $this->assertNotNull($student->getAuthPassword());
+        $this->assertFalse(Hash::check($student->student_no, $student->getAuthPassword()));
+        $this->assertNull($student->portal_setup_code_hash);
         $this->assertArrayNotHasKey('portal_password', $student->toArray());
         $this->assertArrayNotHasKey('portal_setup_code_hash', $student->toArray());
-        $manager->assertSee(['Default account', 'New credentials required', 'Approve setup'])->assertDontSee('Student Portal setup link');
+        $manager->assertSee(['Temporary password', 'New credentials required'])->assertDontSee('Approve setup');
     }
 
-    public function test_reset_uses_the_student_id_password_and_only_the_approved_browser_can_set_new_credentials(): void
+    public function test_temporary_password_allows_direct_setup_and_is_replaced_with_new_credentials(): void
     {
         $student = Student::factory()->create();
-        $student->forceFill(['portal_password' => 'initial-student-password'])->save();
+        $student->forceFill(['portal_username' => 'previous.login', 'portal_password' => 'initial-student-password'])->save();
+        $login = route('student-portal.login');
         $authenticate = route('student-portal.authenticate');
         $home = route('student-portal.home');
-
-        $this->post($authenticate, ['username' => $student->student_no, 'password' => 'initial-student-password'])->assertRedirect($home);
-        $accounts = app(StudentPortalAccounts::class);
-        $accounts->resetPassword($student);
-        $this->app['auth']->forgetGuards();
-        $this->get($home)->assertRedirect(route('student-portal.login'));
-        $this->assertGuest('student');
         $setup = route('student-portal.setup');
         $complete = route('student-portal.complete-setup');
+        $username = $student->portalLoginId();
         $credentials = ['username' => 'Reset.Student', 'password' => '483205'];
-        $this->post($authenticate, ['username' => $student->student_no, 'password' => $student->student_no])->assertRedirect(route('student-portal.setup'));
+
+        $this->post($authenticate, ['username' => $username, 'password' => 'initial-student-password'])->assertRedirect($home);
+        $accounts = app(StudentPortalAccounts::class);
+        $firstTemporaryPassword = $accounts->resetPassword($student);
+        $this->app['auth']->forgetGuards();
+        $this->get($home)->assertRedirect($login);
         $this->assertGuest('student');
-        $this->get($setup)->assertOk()->assertSee('Check approval')->assertDontSee('New username');
-        $firstReference = session()->get('student_portal_reset_reference');
-        $this->assertNotEmpty($firstReference);
-        $this->post($complete, $credentials)->assertRedirect($setup);
+        $this->from($login)->post($authenticate, ['username' => $username, 'password' => $student->student_no])->assertSessionHasErrors('username');
+        $this->post($authenticate, ['username' => $username, 'password' => $firstTemporaryPassword])->assertRedirect($setup);
+        $this->assertGuest('student');
+        $this->get($home)->assertRedirect($login);
+        $this->get($setup)->assertOk()->assertSee(['New username', 'New password'])->assertDontSee('Check approval');
 
-        $this->actingAs($this->userWithRole('registrar'), 'web');
-        $manager = Livewire::test(StudentPassword::class)->fillForm(['student_id' => $student->id]);
-        $approval = TestAction::make('approveSetup')->schemaComponent('passwordActions', schema: 'content');
-        $manager->callAction($approval, data: ['reference' => 'XXXXXXXXXX'])->assertHasActionErrors(['reference']);
-        $manager->callAction($approval, data: ['reference' => $firstReference])->assertHasNoActionErrors()->assertNotified('Student setup approved');
-        $this->get($setup)->assertOk()->assertSee('New username');
-
-        $accounts->resetPassword($student->refresh());
+        $temporaryPassword = $accounts->resetPassword($student);
         $this->post($complete, $credentials)->assertRedirect($setup);
-        $this->get($setup)->assertOk()->assertDontSee('New username');
-        $nextReference = session()->get('student_portal_reset_reference');
-        $this->assertNotSame($firstReference, $nextReference);
-        $manager->callAction($approval, data: ['reference' => $firstReference])->assertHasActionErrors(['reference']);
-        $manager->callAction($approval, data: ['reference' => $nextReference])->assertHasNoActionErrors();
-
-        // A new browser that knows the student ID still receives its own unapproved request.
-        session()->forget('student_portal_reset_reference');
-        $this->get($setup)->assertOk()->assertDontSee('New username');
-        $this->post($complete, $credentials)->assertRedirect($setup);
-        $this->withSession(['student_portal_reset_reference' => $nextReference]);
+        $this->get($setup)->assertOk()->assertSee('latest temporary password')->assertDontSee('New username');
+        $this->from($login)->post($authenticate, ['username' => $username, 'password' => $firstTemporaryPassword])->assertSessionHasErrors('username');
+        $this->post($authenticate, ['username' => $username, 'password' => $temporaryPassword])->assertRedirect($setup);
+        $this->get($setup)->assertOk()->assertSee(['New username', 'New password']);
+        $this->from($setup)->post($complete, [...$credentials, 'password' => $temporaryPassword])->assertSessionHasErrors('password');
         $this->post($complete, $credentials)->assertRedirect($home);
+        $this->assertAuthenticatedAs($student, 'student');
         $this->assertSame($credentials['username'], $student->fresh()->portalLoginId());
-        $this->assertFalse($student->fresh()->portal_setup_requires_approval);
+        $this->assertFalse($student->fresh()->portal_requires_setup);
+
+        $this->post(route('student-portal.logout'))->assertRedirect($login);
+        $this->from($login)->post($authenticate, ['username' => $credentials['username'], 'password' => $temporaryPassword])->assertSessionHasErrors('username');
+        $this->post($authenticate, $credentials)->assertRedirect($home);
     }
 
     public function test_default_credentials_on_an_existing_account_require_setup_before_portal_access(): void
@@ -143,11 +136,17 @@ class StudentPortalTest extends RegistrarTestCase
         $student = Student::factory()->create();
         $student->forceFill(['portal_password' => $student->student_no])->save();
 
-        $this->post(route('student-portal.authenticate'), ['username' => $student->student_no, 'password' => $student->student_no])
-            ->assertRedirect(route('student-portal.setup'));
+        $login = route('student-portal.login');
+        $credentials = ['username' => $student->student_no, 'password' => $student->student_no];
+        $this->from($login)->post(route('student-portal.authenticate'), $credentials)
+            ->assertSessionHasErrors(['password' => 'Ask the school to issue a temporary password.']);
+
+        $student->forceFill(['portal_password' => null, 'portal_requires_setup' => true])->save();
+        $this->post(route('student-portal.authenticate'), $credentials)
+            ->assertSessionHasErrors(['password' => 'Ask the school to issue a temporary password.']);
+
         $this->assertGuest('student');
-        $this->assertTrue($student->fresh()->portal_setup_requires_approval);
-        $this->get(route('student-portal.setup'))->assertOk()->assertSee('Check approval')->assertDontSee('New username');
+        $this->get(route('student-portal.setup'))->assertRedirect($login);
     }
 
     public function test_admission_defaults_open_only_setup_and_are_replaced_with_the_students_own_credentials(): void

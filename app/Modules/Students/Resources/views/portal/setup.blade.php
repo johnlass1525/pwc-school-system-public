@@ -22,12 +22,10 @@
                 </div>
                 <button type="submit">Save and sign in</button>
             </form>
-        @elseif ($reference)
-            <p class="portal-meta">Show this reference to authorized school staff so they can approve this setup session.</p>
-            <p><strong data-setup-reference="{{ $reference }}">{{ $reference }}</strong></p>
-            <p><a href="{{ route('student-portal.setup') }}">Check approval</a></p>
-        @else
+        @elseif ($needsSetupLink)
             <p class="portal-meta">Open the private setup link from the school in this browser to choose your new username and password.</p>
+        @else
+            <p class="portal-meta">Sign in with the latest temporary password from the school to choose your new username and password.</p>
         @endif
         <p><a href="{{ route('student-portal.login') }}">Back to sign in</a></p>
     </main>

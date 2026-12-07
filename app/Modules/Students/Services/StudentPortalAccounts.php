@@ -5,7 +5,6 @@ namespace App\Modules\Students\Services;
 use App\Modules\Students\Models\Student;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -57,70 +56,49 @@ class StudentPortalAccounts
             return false;
         }
 
-        return $student->portal_requires_setup || ($student->getAuthPassword() !== null
-            && Hash::check($student->student_no, $student->getAuthPassword()));
+        return $student->portal_requires_setup
+            ? $student->portal_setup_code_hash !== null
+            : $student->getAuthPassword() !== null && Hash::check($student->student_no, $student->getAuthPassword());
     }
 
-    public function resetPassword(Student $student): void
+    public function resetPassword(Student $student): string
     {
-        $student->forceFill([
-            'portal_password' => null,
-            'portal_requires_setup' => true,
-            'portal_setup_requires_approval' => true,
-            'portal_setup_code_hash' => hash('sha256', self::newSetupToken()),
-            'portal_failed_attempts' => 0,
-        ])->saveQuietly();
+        $temporaryPassword = Str::random(16);
+        $passwordHash = Hash::make($temporaryPassword);
 
-        $this->auditReset($student, 'portal_password_reset', ['portal_password' => 'reset']);
+        DB::transaction(function () use ($student, $passwordHash): void {
+            $account = Student::query()->lockForUpdate()->findOrFail($student->id);
+            $account->forceFill([
+                'portal_password' => $passwordHash,
+                'portal_requires_setup' => true,
+                'portal_setup_code_hash' => null,
+                'portal_failed_attempts' => 0,
+            ])->saveQuietly();
+
+            $account->auditEvent = 'portal_password_reset';
+            $account->isCustomEvent = true;
+            $account->auditCustomOld = [];
+            $account->auditCustomNew = ['portal_password' => 'reset'];
+            event(new AuditCustom($account));
+        });
+
+        return $temporaryPassword;
     }
 
-    public function requestResetSetup(Student $student): string
+    public function acceptsSetupPassword(Student $student, #[SensitiveParameter] string $password): bool
     {
-        $reference = Str::upper(Str::random(10));
-        Cache::put($this->resetSetupKey($student, $reference), false, now()->addMinutes(15));
-
-        return $reference;
-    }
-
-    public function resetSetupApproval(Student $student, ?string $reference): ?bool
-    {
-        return $student->portal_setup_requires_approval && $student->portal_setup_code_hash !== null && $reference !== null
-            ? Cache::get($this->resetSetupKey($student, $reference))
-            : null;
-    }
-
-    public function approveResetSetup(Student $student, string $reference): bool
-    {
-        $reference = Str::upper(trim($reference));
-        $approval = $this->resetSetupApproval($student, $reference);
-        if ($approval === null) {
-            return false;
-        }
-        if ($approval) {
-            return true;
+        if ($student->portal_setup_code_hash !== null) {
+            return hash_equals($student->student_no, $password);
         }
 
-        Cache::put($this->resetSetupKey($student, $reference), true, now()->addMinutes(15));
-        $this->auditReset($student, 'portal_setup_approved', ['portal_setup' => 'approved']);
-
-        return true;
+        return $student->getAuthPassword() !== null && Hash::check($password, $student->getAuthPassword());
     }
 
-    private function resetSetupKey(Student $student, string $reference): string
+    public function setupProof(Student $student): ?string
     {
-        return "student-portal-reset:{$student->id}:{$student->portal_setup_code_hash}:{$reference}";
-    }
+        $passwordHash = $student->getAuthPassword();
 
-    /** @param array<string, string> $changes */
-    private function auditReset(Student $student, string $event, array $changes): void
-    {
-        $student->auditEvent = $event;
-        $student->isCustomEvent = true;
-        $student->auditCustomOld = [];
-        $student->auditCustomNew = $changes;
-        event(new AuditCustom($student));
-        $student->isCustomEvent = false;
-        $student->auditEvent = null;
+        return $student->portal_setup_code_hash ?? ($passwordHash === null ? null : hash('sha256', $passwordHash));
     }
 
     public function resetLoginId(Student $student): void
@@ -140,8 +118,8 @@ class StudentPortalAccounts
         try {
             return DB::transaction(function () use ($student, $setupHash, $username, $loginId, $password): ?Student {
                 $account = Student::query()->active()->where('portal_requires_setup', true)->lockForUpdate()->find($student->id);
-                if ($account === null || $account->portal_setup_code_hash === null
-                    || ! hash_equals($account->portal_setup_code_hash, $setupHash)) {
+                $currentProof = $account ? $this->setupProof($account) : null;
+                if ($currentProof === null || ! hash_equals($currentProof, $setupHash)) {
                     return null;
                 }
 
@@ -154,6 +132,9 @@ class StudentPortalAccounts
                 if (Hash::getDefaultDriver() === 'bcrypt' && strlen($password) > min(72, config('hashing.bcrypt.limit') ?: 72)) {
                     throw ValidationException::withMessages(['password' => 'That password is too long. Try a shorter password.']);
                 }
+                if ($account->getAuthPassword() !== null && Hash::check($password, $account->getAuthPassword())) {
+                    throw ValidationException::withMessages(['password' => 'Choose a password different from your temporary password.']);
+                }
                 if (Student::withTrashed()->whereKeyNot($account->id)->whereRaw('LOWER(student_no) = ?', [$loginId])->exists()) {
                     throw ValidationException::withMessages(['username' => 'This username is already in use.']);
                 }
@@ -163,7 +144,6 @@ class StudentPortalAccounts
                     'portal_username_display' => $username,
                     'portal_password' => Hash::make($password),
                     'portal_requires_setup' => false,
-                    'portal_setup_requires_approval' => false,
                     'portal_setup_code_hash' => null,
                     'portal_failed_attempts' => 0,
                 ])->save();

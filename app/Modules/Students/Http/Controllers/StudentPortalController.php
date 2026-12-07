@@ -20,8 +20,6 @@ class StudentPortalController
 
     private const VERIFIED_SETUP = 'student_portal_verified_setup';
 
-    private const RESET_SETUP_REFERENCE = 'student_portal_reset_reference';
-
     public function __construct(private StudentPortalAccounts $accounts) {}
 
     public function login(): View|RedirectResponse
@@ -43,17 +41,21 @@ class StudentPortalController
         $request->session()->forget(self::SETUP_SESSION);
         $student = $this->accounts->findForLogin($credentials['username']);
         $guard = Auth::guard('student');
-        if ($student && hash_equals($student->student_no, $credentials['password'])
-            && ($student->portal_requires_setup || $this->accounts->hasDefaultCredentials($student))) {
-            if (! $student->portal_requires_setup) {
-                $this->accounts->resetPassword($student);
-            }
+        if ($student?->portal_requires_setup && $this->accounts->acceptsSetupPassword($student, $credentials['password'])) {
             $guard->logout();
             $request->session()->forget('password_hash_student');
             $request->session()->regenerate(destroy: true);
             $request->session()->put(self::SETUP_SESSION, $student->id);
+            if ($student->portal_setup_code_hash === null) {
+                $request->session()->put(self::VERIFIED_SETUP, ['student' => $student->id, 'hash' => $this->accounts->setupProof($student)]);
+            }
 
             return redirect()->route('student-portal.setup');
+        }
+
+        if ($student && hash_equals($student->student_no, $credentials['password'])
+            && ($student->portal_requires_setup ? $this->accounts->setupProof($student) === null : $this->accounts->hasDefaultCredentials($student))) {
+            throw ValidationException::withMessages(['password' => 'Ask the school to issue a temporary password.']);
         }
 
         if (! $guard->attempt([
@@ -77,24 +79,16 @@ class StudentPortalController
             return redirect()->route('student-portal.login');
         }
 
-        if ($student->portal_setup_requires_approval) {
-            $reference = $request->session()->get(self::RESET_SETUP_REFERENCE);
-            $approval = $this->accounts->resetSetupApproval($student, $reference);
-            if ($approval === null) {
-                $reference = $this->accounts->requestResetSetup($student);
-                $request->session()->put(self::RESET_SETUP_REFERENCE, $reference);
-            }
-
-            return view('students::portal.setup', ['verified' => $approval === true, 'reference' => $reference]);
-        }
-
-        return view('students::portal.setup', ['verified' => $this->verifiedSetupHash($request, $student) !== null, 'reference' => null]);
+        return view('students::portal.setup', [
+            'verified' => $this->verifiedSetupHash($request, $student) !== null,
+            'needsSetupLink' => $student->portal_setup_code_hash !== null,
+        ]);
     }
 
     public function verifySetupLink(Request $request, Student $student, string $token): RedirectResponse
     {
         $hash = hash('sha256', $token);
-        abort_unless($student->status === StudentStatus::Active && $student->portal_requires_setup && ! $student->portal_setup_requires_approval
+        abort_unless($student->status === StudentStatus::Active && $student->portal_requires_setup
             && $student->portal_setup_code_hash !== null && hash_equals($student->portal_setup_code_hash, $hash), 404);
 
         $request->session()->regenerate(destroy: true);
@@ -135,7 +129,7 @@ class StudentPortalController
     private function startPortalSession(Request $request, Student $student): RedirectResponse
     {
         $this->accounts->clearFailures($student);
-        $request->session()->forget([self::SETUP_SESSION, self::VERIFIED_SETUP, self::RESET_SETUP_REFERENCE]);
+        $request->session()->forget([self::SETUP_SESSION, self::VERIFIED_SETUP]);
         $request->session()->regenerate(destroy: true);
         $request->session()->put('password_hash_student', Auth::guard('student')->hashPasswordForCookie($student->getAuthPassword()));
 
@@ -151,16 +145,12 @@ class StudentPortalController
 
     private function verifiedSetupHash(Request $request, Student $student): ?string
     {
-        if ($student->portal_setup_requires_approval) {
-            $reference = $request->session()->get(self::RESET_SETUP_REFERENCE);
-
-            return $this->accounts->resetSetupApproval($student, $reference) === true ? $student->portal_setup_code_hash : null;
-        }
-
         $verification = $request->session()->get(self::VERIFIED_SETUP, []);
+        $storedProof = $this->accounts->setupProof($student);
+        $verifiedProof = $verification['hash'] ?? null;
 
-        return ($verification['student'] ?? null) === $student->id && $student->portal_setup_code_hash !== null
-            && hash_equals($student->portal_setup_code_hash, $verification['hash']) ? $verification['hash'] : null;
+        return ($verification['student'] ?? null) === $student->id && $storedProof !== null
+            && is_string($verifiedProof) && hash_equals($storedProof, $verifiedProof) ? $storedProof : null;
     }
 
     public function show(Request $request, StudentPortalService $portal, StudentPortalPage $screen = StudentPortalPage::Enrollment): View|RedirectResponse
@@ -189,7 +179,7 @@ class StudentPortalController
     public function logout(Request $request): RedirectResponse
     {
         Auth::guard('student')->logout();
-        $request->session()->forget(['password_hash_student', self::SETUP_SESSION, self::VERIFIED_SETUP, self::RESET_SETUP_REFERENCE]);
+        $request->session()->forget(['password_hash_student', self::SETUP_SESSION, self::VERIFIED_SETUP]);
         $request->session()->regenerate(destroy: true);
 
         return redirect()->route('student-portal.login');

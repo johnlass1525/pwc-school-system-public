@@ -7,7 +7,6 @@ use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\StudentPortalAccounts;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -16,7 +15,6 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
 class StudentPassword extends Page
@@ -73,26 +71,15 @@ class StudentPassword extends Page
             Section::make('Student account')->visible(fn (): bool => $this->student !== null)->columns(2)->schema([
                 TextEntry::make('student_name')->label('Student Name')->state(fn (): ?string => $this->student?->full_name)->columnSpanFull(),
                 TextEntry::make('password_status')->label('Password status')->state(fn (): string => $this->passwordStatus())
-                    ->helperText(fn (): ?string => $this->student?->portal_requires_setup ? "Temporary password {$this->student->student_no}" : null),
+                    ->helperText(fn (): ?string => $this->student?->portal_setup_code_hash !== null ? "Initial password {$this->student->student_no}" : null),
                 Actions::make([
                     Action::make('resetPassword')->label('Reset password')->requiresConfirmation()
-                        ->modalDescription('The student ID becomes the temporary password. Approve the student’s setup session after they sign in.')
+                        ->modalDescription('Issue a one-time password for the student. They will choose new credentials after signing in.')
                         ->action(function (StudentPortalAccounts $accounts): void {
-                            $accounts->resetPassword($this->selectedStudent());
+                            $temporaryPassword = $accounts->resetPassword($this->selectedStudent());
                             unset($this->student);
-                            Notification::make()->success()->title('Student password reset')->send();
-                        }),
-                    Action::make('approveSetup')->label('Approve setup')
-                        ->visible(fn (): bool => (bool) $this->student?->portal_setup_requires_approval)
-                        ->modalDescription('Verify the student’s identity and enter the reference shown on their setup screen.')
-                        ->schema([TextInput::make('reference')->label('Setup reference')->required()->length(10)])
-                        ->action(function (StudentPortalAccounts $accounts, array $data, Schema $schema): void {
-                            if (! $accounts->approveResetSetup($this->selectedStudent(), $data['reference'])) {
-                                throw ValidationException::withMessages([
-                                    $schema->getStatePath().'.reference' => 'No active setup request matches this student and reference.',
-                                ]);
-                            }
-                            Notification::make()->success()->title('Student setup approved')->send();
+                            Notification::make()->success()->title('Student password reset')->persistent()
+                                ->body("Temporary password {$temporaryPassword}. Share it directly with the student.")->send();
                         }),
                 ])->key('passwordActions'),
                 TextEntry::make('retry_count')->label('Number of retries')->state(fn (): int => $this->student?->portal_failed_attempts ?? 0),
@@ -141,7 +128,11 @@ class StudentPassword extends Page
             return 'Default account · New credentials required';
         }
         if ($student?->portal_requires_setup) {
-            return 'Default password · New credentials required';
+            return match (true) {
+                $student->portal_setup_code_hash !== null => 'Default password · New credentials required',
+                $student->getAuthPassword() !== null => 'Temporary password · New credentials required',
+                default => 'Password reset required',
+            };
         }
 
         return filled($student?->getAuthPassword()) ? 'Personal password set' : 'No portal password';
