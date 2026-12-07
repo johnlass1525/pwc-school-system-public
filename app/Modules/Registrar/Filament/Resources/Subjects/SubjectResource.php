@@ -81,6 +81,12 @@ class SubjectResource extends Resource
                     ->unique()->sort()->values()->all())
                 ->placeholder('General Education Courses')
                 ->visible($hasUnits),
+            Select::make('shs_type')
+                ->label('Subject type (SF10)')
+                ->options(\App\Modules\Registrar\Enums\ShsSubjectType::class)
+                ->placeholder('Not set')
+                ->helperText('Senior High: Core, Applied, Specialized or Elective, printed on SF9 and SF10.')
+                ->visible(fn (Get $get) => ($department ?? Department::fromState($get('department'))) === Department::SeniorHigh),
             Grid::make(4)->columnSpanFull()->visible($hasUnits)->schema([
                 TextInput::make('lec_units')->label('Lec units')->numeric()->minValue(0)->maxValue(30)->step(0.5)->default(0)->live(onBlur: true)
                     ->afterStateUpdated(fn ($state, Set $set) => $set('lec_hours', round((float) $state * $perLec, 1))),
@@ -111,6 +117,7 @@ class SubjectResource extends Resource
                 TextColumn::make('code')->searchable()->sortable(),
                 TextColumn::make('name')->label('Title')->searchable()->sortable(),
                 TextColumn::make('subject_group')->label('Group')->placeholder('-')->toggleable(),
+                TextColumn::make('shs_type')->label('SHS type')->badge()->color('gray')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('category')->label('Category')->placeholder('-')->wrap()->toggleable(),
                 TextColumn::make('class_size')->label('Min/Max')
                     ->state(fn (Subject $record) => $record->min_students || $record->max_students ? ($record->min_students ?? '-').'/'.($record->max_students ?? '-') : null)

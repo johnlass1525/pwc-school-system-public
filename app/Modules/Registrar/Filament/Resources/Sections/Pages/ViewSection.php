@@ -45,6 +45,12 @@ class ViewSection extends ViewRecord
             ->required();
     }
 
+    /** Nursery to Grade 12 sections get the DepEd school forms. */
+    private function isBasicEducation(): bool
+    {
+        return ! $this->record->gradeLevel->department->usesPointScale();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -58,6 +64,32 @@ class ViewSection extends ViewRecord
                 ->schema([$this->termField()])
                 ->action(fn (array $data) => $this->js('window.open('.json_encode(
                     route('documents.section-report-cards', ['section' => $this->record, 'term' => $data['term_id']])
+                ).', "_blank")')),
+
+            // DepEd school forms of the section (Nursery to Grade 12).
+            Action::make('printSf9')
+                ->label('Print SF9')
+                ->icon(Heroicon::OutlinedDocumentText)
+                ->color('gray')
+                ->visible(fn () => $this->isBasicEducation() && (auth()->user()->can('registrar.grades') || auth()->user()->can('registrar.documents')))
+                ->modalHeading("SF9 Learner's Progress Report Card")
+                ->modalDescription('The DepEd report card of every enrolled learner in this section: two landscape pages each (outside and inside), on legal paper. Attendance and observed values are left for the adviser to fill in.')
+                ->modalSubmitActionLabel('Open PDF')
+                ->schema([$this->termField()])
+                ->action(fn (array $data) => $this->js('window.open('.json_encode(
+                    route('documents.section-sf9', ['section' => $this->record, 'term' => $data['term_id']])
+                ).', "_blank")')),
+
+            Action::make('printSf1')
+                ->label('SF1 School Register')
+                ->icon(Heroicon::OutlinedTableCells)
+                ->color('gray')
+                ->visible(fn () => $this->isBasicEducation() && (auth()->user()->can('registrar.grades') || auth()->user()->can('registrar.documents')))
+                ->modalDescription("DepEd School Form 1 of the section, boys first, on legal paper (landscape). Mother tongue, IP, religion and address parts come from each learner's DepEd learner information.")
+                ->modalSubmitActionLabel('Open PDF')
+                ->schema([$this->termField()])
+                ->action(fn (array $data) => $this->js('window.open('.json_encode(
+                    route('documents.sf1', ['section' => $this->record, 'term' => $data['term_id']])
                 ).', "_blank")')),
 
             Action::make('exportClassList')

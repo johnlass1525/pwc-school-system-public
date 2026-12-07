@@ -34,6 +34,9 @@ class Student extends Model implements AuditableContract
     protected $fillable = [
         'lrn', 'program_id', 'curriculum_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex', 'nationality',
         'address', 'contact_no', 'email', 'photo_path', 'status',
+        // DepEd learner information (SF1, SF10).
+        'birthplace', 'mother_tongue', 'ethnic_group', 'religion', 'house_street', 'barangay', 'city', 'province',
+        'last_school_deped_id', 'last_school_address', 'last_school_average', 'last_school_completed_on',
         // School record (changed later only via Admission > Change critical info.)
         'entry_status', 'regularity', 'grade_level_id', 'admitted_on', 'entry_term_id',
         'last_school', 'last_school_year', 'public_school', 'previous_course', 'entry_remarks',
@@ -49,6 +52,8 @@ class Student extends Model implements AuditableContract
             'regularity' => Regularity::class,
             'admitted_on' => 'date',
             'public_school' => 'boolean',
+            'last_school_average' => 'decimal:2',
+            'last_school_completed_on' => 'date',
         ];
     }
 

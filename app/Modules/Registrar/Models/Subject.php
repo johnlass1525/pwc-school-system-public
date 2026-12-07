@@ -15,7 +15,7 @@ class Subject extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'code', 'name', 'department', 'units', 'lec_hours', 'lab_hours', 'lec_units', 'lab_units', 'subject_group', 'is_active',
+        'code', 'name', 'department', 'units', 'lec_hours', 'lab_hours', 'lec_units', 'lab_units', 'subject_group', 'shs_type', 'is_active',
         'category', 'min_students', 'max_students',
     ];
 
@@ -23,6 +23,7 @@ class Subject extends Model
     {
         return [
             'department' => Department::class,
+            'shs_type' => \App\Modules\Registrar\Enums\ShsSubjectType::class,
             'units' => 'decimal:1',
             'lec_hours' => 'decimal:1',
             'lab_hours' => 'decimal:1',

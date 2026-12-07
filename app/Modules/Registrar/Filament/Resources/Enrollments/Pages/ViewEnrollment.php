@@ -37,6 +37,12 @@ class ViewEnrollment extends ViewRecord
                     ->icon(Heroicon::OutlinedPrinter)
                     ->visible(fn () => auth()->user()->can('registrar.grades') || auth()->user()->can('registrar.documents'))
                     ->url(fn () => route('documents.report-card', $this->record), shouldOpenInNewTab: true),
+                Action::make('sf9')
+                    ->label('SF9 (DepEd report card)')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->visible(fn () => ! $this->record->gradeLevel->department->usesPointScale()
+                        && (auth()->user()->can('registrar.grades') || auth()->user()->can('registrar.documents')))
+                    ->url(fn () => route('documents.sf9', $this->record), shouldOpenInNewTab: true),
                 IssueDocumentAction::make(DocumentType::EnrollmentCertificate, fn () => $this->record->student, fn () => $this->record)
                     ->hidden(fn () => $this->record->status !== EnrollmentStatus::Enrolled),
             ])

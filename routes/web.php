@@ -3,6 +3,7 @@
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
+use App\Modules\Registrar\Http\Controllers\SchoolFormController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
@@ -16,6 +17,11 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
     Route::get('enrollment-report/{token}', [EnrollmentReportController::class, 'show'])->whereUuid('token')->name('enrollment-report');
+    // DepEd school forms (Nursery to Grade 12).
+    Route::get('sf1/{section}/{term}', [SchoolFormController::class, 'sf1'])->name('sf1');
+    Route::get('sf9/{enrollment}', [SchoolFormController::class, 'sf9'])->name('sf9');
+    Route::get('sf9/section/{section}/{term}', [SchoolFormController::class, 'sectionSf9'])->name('section-sf9');
+    Route::get('sf10/{student}/{level}', [SchoolFormController::class, 'sf10'])->whereIn('level', ['es', 'jhs', 'shs'])->name('sf10');
 });
 
 // Fees & Assessment printouts.

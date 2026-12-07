@@ -14,6 +14,7 @@ use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
+use App\Modules\Students\Services\StudentService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -25,6 +26,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class StudentForm
@@ -108,12 +110,25 @@ class StudentForm
                     ->columnSpan(2)
                     ->columns(4)
                     ->schema([
-                        TextInput::make('last_name')->required()->maxLength(100)->columnSpan(2),
-                        TextInput::make('first_name')->required()->maxLength(100)->columnSpan(2),
+                        // Registration: typing the name lists the students already in the system, so no one is registered twice.
+                        TextInput::make('last_name')->required()->maxLength(100)->columnSpan(2)
+                            ->live(debounce: 400, condition: fn (string $operation): bool => $operation === 'create')
+                            ->autocomplete(false),
+                        TextInput::make('first_name')->required()->maxLength(100)->columnSpan(2)
+                            ->live(debounce: 400, condition: fn (string $operation): bool => $operation === 'create')
+                            ->autocomplete(false),
+                        View::make('students::existing-students')
+                            ->viewData(fn (Get $get): array => [
+                                'matches' => app(StudentService::class)->similarNames($get('last_name'), $get('first_name')),
+                            ])
+                            ->visible(fn (string $operation, Get $get): bool => $operation === 'create'
+                                && app(StudentService::class)->similarNames($get('last_name'), $get('first_name'), 1)->isNotEmpty())
+                            ->columnSpanFull(),
                         TextInput::make('middle_name')->maxLength(100)->columnSpan(2),
                         TextInput::make('suffix')->maxLength(10)->placeholder('Jr., III'),
                         Select::make('sex')->options(Sex::class)->required(),
                         DatePicker::make('birthdate')->maxDate(now())->columnSpan(2),
+                        TextInput::make('birthplace')->label('Place of birth')->maxLength(150)->placeholder('Davao City')->columnSpan(2),
                         TextInput::make('nationality')
                             ->maxLength(60)
                             ->placeholder('Filipino')
@@ -154,7 +169,12 @@ class StudentForm
                     ->columnSpan(2)
                     ->columns(2)
                     ->schema([
-                        TextInput::make('address')->maxLength(255)->columnSpanFull(),
+                        TextInput::make('address')->maxLength(255)->columnSpanFull()
+                            ->helperText('Full address. For the DepEd forms (SF1) also fill in the parts below.'),
+                        TextInput::make('house_street')->label('House # / Street / Sitio / Purok')->maxLength(150),
+                        TextInput::make('barangay')->maxLength(100),
+                        TextInput::make('city')->label('Municipality / City')->maxLength(100),
+                        TextInput::make('province')->maxLength(100),
                         TextInput::make('contact_no')->label('Contact no.')->tel()->maxLength(30),
                         TextInput::make('email')->email()->maxLength(255),
                     ]),
@@ -238,6 +258,24 @@ class StudentForm
                             ->helperText('Senior High: Public = the Public curriculum and the "(Public)" fees (SHS voucher); Private = the Private curriculum and regular fees.'),
                         TextInput::make('previous_course')->label('Previous course / strand')->maxLength(255)
                             ->visible(fn (Get $get) => in_array(self::entry($get), [EntryStatus::Transferee, EntryStatus::SecondCourser, EntryStatus::Shiftee, EntryStatus::CrossEnrollee, EntryStatus::Returnee], true)),
+                    ]),
+
+                // Printed on the DepEd school forms: SF1 School Register and SF10 Permanent Record.
+                Section::make('DepEd learner information')
+                    ->description('For Nursery to Grade 12: printed on SF1 (School Register) and SF10 (Permanent Record).')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'md' => 4])
+                    ->collapsible()
+                    ->schema([
+                        TextInput::make('mother_tongue')->label('Mother tongue')->maxLength(60)
+                            ->datalist(['Bisaya / Binisaya', 'Cebuano', 'Tagalog', 'Filipino', 'English', 'Hiligaynon', 'Ilocano', 'Maguindanaon', 'Tausug']),
+                        TextInput::make('ethnic_group')->label('IP (ethnic group)')->maxLength(60)->helperText('Only for Indigenous Peoples learners.'),
+                        TextInput::make('religion')->maxLength(60)
+                            ->datalist(['Roman Catholic', 'Christian', 'Islam', 'Iglesia ni Cristo', 'Seventh-day Adventist', 'Born Again Christian']),
+                        TextInput::make('last_school_deped_id')->label('Last school: DepEd school ID')->maxLength(20),
+                        TextInput::make('last_school_address')->label('Last school: address')->maxLength(255)->columnSpan(['md' => 2]),
+                        TextInput::make('last_school_average')->label('General average there')->numeric()->minValue(60)->maxValue(100),
+                        DatePicker::make('last_school_completed_on')->label('Date of completion / graduation')->maxDate(now()),
                     ]),
 
                 // Guardians are entered here only when registering; afterwards use the Guardians tab.

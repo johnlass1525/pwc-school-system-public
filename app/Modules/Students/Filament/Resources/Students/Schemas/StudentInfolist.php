@@ -61,6 +61,24 @@ class StudentInfolist
                         TextEntry::make('contact_no')->label('Contact no.')->placeholder('-'),
                         TextEntry::make('email')->placeholder('-'),
                     ]),
+                Section::make('DepEd learner information')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'md' => 4])
+                    ->collapsible()
+                    ->collapsed()
+                    ->schema([
+                        TextEntry::make('birthplace')->label('Place of birth')->placeholder('-'),
+                        TextEntry::make('mother_tongue')->label('Mother tongue')->placeholder('-'),
+                        TextEntry::make('ethnic_group')->label('IP (ethnic group)')->placeholder('-'),
+                        TextEntry::make('religion')->placeholder('-'),
+                        TextEntry::make('house_street')->label('House # / Street')->placeholder('-'),
+                        TextEntry::make('barangay')->placeholder('-'),
+                        TextEntry::make('city')->label('Municipality / City')->placeholder('-'),
+                        TextEntry::make('province')->placeholder('-'),
+                        TextEntry::make('last_school_deped_id')->label('Last school ID')->placeholder('-'),
+                        TextEntry::make('last_school_address')->label('Last school address')->placeholder('-')->columnSpan(['md' => 2]),
+                        TextEntry::make('last_school_average')->label('General average there')->placeholder('-'),
+                    ]),
             ]);
     }
 }

@@ -5,12 +5,39 @@ namespace App\Modules\Students\Services;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class StudentService
 {
     public function __construct(private StudentNumberService $numbers) {}
+
+    /**
+     * Students already in the system whose last name (and first name, once typed) starts with the given text,
+     * so the encoder on Registration sees the student is already registered. Needs at least 2 letters of the last name.
+     *
+     * @return Collection<int, Student>
+     */
+    public function similarNames(?string $lastName, ?string $firstName = null, int $limit = 8): Collection
+    {
+        $lastName = trim((string) $lastName);
+        $firstName = trim((string) $firstName);
+        if (mb_strlen($lastName) < 2) {
+            return new Collection;
+        }
+
+        $startsWith = fn (string $text): string => addcslashes($text, '\\%_').'%';
+
+        return Student::query()
+            ->with(['gradeLevel', 'program'])
+            ->where('last_name', 'like', $startsWith($lastName))
+            ->when($firstName !== '', fn ($query) => $query->where('first_name', 'like', $startsWith($firstName)))
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit($limit)
+            ->get();
+    }
 
     /**
      * Register a new student and issue a student number.
