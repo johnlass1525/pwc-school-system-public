@@ -182,16 +182,17 @@ class GradesTest extends RegistrarTestCase
         $this->assertSame(DocumentType::GradeCertification, $issuance->type);
         $this->get(route('documents.issuance', $issuance))->assertOk()->assertHeader('content-type', 'application/pdf');
 
-        // Grade Modification: Student ID and School Year / Term, Proceed, then Edit on the subject's row.
+        // Grade Modification: search the student, School Year / Term (picking them loads the grades), then Edit on the
+        // subject's row.
         $student = $this->enrollments[1]->student;
         $student->forceFill(['entry_remarks' => '* SUBMITTED 1.) Original PSA (10/12/2026)'])->save();
         $line = $this->enrollments[1]->subjects()->sole();
         Livewire::test(GradeModification::class)
-            ->fillForm(['student_no' => 'NO-SUCH-ID', 'term_id' => $this->fullYear->id])
             ->call('proceed')
             ->assertSet('enrollmentId', null)
-            ->fillForm(['student_no' => strtolower($student->student_no)])
-            ->call('proceed')
+            ->fillForm(['student_id' => $student->id, 'term_id' => $this->firstSem->id]) // not enrolled that semester
+            ->assertSet('enrollmentId', null)
+            ->fillForm(['term_id' => $this->fullYear->id])
             ->assertSet('enrollmentId', $this->enrollments[1]->id)
             ->assertSet('data.period', 'q4') // starts on the last grading period (Finals)
             ->assertSeeInOrder(['Message set for this user', '1. * SUBMITTED 1.) Original PSA', 'Student name', mb_strtoupper($student->last_name),

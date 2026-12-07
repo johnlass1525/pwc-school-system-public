@@ -34,8 +34,9 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 /**
- * Grades > Grade Modification, like the old system's screen: Grade for (the grading period), Student ID and School
- * Year / Term, then Proceed. Shows the student's message (their entry remarks), name, course / major and year, and
+ * Grades > Grade Modification, like the old system's screen: Grade for (the grading period), Student ID (search by ID
+ * or name) and School Year / Term; picking them (or Proceed) loads the student. Shows the student's message (their
+ * entry remarks), name, course / major and year, and
  * "Grades for <school year>" with each subject's code, title, credit earned, instructor, grade and remarks, and Edit
  * to change the grade after its sheet was submitted or verified (with the reason and who approved it). Every change
  * is listed with the old and new grade; the final grade is recomputed.
@@ -77,9 +78,11 @@ class GradeModification extends GradesPage implements HasTable
                     ->disabled(fn () => $this->enrollment() === null)
                     ->live()
                     ->afterStateUpdated(fn () => $this->resetTable()),
-                TextInput::make('student_no')->label('Student ID')->placeholder('e.g. 26-1099-572')->required()->maxLength(20),
+                // Search by student ID or name; picking the student loads their grades for the school year / term.
+                self::studentSelect()->label('Student ID')->required()
+                    ->afterStateUpdated(fn () => $this->proceed(quiet: true)),
                 ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms(), 'Term'),
-                    fn (Select $term) => $term->required()),
+                    fn (Select $term) => $term->required()->live()->afterStateUpdated(fn () => $this->proceed(quiet: true))),
                 Actions::make([
                     Action::make('proceed')->label('Proceed')->icon(Heroicon::OutlinedMagnifyingGlass)->action(fn () => $this->proceed()),
                 ])->verticallyAlignEnd(),
@@ -101,24 +104,27 @@ class GradeModification extends GradesPage implements HasTable
         ]);
     }
 
-    /** Find the student by ID and their enrollment in the school year / term. */
-    public function proceed(): void
+    /**
+     * Load the chosen student's enrollment in the school year / term. $quiet: called as the student or term is picked,
+     * so a missing choice isn't reported.
+     */
+    public function proceed(bool $quiet = false): void
     {
         $this->enrollmentId = null;
-        $studentNo = strtoupper(trim((string) ($this->data['student_no'] ?? '')));
+        $this->resetTable();
+        $student = ($id = $this->data['student_id'] ?? null) ? Student::find($id) : null;
         $termId = $this->data['term_id'] ?? null;
-        if ($studentNo === '' || ! $termId) {
-            Notification::make()->warning()->title('Enter the student ID and the school year / term')->send();
+        if ($student === null || ! $termId) {
+            if (! $quiet) {
+                Notification::make()->warning()->title('Search the student and choose the school year / term')->send();
+            }
 
             return;
         }
 
-        $student = Student::query()->where('student_no', $studentNo)->first();
-        $enrollment = $student ? Enrollment::query()->where('student_id', $student->id)->where('term_id', $termId)->latest('id')->first() : null;
+        $enrollment = Enrollment::query()->where('student_id', $student->id)->where('term_id', $termId)->latest('id')->first();
         if ($enrollment === null) {
-            Notification::make()->danger()
-                ->title($student ? "{$student->full_name} has no enrollment in that school year / term" : "No student with ID {$studentNo}")
-                ->send();
+            Notification::make()->danger()->title("{$student->full_name} has no enrollment in that school year / term")->send();
 
             return;
         }
