@@ -13,6 +13,7 @@ use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\GradeModification;
 use App\Modules\Registrar\Models\GradeRelease;
 use App\Modules\Registrar\Models\GradeSheet;
+use App\Modules\Registrar\Models\GradingSetup;
 use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
@@ -287,14 +288,65 @@ class GradeSheetService
                 'remark' => $line->remark?->getLabel(),
             ])->values(),
             'sign' => app(SignatoryService::class)->for($department),
+            // For the printed grade sheet (the faculty portal's format).
+            'roster' => $this->lines($class),
+            'schedules' => $this->classSchedules($term->id, $section->id, $subject->id),
+            'equivalents' => $this->gradeEquivalents($department, $section->school_year_id),
         ];
     }
 
+    /**
+     * The printable Grade Sheet, in the faculty portal's format (Grades Sheets Final Report > Print): landscape, the
+     * class details, the roster with each period and the final grade, the grade equivalents and signatures, and the
+     * registrar's "Received" lines, under the school's logo.
+     */
     public function finalReportPdf(Term $term, Section $section, Subject $subject): DomPdf
     {
-        return Pdf::loadView('registrar::pdf.final-grade-sheet', [...$this->finalReport($term, $section, $subject), 'school' => app(DocumentService::class)->school()])
+        $pdf = Pdf::loadView('registrar::pdf.final-grade-sheet', [...$this->finalReport($term, $section, $subject), 'school' => app(DocumentService::class)->school()])
             ->setOption('isFontSubsettingEnabled', true)
-            ->setPaper(config('school.paper', 'letter'));
+            ->setPaper(config('school.paper', 'letter'), 'landscape');
+        $pdf->render();
+
+        $document = $pdf->getDomPDF();
+        $canvas = $document->getCanvas();
+        $canvas->page_text(28, $canvas->get_height() - 16,
+            "{$subject->code} / {$section->name} / {$term->schoolYear->name}  |  Page {PAGE_NUM} of {PAGE_COUNT}",
+            $document->getFontMetrics()->getFont('DejaVu Sans'), 7, [0.30, 0.30, 0.30]);
+
+        return $pdf;
+    }
+
+    /**
+     * The "Grade Equivalent" box of the printed grade sheet: percentage passing / failing, the College point scale
+     * typed directly, or each College point grade with its percentages.
+     *
+     * @return list<array{string, string}>
+     */
+    private function gradeEquivalents(Department $department, ?int $schoolYearId): array
+    {
+        $rules = app(GradingSetupService::class)->rules($department, $schoolYearId);
+        if (! $department->usesPointScale()) {
+            $passing = GradingService::number($rules['passing']).'%';
+
+            return [["{$passing} and above", 'Passed'], ["Below {$passing}", 'Failed'], ['INC', 'Incomplete']];
+        }
+
+        if ($rules['entry'] === GradingSetup::ENTRY_POINTS) {
+            $scale = config('grading.points_scale');
+
+            return [
+                [number_format(min($scale), 2).'-'.number_format($rules['passing'], 2), 'Passed'],
+                [number_format(max($scale), 2), 'Failed'],
+                ['INC', 'Incomplete'],
+            ];
+        }
+
+        return collect(range(100, (int) round($rules['lowest'])))
+            ->groupBy(fn (int $percent): string => number_format($this->grading->convert($percent, $rules['conversion']), 2))
+            ->map(fn (Collection $percentages, string $grade): array => [$grade, $percentages->count() === 1
+                ? "{$percentages->first()}%"
+                : "{$percentages->last()}-{$percentages->first()}%"])
+            ->values()->push(['INC', 'Incomplete'])->all();
     }
 
     /** Release a term's grading period to the students of a department (only verified sheets show). */
