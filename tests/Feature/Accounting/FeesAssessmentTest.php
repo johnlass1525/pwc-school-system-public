@@ -10,7 +10,7 @@ use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
 use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
 use App\Modules\Accounting\Filament\Pages\Payment as PaymentPage;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
-use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageCollegeFees;
 use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\FeeAdjustment;
@@ -224,7 +224,7 @@ class FeesAssessmentTest extends RegistrarTestCase
     {
         $this->actingAs($this->userWithRole('accountant'));
 
-        Livewire::test(ManageFees::class)
+        Livewire::test(ManageCollegeFees::class)
             ->set('activeTab', 'miscellaneous')
             ->callAction('create', data: ['school_year_id' => $this->year->id, 'category' => 'miscellaneous', 'name' => 'Library fee', 'basis' => 'fixed', 'amount' => 750, 'is_active' => true])
             ->assertHasNoActionErrors()
@@ -241,7 +241,7 @@ class FeesAssessmentTest extends RegistrarTestCase
         $this->assertTrue(PaymentPage::canAccess());
         $this->assertTrue(AssessmentPage::canAccess());
         $this->assertFalse(AssessmentPage::canAssess());
-        $this->get(ManageFees::getUrl())->assertForbidden();
+        $this->get(ManageCollegeFees::getUrl())->assertForbidden();
 
         Livewire::withQueryParams(['enrollment' => $this->enrollment->id])->test(AssessmentPage::class)
             ->call('assess')

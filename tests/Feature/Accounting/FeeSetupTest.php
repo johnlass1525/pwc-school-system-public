@@ -7,7 +7,8 @@ use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\FeeChargeTo;
 use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
 use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
-use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageBasicEducationFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageCollegeFees;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Services\AssessmentService;
 use App\Modules\Accounting\Services\FeeMaintenanceService;
@@ -149,12 +150,12 @@ class FeeSetupTest extends RegistrarTestCase
         $options = FeeResource::courseOptions();
         $this->assertSame("STEM - {$stem->name}", $options[$stem->id]);
         $this->assertSame("BSIT - {$this->bsit->name}", $options[$this->bsit->id]);
-        Livewire::test(ManageFees::class)
+        Livewire::test(ManageBasicEducationFees::class)
             ->set('activeTab', FeeCategory::Miscellaneous->value)
             ->filterTable('program_id', (string) $stem->id)
             ->assertCanNotSeeTableRecords(Fee::query()->where('program_id', $this->bsit->id)->get());
 
-        Livewire::test(ManageFees::class)
+        Livewire::test(ManageCollegeFees::class)
             ->set('activeTab', FeeCategory::Miscellaneous->value)
             ->assertCanSeeTableRecords(Fee::query()->whereNull('program_id')->get())
             ->filterTable('program_id', (string) $this->bsit->id)
@@ -211,7 +212,7 @@ class FeeSetupTest extends RegistrarTestCase
             'Computing lab (ITCC 002)' => 100.0, 'Final Defense Fee (ITCC 001, ITCC 002)' => 5000.0, 'Laboratory deposit' => 300.0,
         ], $this->charged($this->enroll($this->bsit, $this->bsitCurriculum)));
 
-        Livewire::test(ManageFees::class)
+        Livewire::test(ManageCollegeFees::class)
             ->set('activeTab', FeeCategory::OtherCharge->value)
             ->filterTable('program_id', (string) $this->bsit->id)
             ->assertSee('capstone')

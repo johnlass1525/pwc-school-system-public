@@ -19,10 +19,16 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Fees set up per course / strand: filters on top pick the school year, course, year level and semester. */
-class ManageFees extends ManageRecords
+/**
+ * Fees set up per course / strand: filters on top pick the school year, course, year level and semester.
+ * One page for College fees and one for BED / SHS fees (FeeResource::COLLEGE, BASIC_EDUCATION).
+ */
+abstract class ManageFees extends ManageRecords
 {
     protected static string $resource = FeeResource::class;
+
+    /** FeeResource::COLLEGE or FeeResource::BASIC_EDUCATION. */
+    abstract public function feeScope(): string;
 
     private function filter(string $name): ?string
     {
@@ -49,9 +55,9 @@ class ManageFees extends ManageRecords
                     Select::make('school_year_id')->label('School year')->required()
                         ->options(fn () => SchoolYear::query()->orderByDesc('starts_on')->pluck('name', 'id')),
                     Select::make('from_program_id')->label('Copy from')->required()->searchable()
-                        ->options(fn () => FeeResource::courseOptions()),
+                        ->options(fn () => FeeResource::courseOptions($this->feeScope())),
                     Select::make('to_program_id')->label('Copy to course / strand')->required()->searchable()
-                        ->options(fn () => Program::query()->orderBy('department')->orderBy('code')->get()->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"])),
+                        ->options(fn () => FeeResource::programOptions($this->feeScope())),
                     CheckboxList::make('categories')->label('Fees to copy')->required()
                         ->options(collect(FeeCategory::cases())->mapWithKeys(fn (FeeCategory $c) => [$c->value => $c->getLabel()]))
                         ->columns(3),
@@ -79,6 +85,7 @@ class ManageFees extends ManageRecords
                     'school_year' => $this->filter('school_year_id') ?? FeeResource::currentSchoolYearId(),
                     'course' => FeeResource::defaultProgramId($this) ?? FeeResource::DEFAULT_LIST,
                     'category' => $this->activeTab,
+                    'scope' => $this->feeScope(),
                 ])), shouldOpenInNewTab: true),
             ActionGroup::make([
                 Action::make('copy')
@@ -115,7 +122,7 @@ class ManageFees extends ManageRecords
 
         $course = $this->filter('program_id');
         if (! $course || $course === FeeResource::DEFAULT_LIST) {
-            return 'Showing the "All courses" default list. Choose a course / strand to set up its own fees.';
+            return 'Showing the '.FeeResource::scopeLabel($this->feeScope()).' "All courses" default list. Choose a course / strand to set up its own fees.';
         }
 
         $program = Program::query()->find($course);

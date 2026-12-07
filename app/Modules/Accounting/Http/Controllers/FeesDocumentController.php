@@ -114,11 +114,12 @@ class FeesDocumentController extends Controller
         $course = (string) request()->query('course', FeeResource::DEFAULT_LIST);
         $program = $course !== FeeResource::DEFAULT_LIST ? Program::query()->findOrFail((int) $course) : null;
         $category = FeeCategory::tryFrom((string) request()->query('category'));
+        $scope = in_array($scope = request()->query('scope'), [FeeResource::COLLEGE, FeeResource::BASIC_EDUCATION], true) ? $scope : null;
 
         $groups = Fee::query()->with(['subject', 'gradeLevel'])
             ->where('school_year_id', $year->id)
             ->where('is_active', true)
-            ->when($program, fn ($q) => $q->where('program_id', $program->id), fn ($q) => $q->whereNull('program_id'))
+            ->when($program, fn ($q) => $q->where('program_id', $program->id), fn ($q) => FeeResource::applyScope($q->whereNull('program_id'), $scope))
             ->when($category, fn ($q) => $q->where('category', $category))
             ->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id')->orderBy('name')
             ->get()
@@ -128,7 +129,7 @@ class FeesDocumentController extends Controller
 
         return $this->pdf('accounting::pdf.fee-list', [
             'year' => $year,
-            'course' => $program ? mb_strtoupper($program->name) : 'ALL COURSES (DEFAULT LIST)',
+            'course' => $program ? mb_strtoupper($program->name) : 'ALL COURSES (DEFAULT LIST)'.($scope ? ' - '.mb_strtoupper(FeeResource::scopeLabel($scope)) : ''),
             'groups' => $groups,
         ], orientation: 'landscape')->stream(Str::slug('fees-'.$year->name.'-'.($program?->code ?? 'all-courses')).'.pdf');
     }

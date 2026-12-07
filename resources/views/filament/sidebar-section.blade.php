@@ -49,12 +49,36 @@
 
         <ul class="pwc-sidebar-section-items" @if ($sidebarCollapsible) x-show="$store.sidebar.isOpen" @endif>
             @foreach ($childItems as $item)
-                <x-filament-panels::sidebar.item
-                    :active="$item->isActive()"
-                    :label="$item->getLabel()"
-                    :sidebar-collapsible="$sidebarCollapsible"
-                    :url="$item->getUrl()"
-                />
+                @if (count($item->getChildItems()))
+                    {{-- A dropdown inside the dropdown, e.g. Fee maintenance > Fees > College, BED / SHS. --}}
+                    <li class="fi-sidebar-item">
+                        <details class="pwc-sidebar-subsection" @if ($item->isActive()) open @endif>
+                            <summary class="fi-sidebar-item-btn pwc-sidebar-subsection-toggle" aria-label="{{ $item->getLabel() }}">
+                                <span class="fi-sidebar-item-label">{{ $item->getLabel() }}</span>
+                                <span class="pwc-sidebar-section-chevron" aria-hidden="true">
+                                    {{ \Filament\Support\generate_icon_html(Heroicon::ChevronDown) }}
+                                </span>
+                            </summary>
+                            <ul class="pwc-sidebar-section-items">
+                                @foreach ($item->getChildItems() as $child)
+                                    <x-filament-panels::sidebar.item
+                                        :active="$child->isActive()"
+                                        :label="$child->getLabel()"
+                                        :sidebar-collapsible="$sidebarCollapsible"
+                                        :url="$child->getUrl()"
+                                    />
+                                @endforeach
+                            </ul>
+                        </details>
+                    </li>
+                @else
+                    <x-filament-panels::sidebar.item
+                        :active="$item->isActive()"
+                        :label="$item->getLabel()"
+                        :sidebar-collapsible="$sidebarCollapsible"
+                        :url="$item->getUrl()"
+                    />
+                @endif
             @endforeach
         </ul>
     </details>

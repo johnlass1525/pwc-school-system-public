@@ -32,6 +32,9 @@
     .pwc-sidebar-section-chevron { display: flex; flex: none; }
     .pwc-sidebar-section-chevron .fi-icon { width: 0.875rem; height: 0.875rem; }
     .pwc-sidebar-section[open] .pwc-sidebar-section-chevron { transform: rotate(180deg); }
+    .pwc-sidebar-subsection-toggle { cursor: pointer; list-style: none; }
+    .pwc-sidebar-subsection-toggle::-webkit-details-marker { display: none; }
+    .pwc-sidebar-section .pwc-sidebar-subsection:not([open]) > summary .pwc-sidebar-section-chevron { transform: none; }
     .pwc-sidebar-section-items { margin-block-start: 0.125rem; padding-inline-start: 1rem; }
     .pwc-sidebar-section .fi-sidebar-item-label { white-space: normal; }
 

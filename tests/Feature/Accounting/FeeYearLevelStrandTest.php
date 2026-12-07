@@ -4,7 +4,7 @@ namespace Tests\Feature\Accounting;
 
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
-use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageBasicEducationFees;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Registrar\Models\Program;
 use Database\Seeders\TuitionFees20262027Seeder;
@@ -31,7 +31,7 @@ class FeeYearLevelStrandTest extends RegistrarTestCase
         $tech = Fee::query()->where('program_id', $techPro->id)->where('grade_level_id', $g11)->get();
         $this->assertCount(2, $tech); // regular and (Public)
 
-        Livewire::test(ManageFees::class)
+        Livewire::test(ManageBasicEducationFees::class)
             ->set('activeTab', FeeCategory::Tuition->value)
             ->filterTable('grade_level_id', "{$g11}-{$techPro->id}")
             ->assertCanSeeTableRecords($tech)

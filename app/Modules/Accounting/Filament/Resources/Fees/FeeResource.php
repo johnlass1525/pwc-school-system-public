@@ -5,6 +5,8 @@ namespace App\Modules\Accounting\Filament\Resources\Fees;
 use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\FeeChargeTo;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageBasicEducationFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageCollegeFees;
 use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageFees;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounts\Support\ChecksPageAccess;
@@ -23,6 +25,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -40,17 +43,27 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+use function Filament\Support\original_request;
 use App\Support\Filament\InSidebarSection;
 
 /**
  * Fee maintenance, set up per course / strand: pick the school year and course, then keep its own list of
  * tuition, miscellaneous fees and other charges (subject / hands-on fees are other charges linked to a subject).
  * "All courses (default list)" holds the fees of courses that have no list of their own in a category.
+ * College and BED / SHS (Preschool to Senior High) fees are kept on two pages, under Fee maintenance > Fees.
  */
 class FeeResource extends Resource
 {
-    use InSidebarSection;
+    use InSidebarSection {
+        getNavigationItems as sectionNavigationItems;
+    }
     use ChecksPageAccess;
+
+    /** Fees page of College fees. */
+    public const COLLEGE = 'college';
+
+    /** Fees page of Basic Education and Senior High fees (Preschool to Grade 12). */
+    public const BASIC_EDUCATION = 'basic-education';
 
     /** Course filter value for fees without a course (the default list). */
     public const DEFAULT_LIST = 'default';
@@ -75,18 +88,79 @@ class FeeResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    /** @return array<int, Department> departments whose fees are on the given Fees page (all when none) */
+    public static function scopeDepartments(?string $scope): array
+    {
+        return match ($scope) {
+            self::COLLEGE => [Department::College],
+            self::BASIC_EDUCATION => array_values(array_filter(Department::cases(), fn (Department $d) => $d !== Department::College)),
+            default => Department::cases(),
+        };
+    }
+
+    /** College or BED / SHS, for the Fees page in use (null elsewhere). */
+    public static function scopeOf(mixed $livewire): ?string
+    {
+        return $livewire instanceof ManageFees ? $livewire->feeScope() : null;
+    }
+
+    public static function scopeLabel(?string $scope): string
+    {
+        return $scope === self::BASIC_EDUCATION ? 'BED / SHS' : 'College';
+    }
+
+    /**
+     * Fees of the page's departments: set for one of them, or for one of their courses or year levels.
+     * Fees for all departments (no department, course or year level, e.g. cashier fees) show on both pages.
+     */
+    public static function applyScope(Builder $query, ?string $scope): Builder
+    {
+        if ($scope === null) {
+            return $query;
+        }
+        $departments = array_map(fn (Department $d) => $d->value, self::scopeDepartments($scope));
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereIn('fees.department', $departments)
+            ->orWhere(fn (Builder $q) => $q->whereNull('fees.department')->where(fn (Builder $q) => $q
+                ->whereHas('program', fn (Builder $p) => $p->whereIn('department', $departments))
+                ->orWhereHas('gradeLevel', fn (Builder $g) => $g->whereIn('department', $departments))
+                ->orWhere(fn (Builder $q) => $q->whereNull('fees.program_id')->whereNull('fees.grade_level_id')))));
+    }
+
+    /** Fee maintenance > Fees, opening to its College and BED / SHS pages. */
+    public static function getNavigationItems(): array
+    {
+        $page = fn (string $label, string $name) => NavigationItem::make($label)
+            ->url(fn () => static::getUrl($name))
+            ->activeWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.'.$name));
+
+        return array_map(
+            fn (NavigationItem $item) => $item->getKey() === static::class
+                ? $item->childItems([$page('College', 'index'), $page('BED / SHS', 'basic-education')])
+                : $item,
+            static::sectionNavigationItems(),
+        );
+    }
+
     public static function currentSchoolYearId(): ?int
     {
         return SchoolYear::query()->where('is_current', true)->value('id') ?? SchoolYear::query()->latest('starts_on')->value('id');
     }
 
     /** @return array<string, string> course filter / copy options: default list first, then "BSIT - Bachelor of ..." */
-    public static function courseOptions(): array
+    public static function courseOptions(?string $scope = null): array
     {
         // "+" keeps the program ids as keys (spreading "..." would renumber them 0, 1, 2...).
-        return [self::DEFAULT_LIST => 'All courses (default list)']
-            + Program::query()->orderBy('department')->orderBy('code')->get()
-                ->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"])->all();
+        return [self::DEFAULT_LIST => 'All courses (default list)'] + self::programOptions($scope);
+    }
+
+    /** @return array<int, string> courses / strands of the page's departments, "BSIT - Bachelor of ..." */
+    public static function programOptions(?string $scope = null): array
+    {
+        return Program::query()->whereIn('department', self::scopeDepartments($scope))
+            ->orderBy('department')->orderBy('code')->get()
+            ->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"])->all();
     }
 
     /**
@@ -95,8 +169,9 @@ class FeeResource extends Resource
      *
      * @return array<string, string>
      */
-    public static function yearLevelOptions(?int $programId = null, ?string $department = null): array
+    public static function yearLevelOptions(?int $programId = null, ?string $department = null, ?string $scope = null): array
     {
+        $inScope = self::scopeDepartments($scope);
         $strands = Program::query()->where('department', Department::SeniorHigh)
             ->where(fn ($q) => $q->where('is_active', true)->when($programId, fn ($q) => $q->orWhere('id', $programId)))
             ->orderBy('code')->get();
@@ -105,7 +180,8 @@ class FeeResource extends Resource
 
         foreach (GradeLevel::query()->orderBy('sort_order')->get() as $level) {
             $levelDepartment = $level->department->value;
-            if (($department && $levelDepartment !== $department) || ($program && $level->department !== $program->department)) {
+            if (($department && $levelDepartment !== $department) || ($program && $level->department !== $program->department)
+                || ! in_array($level->department, $inScope, true)) {
                 continue;
             }
             if ($level->department !== Department::SeniorHigh) {
@@ -212,16 +288,23 @@ class FeeResource extends Resource
                     Select::make('program_id')
                         ->label('Course / strand')
                         ->placeholder('All courses (default list)')
-                        ->options(fn () => Program::query()->orderBy('department')->orderBy('code')->get()->mapWithKeys(fn (Program $p) => [$p->id => "{$p->code} - {$p->name}"]))
+                        ->options(fn ($livewire) => self::programOptions(self::scopeOf($livewire)))
                         ->default(fn ($livewire) => self::defaultProgramId($livewire))
                         ->searchable()
                         ->live()
                         ->afterStateUpdated(fn (Set $set, $state) => $state ? $set('department', Program::query()->find($state)?->department) : null)
                         ->columnSpan(2),
                     Select::make('department')
-                        ->options(Department::class)
+                        ->options(fn ($livewire) => collect(self::scopeDepartments(self::scopeOf($livewire)))
+                            ->mapWithKeys(fn (Department $d) => [$d->value => $d->getLabel()]))
                         ->placeholder('All departments')
-                        ->default(fn ($livewire) => ($p = self::defaultProgramId($livewire)) ? Program::query()->find($p)?->department : null)
+                        ->default(fn ($livewire) => ($p = self::defaultProgramId($livewire))
+                            ? Program::query()->find($p)?->department
+                            : (self::scopeOf($livewire) === self::COLLEGE ? Department::College : null))
+                        // On the College / BED pages a new fee belongs to one department; fees already set for
+                        // all departments (e.g. cashier fees) keep that.
+                        ->required(fn ($livewire, ?Fee $record) => self::scopeOf($livewire) !== null
+                            && ! ($record?->exists && $record->department === null && $record->program_id === null && $record->grade_level_id === null))
                         ->disabled(fn (Get $get) => filled($get('program_id')))
                         ->dehydrated()
                         ->live(),
@@ -230,9 +313,10 @@ class FeeResource extends Resource
                         ->placeholder('All year')
                         ->helperText('Senior High: the grade and strand, e.g. Grade 11 - Tech Pro.')
                         ->default(fn ($livewire) => self::splitYearLevel(self::filterValue($livewire, 'grade_level_id'))[0])
-                        ->options(fn (Get $get) => self::yearLevelOptions(
+                        ->options(fn (Get $get, $livewire) => self::yearLevelOptions(
                             filled($get('program_id')) ? (int) $get('program_id') : null,
                             ($d = $get('department')) instanceof Department ? $d->value : $d,
+                            self::scopeOf($livewire),
                         ))
                         ->live()
                         // "Grade 11 - Tech Pro" chosen without a course: set the strand and keep the grade level.
@@ -301,7 +385,7 @@ class FeeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['schoolYear', 'program', 'gradeLevel', 'subject']))
+            ->modifyQueryUsing(fn (Builder $query, $livewire) => self::applyScope($query->with(['schoolYear', 'program', 'gradeLevel', 'subject']), self::scopeOf($livewire)))
             ->defaultSort('name')
             ->paginated([25, 50, 100, 'all'])
             ->defaultPaginationPageOption(100)
@@ -342,7 +426,7 @@ class FeeResource extends Resource
                     ->selectablePlaceholder(false),
                 SelectFilter::make('program_id')
                     ->label('Course / strand')
-                    ->options(fn () => self::courseOptions())
+                    ->options(fn ($livewire) => self::courseOptions(self::scopeOf($livewire)))
                     ->default(self::DEFAULT_LIST)
                     ->searchable()
                     // A Senior High year level ("Grade 11 - Tech Pro") already picks the strand.
@@ -355,7 +439,7 @@ class FeeResource extends Resource
                         }),
                 SelectFilter::make('grade_level_id')
                     ->label('Year level')
-                    ->options(fn () => [self::ALL => 'All year only'] + self::yearLevelOptions())
+                    ->options(fn ($livewire) => [self::ALL => 'All year only'] + self::yearLevelOptions(scope: self::scopeOf($livewire)))
                     ->searchable()
                     ->query(function (Builder $query, array $data) {
                         if (($data['value'] ?? null) === self::ALL) {
@@ -400,6 +484,9 @@ class FeeResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ManageFees::route('/')];
+        return [
+            'index' => ManageCollegeFees::route('/college'),
+            'basic-education' => ManageBasicEducationFees::route('/basic-education'),
+        ];
     }
 }
