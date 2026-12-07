@@ -49,7 +49,6 @@
 
         <ul class="pwc-sidebar-section-items" @if ($sidebarCollapsible) x-show="$store.sidebar.isOpen" @endif>
             @foreach ($childItems as $item)
-                @php($itemUrl = $item->getUrl())
                 @if (count($item->getChildItems()))
                     {{-- A dropdown inside the dropdown, e.g. Fee maintenance > Fees > College, BED / SHS. --}}
                     <li class="fi-sidebar-item">
@@ -72,19 +71,13 @@
                             </ul>
                         </details>
                     </li>
-                @elseif ($itemUrl)
+                @else
                     <x-filament-panels::sidebar.item
                         :active="$item->isActive()"
                         :label="$item->getLabel()"
                         :sidebar-collapsible="$sidebarCollapsible"
-                        :url="$itemUrl"
+                        :url="$item->getUrl()"
                     />
-                @else
-                    <li class="fi-sidebar-item">
-                        <span aria-disabled="true" title="Page unavailable" class="fi-sidebar-item-btn pwc-sidebar-unavailable">
-                            <span class="fi-sidebar-item-label">{{ $item->getLabel() }}</span>
-                        </span>
-                    </li>
                 @endif
             @endforeach
         </ul>

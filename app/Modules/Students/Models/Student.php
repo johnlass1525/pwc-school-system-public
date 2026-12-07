@@ -17,26 +17,18 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 #[UsePolicy(StudentPolicy::class)]
-class Student extends Authenticatable implements AuditableContract
+class Student extends Model implements AuditableContract
 {
     use Auditable, HasFactory, SoftDeletes;
-
-    protected $hidden = ['portal_password', 'portal_setup_code_hash'];
-
-    protected array $auditExclude = ['portal_password', 'portal_setup_code_hash'];
-
-    protected $authPasswordName = 'portal_password';
-
-    protected $rememberTokenName = '';
 
     /** student_no is issued by StudentNumberService, never typed in. */
     protected $fillable = [
@@ -61,10 +53,6 @@ class Student extends Authenticatable implements AuditableContract
             'admitted_on' => 'date',
             'public_school' => 'boolean',
             'last_school_average' => 'decimal:2',
-            'portal_password' => 'hashed',
-            'portal_requires_setup' => 'boolean',
-            'portal_setup_requires_approval' => 'boolean',
-            'portal_failed_attempts' => 'integer',
             'last_school_completed_on' => 'date',
         ];
     }
@@ -152,10 +140,5 @@ class Student extends Authenticatable implements AuditableContract
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', StudentStatus::Active);
-    }
-
-    public function portalLoginId(): string
-    {
-        return $this->portal_username_display ?? $this->portal_username ?? $this->student_no;
     }
 }

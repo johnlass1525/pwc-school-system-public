@@ -22,10 +22,10 @@ class AccountService
         'super_admin' => 'Everything, including user accounts',
         'school_head' => 'View students, registrar and HR; approve leave',
         'registrar' => 'Students, enrollment, grades, curricula, class programs, documents',
-        'teacher' => 'Sign in to the Faculty Portal. Link an employee record to work with assigned classes.',
+        'teacher' => 'View students and classes; encode grades',
         'cashier' => 'View students and enrollments',
         'accountant' => 'View students and enrollments',
-        'hr_officer' => 'Employee records, contracts, leave, and attendance',
+        'hr_officer' => 'Employees, contracts, leave, attendance, HR setup',
         'payroll_officer' => 'View employees; import attendance',
     ];
 
@@ -73,7 +73,7 @@ class AccountService
     /**
      * @param  array{username: string, name: string, email?: ?string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
-     * @param  array<int, string>|null  $pages  page keys given to this user directly; null = unchanged
+     * @param  array<int, string>|null  $pages  page keys (PageAccess::PAGES) given to this user directly; null = unchanged
      */
     public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null, ?array $pages = null): User
     {
@@ -139,7 +139,7 @@ class AccountService
     /** @return array<string, string> page key => label, for the pages the actor may give */
     public function assignablePages(User $actor): array
     {
-        return collect(PageAccess::pages())
+        return collect(PageAccess::PAGES)
             ->reject(fn (array $page, string $key) => $key === 'accounts.users' && ! $actor->hasRole('super_admin'))
             ->map(fn (array $page) => $page[0])
             ->all();
@@ -150,7 +150,7 @@ class AccountService
     {
         $direct = $user->getDirectPermissions()->pluck('name');
 
-        return collect(array_keys(PageAccess::pages()))
+        return collect(array_keys(PageAccess::PAGES))
             ->filter(fn (string $key) => $direct->contains(PageAccess::permission($key)))
             ->values()
             ->all();
@@ -160,9 +160,8 @@ class AccountService
     public function pagesFromRoles(User $user): array
     {
         $out = [];
-        $pageKeys = array_keys(PageAccess::pages());
         foreach ($user->roles()->with('permissions')->get() as $role) {
-            foreach ($pageKeys as $key) {
+            foreach (array_keys(PageAccess::PAGES) as $key) {
                 if ($role->permissions->contains('name', PageAccess::permission($key))) {
                     $out[$key][] = self::roleLabel($role->name);
                 }
@@ -179,9 +178,8 @@ class AccountService
      */
     private function syncPages(User $user, array $pages): void
     {
-        $catalog = PageAccess::pages();
         $names = collect($pages)
-            ->flatMap(fn (string $key) => [PageAccess::permission($key), ...$catalog[$key][3]])
+            ->flatMap(fn (string $key) => [PageAccess::permission($key), ...PageAccess::PAGES[$key][3]])
             ->unique()
             ->values();
 
@@ -197,7 +195,7 @@ class AccountService
     /** @param  array<int, string>  $pages */
     private function checkPages(User $actor, array $pages, ?User $user): void
     {
-        $unknown = array_diff($pages, array_keys(PageAccess::pages()));
+        $unknown = array_diff($pages, array_keys(PageAccess::PAGES));
         if ($unknown !== []) {
             throw ValidationException::withMessages(['pages' => 'Unknown page: '.implode(', ', $unknown).'.']);
         }

@@ -2,7 +2,6 @@
 
 namespace App\Modules\Registrar\Services;
 
-use App\Support\SchoolTheme;
 use App\Models\User;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
@@ -128,9 +127,7 @@ class DocumentService
     public function school(): array
     {
         $school = config('school');
-        $theme = app(SchoolTheme::class);
-        $school['logo'] = $theme->logoPath();
-        $school['system_name'] = $theme->name();
+        $school['logo'] = is_file($school['logo_path']) ? $school['logo_path'] : null;
 
         return $school;
     }

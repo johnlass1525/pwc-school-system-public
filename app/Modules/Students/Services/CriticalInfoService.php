@@ -31,8 +31,7 @@ class CriticalInfoService
         if ($studentNo === $student->student_no) {
             throw ValidationException::withMessages(['student_no' => 'That is already the student ID.']);
         }
-        if (Student::withTrashed()->whereKeyNot($student->id)
-            ->where(fn ($students) => $students->where('student_no', $studentNo)->orWhere('portal_username', strtolower($studentNo)))->exists()) {
+        if (Student::withTrashed()->where('student_no', $studentNo)->whereKeyNot($student->id)->exists()) {
             throw ValidationException::withMessages(['student_no' => "Student ID {$studentNo} is already used by another student."]);
         }
 

@@ -10,8 +10,6 @@ class ManageLeaveTypes extends ManageRecords
 {
     protected static string $resource = LeaveTypeResource::class;
 
-    protected static ?string $title = 'Leave Setting';
-
     protected function getHeaderActions(): array
     {
         return [CreateAction::make()];

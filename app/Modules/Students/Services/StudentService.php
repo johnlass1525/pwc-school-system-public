@@ -45,14 +45,12 @@ class StudentService
      * @param  array<string, mixed>  $data  student attributes
      * @param  array<int, array<string, mixed>>  $guardians  each: guardian attributes + relationship, is_primary
      */
-    public function register(array $data, array $guardians = [], ?string $setupToken = null): Student
+    public function register(array $data, array $guardians = []): Student
     {
-        return DB::transaction(function () use ($data, $guardians, $setupToken) {
+        return DB::transaction(function () use ($data, $guardians) {
             $student = new Student($data);
             $student->student_no = $this->numbers->next();
             $student->status ??= StudentStatus::Active;
-            $student->portal_requires_setup = true;
-            $student->portal_setup_code_hash = $setupToken === null ? null : hash('sha256', $setupToken);
             $student->save();
 
             foreach ($guardians as $guardianData) {

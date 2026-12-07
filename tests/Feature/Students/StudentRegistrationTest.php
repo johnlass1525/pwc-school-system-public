@@ -42,9 +42,6 @@ class StudentRegistrationTest extends StudentTestCase
         $this->assertMatchesRegularExpression('/^26-\d{4}-\d{3}$/', $student->student_no);
         $this->assertSame(StudentStatus::Active, $student->status);
         $this->assertSame('Dela Cruz, Juan S.', $student->full_name);
-        $this->assertTrue($student->portal_requires_setup);
-        $this->assertSame($student->student_no, $student->portalLoginId());
-        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $student->portal_setup_code_hash);
         $this->assertCount(2, $student->guardians);
 
         $primary = $student->guardians->firstWhere('pivot.is_primary', true);

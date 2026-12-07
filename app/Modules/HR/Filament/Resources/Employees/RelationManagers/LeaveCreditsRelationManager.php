@@ -2,7 +2,6 @@
 
 namespace App\Modules\HR\Filament\Resources\Employees\RelationManagers;
 
-use App\Modules\HR\Models\LeaveInterval;
 use App\Modules\HR\Models\LeaveType;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -41,9 +40,8 @@ class LeaveCreditsRelationManager extends RelationManager
     {
         return $schema->columns(2)->components([
             Select::make('leave_type_id')->label('Leave type')->required()
-                ->options(fn () => LeaveType::query()->availableTo($this->getOwnerRecord())->whereNotNull('annual_credits')->orderBy('code')->pluck('name', 'id')),
-            TextInput::make('year')->label('Leave start year')->integer()->required()
-                ->default(fn (): int => LeaveInterval::yearFor(today()))->minValue(2000)->maxValue(2100)
+                ->options(fn () => LeaveType::query()->whereNotNull('annual_credits')->orderBy('code')->pluck('name', 'id')),
+            TextInput::make('year')->numeric()->required()->default(now()->year)->minValue(2000)->maxValue(2100)
                 ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, Get $get) => $rule
                     ->where('employee_id', $this->getOwnerRecord()->id)
                     ->where('leave_type_id', $get('leave_type_id'))),
@@ -59,7 +57,7 @@ class LeaveCreditsRelationManager extends RelationManager
             ->modifyQueryUsing(fn ($query) => $query->with('leaveType'))
             ->defaultSort('year', 'desc')
             ->columns([
-                TextColumn::make('year')->label('Leave interval')->formatStateUsing(fn (int $state): string => LeaveInterval::label($state)),
+                TextColumn::make('year'),
                 TextColumn::make('leaveType.name')->label('Leave type'),
                 TextColumn::make('credits')->numeric(2),
                 TextColumn::make('remarks')->placeholder('-'),

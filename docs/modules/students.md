@@ -43,14 +43,6 @@ Roles (see `RolesAndPermissionsSeeder`): registrar = all; cashier, accountant = 
 - **Student profile**: details, photo, age, and a Parents / guardians tab (add new, link existing, edit, unlink, mark primary)
 - **Edit student**: same fields plus status
 
-## Student Portal
-
-- Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields at `/student/login` and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
-- Students may use any characters in an available username. Sign-in is case-insensitive and Student Password displays the username as chosen. Personal passwords require at least six characters and are stored as hashes.
-- Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, reset the password to the student ID, or clear the retry count. After a reset the student uses their current username and student ID to sign in. Staff verify the student and approve the reference shown on that browser before the student can choose new credentials. Student sign-in is separate from staff sign-in.
-- Enrollment shows the student's enrollment and subject load. Student Account groups Ledger and Periodic Dues. Academic Performance groups Check List, Class Assignment, Class Attendance, Campus Attendance, Awards/Achievements, Field Work Profile/OJT, and Grading Per Exam Period.
-- The portal is read-only. Semester selection is limited to the student's own enrollments. Grades and completed results in the checklist use the Registrar's verified and released results.
-
 ## Services
 - `StudentNumberService::next(?year)`
 - `StudentService::register(data, guardians)`, `addGuardian(student, data)`, `setPrimaryGuardian(student, guardian)`, `changeStatus(student, status)`

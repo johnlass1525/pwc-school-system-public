@@ -3,7 +3,6 @@
 namespace App\Modules\Accounts\Filament\Resources\Users\Pages;
 
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
-use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use App\Modules\Accounts\Services\AccountService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -27,7 +26,7 @@ class CreateUser extends CreateRecord
             );
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(
-                collect($e->errors())->mapWithKeys(fn ($m, $field) => [$field === 'pages' ? 'data.'.UserResource::pageField(SystemAdministrationMenu::GROUP) : "data.{$field}" => $m])->all()
+                collect($e->errors())->mapWithKeys(fn ($m, $field) => [$field === 'pages' ? 'data.'.UserResource::pageField('Settings') : "data.{$field}" => $m])->all()
             );
         }
     }

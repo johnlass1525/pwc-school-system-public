@@ -2,9 +2,7 @@
 
 namespace App\Modules\Students\Filament\Resources\Students\Pages;
 
-use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
-use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\ViewAction;
@@ -18,9 +16,6 @@ class EditStudent extends EditRecord
     {
         return [
             ViewAction::make(),
-            Action::make('studentPassword')->label('Student Password')
-                ->visible(fn (): bool => StudentPassword::canAccess())
-                ->url(fn (): string => StudentPassword::getUrl(['student' => $this->getRecord()->getKey()])),
             DeleteAction::make(),
             RestoreAction::make(),
         ];

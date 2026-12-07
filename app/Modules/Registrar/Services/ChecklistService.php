@@ -28,24 +28,22 @@ class ChecklistService
 
     public function __construct(private PrerequisiteService $prerequisites) {}
 
-    /**
-     * @param  Collection<int, EnrollmentSubject>|null  $visibleAttempts  student portal attempts with unreleased grades masked
-     * @return array<string, mixed>
-     */
-    public function build(Student $student, ?Curriculum $curriculum = null, ?Collection $visibleAttempts = null): array
+    /** @return array<string, mixed> */
+    public function build(Student $student, ?Curriculum $curriculum = null): array
     {
         $curriculum ??= $student->curriculum;
         $student->loadMissing(['program', 'curriculum']);
 
         // Every subject the student has taken, latest attempt last.
-        $taken = ($visibleAttempts ?? EnrollmentSubject::query()
+        $taken = EnrollmentSubject::query()
             ->with(['subject', 'enrollment.term.schoolYear'])
             ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id))
-            ->get()->toBase())
+            ->get()
             ->sortBy(fn (EnrollmentSubject $s) => [$s->enrollment->term->schoolYear->starts_on->timestamp, $s->enrollment->term_id])
+            ->toBase()
             ->groupBy('subject_id');
 
-        $passed = $this->prerequisites->passedSubjectIds($student, $visibleAttempts?->where('remark', SubjectRemark::Passed)->pluck('subject_id'));
+        $passed = $this->prerequisites->passedSubjectIds($student);
 
         $rows = $curriculum
             ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel', 'options'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
@@ -64,7 +62,7 @@ class ChecklistService
             ->map(fn (Collection $group, string $label) => [
                 'label' => $label,
                 'units' => $group->sum(fn ($r) => (float) $r->subject->units),
-                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, ($a = $attemptsFor($r))->isEmpty() ? null : $a, $passed, $student, $visibleAttempts !== null))->values()->all(),
+                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, ($a = $attemptsFor($r))->isEmpty() ? null : $a, $passed, $student))->values()->all(),
             ])
             ->values();
 
@@ -72,7 +70,7 @@ class ChecklistService
         $curriculumSubjectIds = $rows->pluck('subject_id')->merge($rows->flatMap(fn ($r) => $r->options->pluck('id')));
 
         $others = $taken->except($curriculumSubjectIds->all())
-            ->map(fn (Collection $attempts) => $this->attemptSummary($attempts, $visibleAttempts !== null))
+            ->map(fn (Collection $attempts) => $this->attemptSummary($attempts))
             ->filter(fn ($row) => $row['status'] !== null)
             ->values();
 
@@ -95,9 +93,9 @@ class ChecklistService
     }
 
     /** @param  Collection<int, EnrollmentSubject>|null  $attempts */
-    private function row(CurriculumSubject $r, ?Collection $attempts, Collection $passed, Student $student, bool $releasedOnly): array
+    private function row(CurriculumSubject $r, ?Collection $attempts, Collection $passed, Student $student): array
     {
-        $summary = $attempts ? $this->attemptSummary($attempts, $releasedOnly) : null;
+        $summary = $attempts ? $this->attemptSummary($attempts) : null;
         $missing = $this->prerequisites->missing($student, $r, $passed);
 
         return [
@@ -122,7 +120,7 @@ class ChecklistService
      *
      * @param  Collection<int, EnrollmentSubject>  $attempts
      */
-    private function attemptSummary(Collection $attempts, bool $releasedOnly): array
+    private function attemptSummary(Collection $attempts): array
     {
         $counted = $attempts->reject(fn (EnrollmentSubject $s) => (bool) $s->remark?->isDropped()
             || $s->enrollment->status === EnrollmentStatus::Withdrawn);
@@ -135,7 +133,6 @@ class ChecklistService
             ?? $pick(fn ($s) => $s->remark === SubjectRemark::Failed);
 
         $status = match (true) {
-            $best === null && $releasedOnly && $counted->isNotEmpty() => 'Awaiting grade',
             $best === null => null,
             $best->remark === SubjectRemark::Passed => self::PASSED,
             $best->remark === SubjectRemark::Incomplete => self::INCOMPLETE,

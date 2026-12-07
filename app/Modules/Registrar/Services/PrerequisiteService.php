@@ -24,15 +24,16 @@ class PrerequisiteService
      * Subject ids the student has passed. An elective slot of the student's curriculum
      * (e.g. "GE Elective 1") counts as passed when one of its options was passed.
      *
-     * @param  Collection<int, int>|null  $passed  pass an externally restricted set of completed subjects
      * @return Collection<int, int>
      */
-    public function passedSubjectIds(Student $student, ?Collection $passed = null): Collection
+    public function passedSubjectIds(Student $student): Collection
     {
-        $passed ??= EnrollmentSubject::query()
+        $passed = EnrollmentSubject::query()
             ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id))
             ->where('remark', SubjectRemark::Passed)
-            ->pluck('subject_id');
+            ->pluck('subject_id')
+            ->unique()
+            ->values();
 
         // A passed subject also passes its equivalents.
         $passed = $passed->merge($this->equivalentIds($passed))->unique()->values();

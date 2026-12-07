@@ -4,15 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
-use App\Modules\Accounts\Filament\Pages\LoginActivity;
-use App\Modules\Accounts\Filament\SystemAdministrationMenu;
-use App\Modules\Accounts\Http\Middleware\RecordPanelPageVisit;
-use App\Modules\HR\Filament\Resources\FacultyEvaluations\Pages\ManageFacultyEvaluations;
-use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\CreateFacultyQuestionnaire;
-use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\EditFacultyQuestionnaire;
-use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\ListFacultyQuestionnaires;
 use App\Providers\AppServiceProvider;
-use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -22,11 +14,9 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
-use Filament\Support\Icons\Heroicon;
 use App\Support\SchoolTheme;
 use Filament\Enums\ThemeMode;
 use Filament\View\PanelsRenderHook;
-use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -44,15 +34,11 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)             // username + password
             ->profile(EditProfile::class)     // users change their own username, name, email and password
-            ->userMenuItems([
-                Action::make('loginActivity')->label('Login Activity')
-                    ->icon(Heroicon::OutlinedClock)->url(fn (): string => LoginActivity::getUrl()),
-            ])
-            ->brandName(fn (): string => app(SchoolTheme::class)->name())
-            ->brandLogo(fn (): Htmlable => view('filament.branding-logo'))
-            ->colors(fn (): array => [
-                'primary' => app(SchoolTheme::class)->primary(),
-                'gray' => Color::Stone,
+            ->brandName(config('app.name'))
+            // School theme: maroon + warm gray, light mode by default (users can still switch in the user menu).
+            ->colors([
+                'primary' => SchoolTheme::maroon(),
+                'gray' => SchoolTheme::gray(),
                 'info' => Color::Slate,
             ])
             ->defaultThemeMode(ThemeMode::Light)
@@ -66,19 +52,15 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Enrollment'),
                 NavigationGroup::make('Registrar'),
                 NavigationGroup::make('HR'),
-                NavigationGroup::make('Edtr')->collapsed(),
+                NavigationGroup::make('HR setup')->collapsed(),
                 NavigationGroup::make('Payroll'),
-                NavigationGroup::make(SystemAdministrationMenu::GROUP)->collapsed(),
+                NavigationGroup::make('Settings')->collapsed(),
             ])
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.compact-theme'))
-            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('hr::evaluation.panel-style'), scopes: [
-                ManageFacultyEvaluations::class, ListFacultyQuestionnaires::class,
-                CreateFacultyQuestionnaire::class, EditFacultyQuestionnaire::class,
-            ])
-            // School branding on the sign-in page.
+            // School-branded sign-in page (maroon, PWC seal), only on the login screen.
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('filament.auth.login-brand'), scopes: Login::class)
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('filament.auth.login-footer'), scopes: Login::class)
-            ->favicon(fn (): string => app(SchoolTheme::class)->logoUrl())
+            ->favicon(asset('images/school-logo.png'))
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -98,15 +80,10 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-                RecordPanelPageVisit::class,
             ]);
 
         // Each module keeps its Filament resources/pages in app/Modules/<Module>/Filament.
         foreach (AppServiceProvider::MODULES as $module) {
-            if ($module === 'Faculty') {
-                continue;
-            }
-
             $namespace = "App\\Modules\\{$module}\\Filament";
 
             $panel

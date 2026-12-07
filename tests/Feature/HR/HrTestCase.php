@@ -13,14 +13,11 @@ use Database\Seeders\HrSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 abstract class HrTestCase extends TestCase
 {
     use RefreshDatabase;
-
-    private int $employeesHired = 0;
 
     protected function setUp(): void
     {
@@ -41,7 +38,6 @@ abstract class HrTestCase extends TestCase
 
         return app(EmployeeService::class)->hire([
             'last_name' => 'Santos', 'first_name' => 'Ana', 'sex' => 'female', 'date_hired' => '2024-06-03',
-            'birthdate' => Carbon::parse('1990-01-01')->addDays($this->employeesHired++),
             ...$overrides,
         ], [
             'position_id' => $position->id,

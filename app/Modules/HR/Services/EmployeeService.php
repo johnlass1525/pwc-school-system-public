@@ -6,140 +6,36 @@ use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\EmploymentContract;
-use App\Modules\Registrar\Models\SchoolYear;
+use App\Support\NumberSequence;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeService
 {
     /**
-     * Hire an employee with a supplied or generated ID and an optional first contract.
+     * Hire an employee: issue an employee number (EMP-<hire year>-0001) and create the first contract.
      *
      * @param  array<string, mixed>  $data  employee attributes (date_hired required)
-     * @param  array<string, mixed>|null  $contract  position_id, employment_status, pay_basis, rate, ends_on?
+     * @param  array<string, mixed>  $contract  position_id, employment_status, pay_basis, rate, ends_on?
      */
-    public function hire(array $data, ?array $contract = null): Employee
+    public function hire(array $data, array $contract): Employee
     {
-        Validator::validate($data, ['planned_contract_end' => ['nullable', 'date', 'after_or_equal:date_hired']]);
-
         return DB::transaction(function () use ($data, $contract) {
             $hired = Carbon::parse($data['date_hired']);
 
-            $employeeNumber = $data['employee_no'] ?? null;
-            if (is_string($employeeNumber)) {
-                $employeeNumber = trim($employeeNumber);
-            }
-
-            if (blank($employeeNumber)) {
-                Validator::validate($data, ['birthdate' => ['required', 'date', 'before_or_equal:today']], [
-                    'birthdate.required' => 'Enter a birth date or provide an Employee ID.',
-                ]);
-                $employeeNumber = $this->generateEmployeeNumber($hired, Carbon::parse($data['birthdate']));
-            }
-
-            Validator::validate(['employee_no' => $employeeNumber], [
-                'employee_no' => ['required', 'string', 'max:20', Rule::unique(Employee::class)],
-            ], [
-                'employee_no.unique' => 'This Employee ID is already in use. Enter a different ID.',
-            ], ['employee_no' => 'employee ID']);
-
-            $employee = new Employee([...EmployeeDropdownOptions::resolveLabels($data), 'employee_no' => $employeeNumber]);
-            $employee->employment_status = $contract['employment_status'] ?? $employee->employment_status ?? EmploymentStatus::Probationary;
+            $employee = new Employee(Arr::except($data, ['employee_no']));
+            $employee->employee_no = sprintf('EMP-%d-%04d', $hired->year, NumberSequence::next('employee', $hired->year));
+            $employee->employment_status = $contract['employment_status'];
             $employee->position_id = $contract['position_id'] ?? $employee->position_id;
             $employee->save();
 
-            if ($contract !== null) {
-                $this->addContract($employee, [...$contract, 'starts_on' => $contract['starts_on'] ?? $hired->toDateString()]);
-            }
+            $this->addContract($employee, [...$contract, 'starts_on' => $contract['starts_on'] ?? $hired->toDateString()]);
 
             return $employee;
         });
-    }
-
-    private function generateEmployeeNumber(CarbonInterface $hired, CarbonInterface $birthdate): string
-    {
-        $hireDate = $hired->toDateString();
-        $schoolYear = SchoolYear::query()
-            ->where('starts_on', '<=', $hireDate)
-            ->where('ends_on', '>=', $hireDate)
-            ->latest('starts_on')
-            ->first();
-
-        return ($schoolYear?->starts_on ?? $hired)->format('y').'-'.$birthdate->format('dmy');
-    }
-
-    /** @param  array<string, mixed>  $data */
-    public function updatePersonalData(Employee $employee, array $data, ?int $contractId): Employee
-    {
-        return DB::transaction(function () use ($employee, $data, $contractId): Employee {
-            $this->lockEmployee($employee);
-            if (array_key_exists('planned_contract_end', $data)) {
-                if ($employee->contracts()->exists()) {
-                    throw ValidationException::withMessages(['planned_contract_end' => 'A contract already exists. Reopen the employee profile to review its end date.']);
-                }
-
-                Validator::validate(
-                    [...$data, 'date_hired' => $data['date_hired'] ?? $employee->date_hired?->toDateString()],
-                    ['planned_contract_end' => ['nullable', 'date', 'after_or_equal:date_hired']],
-                );
-            }
-
-            $hasContractEndInput = array_key_exists('current_contract_end', $data);
-            $contractEnd = Arr::pull($data, 'current_contract_end');
-
-            if (! $employee->employment_status->isActive()) {
-                unset($data['employment_status']);
-            }
-
-            $employee->fill(EmployeeDropdownOptions::resolveLabels($data, $employee));
-            $contractChanges = Arr::only($employee->getDirty(), ['position_id', 'employment_status']);
-            $contract = $employee->currentContract;
-
-            if (($hasContractEndInput || $contractChanges !== []) && $contract?->id !== $contractId) {
-                throw ValidationException::withMessages(['position_id' => 'The current contract changed. Reopen the employee record and try again.']);
-            }
-
-            if ($contract !== null && $hasContractEndInput && $contractEnd !== $contract->ends_on?->toDateString()) {
-                $endsOn = filled($contractEnd) ? Carbon::parse($contractEnd) : null;
-                $this->validateContractEnd($contract, $endsOn);
-                $contractChanges['ends_on'] = $endsOn;
-            }
-
-            if ($contract !== null && $contractChanges !== []) {
-                $contract->update($contractChanges);
-            }
-
-            $employee->save();
-
-            return $employee;
-        }, attempts: 3);
-    }
-
-    private function validateContractEnd(EmploymentContract $contract, ?CarbonInterface $endsOn): void
-    {
-        if ($endsOn?->lt($contract->starts_on)) {
-            throw ValidationException::withMessages(['current_contract_end' => 'End date must be on or after the contract start date.']);
-        }
-
-        $overlaps = EmploymentContract::query()->where('employee_id', $contract->employee_id)
-            ->whereDate('starts_on', '>', $contract->starts_on)
-            ->when($endsOn !== null, fn ($query) => $query->whereDate('starts_on', '<=', $endsOn))
-            ->exists();
-
-        if ($overlaps) {
-            throw ValidationException::withMessages(['current_contract_end' => 'End date must be before the next contract starts.']);
-        }
-    }
-
-    private function lockEmployee(Employee $employee): void
-    {
-        $locked = Employee::withTrashed()->lockForUpdate()->findOrFail($employee->getKey());
-        $employee->setRawAttributes($locked->getAttributes(), sync: true)->unsetRelations();
     }
 
     /**
@@ -152,10 +48,6 @@ class EmployeeService
     {
         $starts = Carbon::parse($data['starts_on']);
 
-        if (filled($data['ends_on'] ?? null) && Carbon::parse($data['ends_on'])->lt($starts)) {
-            throw ValidationException::withMessages(['ends_on' => 'End date must be on or after the contract start date.']);
-        }
-
         if (! empty($data['ends_on']) && Carbon::parse($data['ends_on'])->lt($starts)) {
             throw ValidationException::withMessages(['ends_on' => 'End date must be on or after the start date.']);
         }
@@ -164,13 +56,11 @@ class EmployeeService
             throw ValidationException::withMessages(['rate' => 'Rate cannot be negative.']);
         }
 
+        if ($employee->contracts()->whereDate('starts_on', '>=', $starts)->exists()) {
+            throw ValidationException::withMessages(['starts_on' => 'A contract already starts on or after this date.']);
+        }
+
         return DB::transaction(function () use ($employee, $data, $starts) {
-            $this->lockEmployee($employee);
-
-            if ($employee->contracts()->whereDate('starts_on', '>=', $starts)->exists()) {
-                throw ValidationException::withMessages(['starts_on' => 'A contract already starts on or after this date.']);
-            }
-
             $employee->contracts()
                 ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $starts))
                 ->get()
@@ -202,8 +92,6 @@ class EmployeeService
         $date = Carbon::parse($date);
 
         return DB::transaction(function () use ($employee, $status, $date, $reason) {
-            $this->lockEmployee($employee);
-
             $employee->contracts()
                 ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>', $date))
                 ->whereDate('starts_on', '<=', $date)

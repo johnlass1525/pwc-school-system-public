@@ -19,10 +19,8 @@ class LeaveRequest extends Model implements AuditableContract
 
     protected $fillable = [
         'employee_id', 'leave_type_id', 'starts_on', 'ends_on', 'half_day', 'days', 'reason', 'status',
-        'filed_by', 'reviewed_by', 'reviewed_at', 'review_remarks', 'leave_address', 'leave_phone', 'leave_mobile',
+        'filed_by', 'reviewed_by', 'reviewed_at', 'review_remarks',
     ];
-
-    protected $auditExclude = ['leave_address', 'leave_phone', 'leave_mobile'];
 
     protected function casts(): array
     {
