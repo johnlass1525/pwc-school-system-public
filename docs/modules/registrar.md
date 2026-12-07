@@ -10,7 +10,9 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 | Elementary | Grade 1-6 | school year | - | Q1-Q4 | percentage |
 | Junior High | Grade 7-10 | school year | - | Q1-Q4 | percentage |
 | Senior High | Grade 11-12 | full year (user decision 2026-12-03; both semesters of the strand's curriculum in one load) | strand (required) | Q1-Q2 per subject (its semester) | percentage |
-| College | 1st-4th Year | semester / summer | degree program (required) | Prelim, Midterm, Final | 1.00-5.00 |
+| College | 1st-4th Year | semester / summer | degree program (required) | Prelim, Midterm, Final | percentage entered, converted to 1.00-5.00 |
+
+Grading periods, weights and passing grade are set per school year on **School Years > Grading** (see Grading setup below); the table shows the school's setup confirmed 2026-12-07.
 
 ## Data
 - **school_years** (one is current), **terms** (full_year, first_semester, second_semester, summer; enrollment_open flag; one is the **current semester**, `terms.is_current`). A new school year automatically gets all four terms.
@@ -58,14 +60,13 @@ Code in `app/Modules/Registrar/`, migrations in `database/migrations/registrar/`
 - **Prerequisites**: met only by a **Passed** grade (failed, INC, dropped or still in progress don't count). On enrollment, subjects with unmet prerequisites are **left out** of the load and listed in the confirmation. **Add subjects** (opened from the enrollment's Add subject button) asks for an override reason (e.g. credited from previous school, petition) when a prerequisite is unmet; the reason is kept on the subject and audited. Removing a subject from a curriculum also removes it as a prerequisite there; **Duplicate** copies prerequisites.
 - **Curriculum checklist** (Students → student → Curriculum checklist, also printable): every subject of the student's curriculum by year and semester with grade, term taken and status (Passed / Enrolled / INC / Failed / Not taken; best of all attempts, retakes counted), prerequisites still missing, units earned vs. required, and subjects taken outside the curriculum. For advising; not an official record, so it isn't logged.
 - **Curriculum versions**: when CHED/DepEd issues a new curriculum, open the current one and use **Duplicate as new curriculum**, then change the subjects. Turn off "Open to new students" on the old one; students already on it keep it until they finish.
-- **Grades**: percentage 60-100. College grades must be one of 1.00, 1.25 … 3.00, 5.00.
-- **Final grade** = average of all periods, computed once every period has a grade. Percentage finals are rounded to a whole number; passing is 75. College finals are rounded to the nearest step of the point scale, ties going to the better grade; anything worse than 3.00 becomes 5.00 (failed).
+- **Grades**: percentage from the school year's lowest grade (60) to 100, for every department including College (user decision 2026-12-07). A school year set to college point entry takes 1.00, 1.25 … 3.00, 5.00 instead.
+- **Final grade** = weighted average of the periods (equal weights = plain average), computed once every period has a grade. Percentage finals are rounded to a whole number; passing is the school year's passing grade (75). College: the final percentage is rounded to a whole number and converted with the school year's conversion table (default 97-100 = 1.00, 94 = 1.25, 91 = 1.50, 88 = 1.75, 85 = 2.00, 82 = 2.25, 79 = 2.50, 76 = 2.75, 75 = 3.00, below 75 = 5.00 failed); the final percentage is kept with the grade (`enrollment_subjects.final_percentage`). With point entry, finals are rounded to the nearest step of the point scale, ties going to the better grade; anything worse than 3.00 becomes 5.00.
 - **Changing a recorded grade requires a reason.** The old value, new value, reason and user go to the audit log.
 - **INC** clears the final grade until it is resolved.
 - **Class schedules (ClassScheduleService)**: at least one day; time to must be later than time from; the section must be in the term's school year. Rejected when, in the same term and on a shared day with overlapping time: the **section** already has a class, the **room** is in use, or the **instructor** already teaches. Back-to-back times don't clash, and a 1st Term and a 2nd Term subject may use the same slot.
 
 ## Decisions to confirm with the school
-- Grading scale and periods are defaults (DepEd-style percentage for basic ed, 1.0-5.0 for college). Change them in `config/grading.php`.
 - Preschool uses percentage grades for now. If the school uses descriptive ratings (e.g. B / D / C), that needs its own scale.
 - Section advisers are free text until the HR module has employees.
 - Teachers can encode any section. Restricting them to their own classes needs teacher loads (HR module).
@@ -174,6 +175,12 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - **Year standing** on a curriculum subject (e.g. Practicum: 3rd Year standing): the subject is left off the block load of a student below that year level and isn't offered to irregular students below it; adding it later needs an override reason.
 - **Co-requisites** on a curriculum subject (e.g. a laboratory with its lecture): taken in the same term or passed before. On the block load, a subject whose co-requisite is left out (e.g. for a prerequisite) is left out too; irregular enrollment refuses a subject chosen without its co-requisite. Set on the curriculum builder (Co-requisite and Year standing fields); duplicated curricula copy both. The prospectus and checklist show them after the prerequisites ("Co-req: ITCC 001", "3rd Year College standing").
 - **Subject equivalents** (`subject_equivalents`, audited, stored both ways): **Subjects → Equivalents** sets the subjects equivalent to one, with the basis (e.g. CHED memo). Passing either counts as passing the other for prerequisites, the curriculum checklist (shows "taken as") and the subjects still to take, for shiftees and students moved to a newer curriculum (`SubjectEquivalenceService`, `PrerequisiteService::missing`).
+
+## Grading setup (2026-12-07)
+- **Registrar setup > School Years > Grading** (row action, needs registrar.setup): one tab per department with the **grading periods** (name and weight, 1 to 6), the **passing grade** (Basic Education and Senior High), the **lowest grade** that can be entered, and for College **Instructors enter** (Percentage, converted / Grade 1.00-5.00) and the **percentage to grade** conversion table. Saved per school year (`grading_setups`, audited; `GradingSetupService`).
+- A school year without its own setup uses the latest earlier school year's, else the defaults in `config/grading.php`; the screen says so. Existing school years got the defaults (Prelim / Midterm / Final equal, quarters, passing 75, the conversion table above).
+- Once grades are encoded in a school year for a department, its periods and college entry can't change; weights, passing grade and conversion can, and that department's final grades for the year are recomputed (audited). The conversion table is checked: percentages 0-100 and different, grades on the point scale, a higher percentage never gets a worse grade, at least one passing row.
+- Encode grades, the enrollment's subjects (with **Final %** for College), report cards / grade slips and the transcript use the school year's setup.
 
 ## Not done yet
 - Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.

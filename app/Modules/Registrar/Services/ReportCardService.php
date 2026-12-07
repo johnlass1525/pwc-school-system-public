@@ -19,7 +19,8 @@ class ReportCardService
     {
         $enrollment->loadMissing(['student', 'term.schoolYear', 'gradeLevel', 'program', 'section', 'subjects.subject', 'subjects.grades']);
         $department = $enrollment->gradeLevel->department;
-        $periods = $this->grading->periods($department);
+        $periods = $this->grading->periods($department, $enrollment->term->school_year_id);
+        $percentages = $department->usesPointScale() && ! $this->grading->entersPoints($department, $enrollment->term->school_year_id);
 
         // "Do not record grade" drops are left off printed records.
         $rows = $enrollment->subjects->reject->hide_on_records->sortBy('id')->map(fn (EnrollmentSubject $s) => [
@@ -41,6 +42,8 @@ class ReportCardService
             'periods' => $periods,
             'rows' => $rows,
             'usesPoints' => $department->usesPointScale(),
+            // College percentages converted to 1.00-5.00: periods are percentages, shown as typed.
+            'periodPercentages' => $percentages,
             'showTerm' => $enrollment->subjects->contains(fn (EnrollmentSubject $s) => $s->term !== null),
             'average' => $average,
             'averageLabel' => $department->usesPointScale() ? 'General Weighted Average' : 'General Average',

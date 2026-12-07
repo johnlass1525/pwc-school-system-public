@@ -3,6 +3,7 @@
 namespace App\Modules\Registrar\Filament\Resources\SchoolYears;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Modules\Registrar\Filament\Actions\GradingSetupAction;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\CreateSchoolYear;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\EditSchoolYear;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\Pages\ListSchoolYears;
@@ -95,6 +96,7 @@ class SchoolYearResource extends Resource
                         $record->makeCurrent(filled($data['term_id'] ?? null) ? Term::query()->find($data['term_id']) : null);
                         Notification::make()->success()->title("Current: {$record->name}".(($t = Term::current()) ? " {$t->type->getLabel()}" : ''))->send();
                     }),
+                GradingSetupAction::make(),
                 EditAction::make(),
             ]);
     }

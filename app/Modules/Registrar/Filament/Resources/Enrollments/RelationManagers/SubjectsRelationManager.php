@@ -66,13 +66,16 @@ class SubjectsRelationManager extends RelationManager
         $department = $this->enrollment()->gradeLevel->department;
         $grading = app(GradingService::class);
         $decimals = $department->usesPointScale() ? 2 : 0;
+        $schoolYearId = $this->enrollment()->term->school_year_id;
+        // College percentages (converted to 1.00-5.00) show as typed, e.g. 87 or 87.5.
+        $percentages = $department->usesPointScale() && ! $grading->entersPoints($department, $schoolYearId);
 
-        $periodColumns = collect($grading->periods($department))
+        $periodColumns = collect($grading->periods($department, $schoolYearId))
             ->map(fn (string $label, string $period) => TextColumn::make("period_{$period}")
                 ->label($label)
                 ->alignCenter()
                 ->state(fn (EnrollmentSubject $record) => $record->gradeFor($period)?->grade)
-                ->numeric($decimals)
+                ->formatStateUsing(fn ($state) => $percentages ? GradingService::number((float) $state) : number_format((float) $state, $decimals))
                 ->placeholder('-'))
             ->values()
             ->all();
@@ -100,6 +103,7 @@ class SubjectsRelationManager extends RelationManager
                     ->visible(fn () => $this->enrollment()->section_id !== null || $this->enrollment()->subjects()->whereNotNull('section_id')->exists()),
                 TextColumn::make('subject.units')->label('Units')->visible($department->usesPointScale()),
                 ...$periodColumns,
+                TextColumn::make('final_percentage')->label('Final %')->alignCenter()->numeric(0)->placeholder('-')->visible($percentages),
                 TextColumn::make('final_grade')->label('Final grade')->alignCenter()->numeric($decimals)->weight('bold')->placeholder('-'),
                 TextColumn::make('remark')->badge()->placeholder('-'),
                 IconColumn::make('prerequisite_override')

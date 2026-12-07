@@ -116,7 +116,7 @@ class CurriculumRulesTest extends RegistrarTestCase
             'program_id' => $this->bsit->id, 'status' => 'completed', 'enrolled_at' => now()]);
         $line = $past->subjects()->create(['subject_id' => $old->id]);
         foreach (['prelim', 'midterm', 'final'] as $period) {
-            app(GradingService::class)->encode($line, $period, 1.75);
+            app(GradingService::class)->encode($line, $period, $this->collegePercent(1.75));
         }
 
         $prerequisites = app(PrerequisiteService::class);

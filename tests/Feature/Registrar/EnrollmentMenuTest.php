@@ -64,7 +64,8 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         $fees = $groups['Fees & Assessment'];
         $start = array_search('Fee maintenance', $fees, true);
-        $this->assertSame(['Fees', 'Excluded subjects', 'Payment schemes', 'Fee adjustment types'], array_slice($fees, $start + 1, 4));
+        // Fees opens to its College and BED / SHS pages.
+        $this->assertSame(['Fees', 'College', 'BED / SHS', 'Excluded subjects', 'Payment schemes', 'Fee adjustment types'], array_slice($fees, $start + 1, 6));
 
         $registrar = $groups['Registrar'];
         $start = array_search('Registrar setup', $registrar, true);

@@ -31,7 +31,7 @@ class ChecklistTest extends RegistrarTestCase
         $grades = ['GE1' => 1.75, 'PE1' => 2.00, 'EDUC101' => 5.00, 'ELEC1' => 1.50];
         foreach ($first->subjects()->with('subject')->get() as $es) {
             foreach (['prelim', 'midterm', 'final'] as $p) {
-                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $grades[$es->subject->code]);
+                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $this->collegePercent($grades[$es->subject->code]));
             }
         }
         app(EnrollmentService::class)->enroll($student, $secondSem, $col1, $program); // GE2 in progress; EDUC102 left out
@@ -63,7 +63,7 @@ class ChecklistTest extends RegistrarTestCase
             $e = app(EnrollmentService::class)->enroll($student, $term, $this->level('COL1'), $program);
             $es = $e->subjects()->first() ?? $e->subjects()->create(['subject_id' => Subject::query()->where('code', 'GE1')->value('id')]);
             foreach (['prelim', 'midterm', 'final'] as $p) {
-                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $grade);
+                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $this->collegePercent($grade));
             }
         }
 

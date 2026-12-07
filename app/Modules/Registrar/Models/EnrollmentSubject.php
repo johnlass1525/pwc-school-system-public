@@ -15,7 +15,7 @@ class EnrollmentSubject extends Model implements AuditableContract
     use Auditable;
 
     protected $fillable = [
-        'enrollment_id', 'subject_id', 'section_id', 'term', 'part', 'final_grade', 'remark', 'prerequisite_override',
+        'enrollment_id', 'subject_id', 'section_id', 'term', 'part', 'final_grade', 'final_percentage', 'remark', 'prerequisite_override',
         'dropped_on', 'drop_reason', 'hide_on_records',
     ];
 
@@ -23,6 +23,7 @@ class EnrollmentSubject extends Model implements AuditableContract
     {
         return [
             'final_grade' => 'decimal:2',
+            'final_percentage' => 'decimal:2',
             'remark' => SubjectRemark::class,
             'term' => SubjectTerm::class,
             'dropped_on' => 'date',

@@ -140,7 +140,7 @@ class EncodeGrades extends Page
                             collect($this->rows)->map(fn (array $row, int $id) => TextInput::make("grades.{$id}")
                                 ->label($row['student'])
                                 ->numeric()
-                                ->step($this->usesPoints() ? 0.25 : 1)
+                                ->step($this->usesPoints() ? 0.25 : ($this->section()?->gradeLevel->department->usesPointScale() ? 0.01 : 1))
                                 ->hint($row['original'] !== null ? 'recorded' : null)
                                 ->hintColor('gray'))
                                 ->values()
@@ -357,20 +357,26 @@ class EncodeGrades extends Page
     {
         $section = $sectionId ? Section::with('gradeLevel')->find($sectionId) : null;
 
-        return $section ? app(GradingService::class)->periods($section->gradeLevel->department) : [];
+        return $section ? app(GradingService::class)->periods($section->gradeLevel->department, $section->school_year_id) : [];
     }
 
+    private function section(): ?Section
+    {
+        return ($id = $this->data['section_id'] ?? null) ? Section::with('gradeLevel')->find($id) : null;
+    }
+
+    /** College with the point grade typed directly (the school year's grading setup). */
     private function usesPoints(): bool
     {
-        $section = ($id = $this->data['section_id'] ?? null) ? Section::with('gradeLevel')->find($id) : null;
+        $section = $this->section();
 
-        return (bool) $section?->gradeLevel->department->usesPointScale();
+        return $section !== null && app(GradingService::class)->entersPoints($section->gradeLevel->department, $section->school_year_id);
     }
 
     private function scaleHint(): string
     {
-        return $this->usesPoints()
-            ? 'College scale: 1.00 (highest) to 3.00 (passing), 5.00 failed, in steps of 0.25.'
-            : 'Percentage: '.config('grading.percentage_min').' to 100, passing '.config('grading.departments.elementary.passing').'.';
+        $section = $this->section();
+
+        return $section ? app(GradingService::class)->scaleHint($section->gradeLevel->department, $section->school_year_id) : '';
     }
 }

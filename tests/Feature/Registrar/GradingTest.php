@@ -8,6 +8,7 @@ use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Pages\EncodeGrades;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Grade;
+use App\Modules\Registrar\Models\GradingSetup;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Registrar\Services\GradingService;
@@ -69,8 +70,16 @@ class GradingTest extends RegistrarTestCase
         $this->assertSame(SubjectRemark::Failed, $subject->fresh()->remark);
     }
 
+    /** This school year's college instructors type the grade (1.00-5.00) instead of a percentage. */
+    private function collegeEntersPoints(): void
+    {
+        GradingSetup::query()->create(['school_year_id' => $this->year->id, 'department' => Department::College, 'entry' => GradingSetup::ENTRY_POINTS, 'lowest' => 60,
+            'periods' => [['key' => 'prelim', 'label' => 'Prelim', 'weight' => 1], ['key' => 'midterm', 'label' => 'Midterm', 'weight' => 1], ['key' => 'final', 'label' => 'Final', 'weight' => 1]]]);
+    }
+
     public function test_college_final_snaps_to_point_scale(): void
     {
+        $this->collegeEntersPoints();
         $subject = $this->collegeSubject();
         $this->grading()->encode($subject, 'prelim', 1.75);
         $this->grading()->encode($subject, 'midterm', 2.00);
@@ -83,6 +92,7 @@ class GradingTest extends RegistrarTestCase
 
     public function test_college_average_worse_than_3_is_5_failed(): void
     {
+        $this->collegeEntersPoints();
         $subject = $this->collegeSubject();
         $this->grading()->encode($subject, 'prelim', 3.00);
         $this->grading()->encode($subject, 'midterm', 3.00);
@@ -98,7 +108,7 @@ class GradingTest extends RegistrarTestCase
         $basic = $this->basicEdSubject();
         $college = $this->collegeSubject();
 
-        foreach ([[$basic, 'q1', 55], [$basic, 'q1', 101], [$basic, 'prelim', 90], [$college, 'prelim', 2.1], [$college, 'prelim', 85]] as [$subject, $period, $value]) {
+        foreach ([[$basic, 'q1', 55], [$basic, 'q1', 101], [$basic, 'prelim', 90], [$college, 'prelim', 2.1], [$college, 'prelim', 101]] as [$subject, $period, $value]) {
             try {
                 $this->grading()->encode($subject, $period, $value);
                 $this->fail("Grade {$value} for {$period} should have been rejected");

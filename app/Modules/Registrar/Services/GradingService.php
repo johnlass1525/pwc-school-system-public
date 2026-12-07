@@ -7,18 +7,57 @@ use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Grade;
+use App\Modules\Registrar\Models\GradingSetup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Grade encoding and final-grade computation. Rules come from config/grading.php.
+ * Grade encoding and final-grade computation. Rules come from the school year's grading setup
+ * (GradingSetupService; defaults in config/grading.php).
  */
 class GradingService
 {
-    /** @return array<string, string> period key => label */
-    public function periods(Department $department): array
+    public function __construct(private GradingSetupService $setup) {}
+
+    /** @return array<string, string> period key => label, for the school year (its setup) */
+    public function periods(Department $department, ?int $schoolYearId = null): array
     {
-        return $department->grading()['periods'];
+        return $this->setup->rules($department, $schoolYearId)['periods'];
+    }
+
+    /** @return array<string, mixed> the grading rules of the subject's department and school year */
+    public function rulesFor(EnrollmentSubject $subject): array
+    {
+        $subject->loadMissing(['enrollment.gradeLevel', 'enrollment.term']);
+
+        return $this->setup->rules($subject->enrollment->gradeLevel->department, $subject->enrollment->term?->school_year_id);
+    }
+
+    /** College with the point grade entered directly (not a percentage converted to it). */
+    public function entersPoints(Department $department, ?int $schoolYearId = null): bool
+    {
+        return $department->usesPointScale() && $this->setup->rules($department, $schoolYearId)['entry'] === GradingSetup::ENTRY_POINTS;
+    }
+
+    /** What to type, for the Encode grades page. */
+    public function scaleHint(Department $department, ?int $schoolYearId = null): string
+    {
+        $rules = $this->setup->rules($department, $schoolYearId);
+        $weights = count(array_unique($rules['weights'])) > 1
+            ? ' Weights: '.collect($rules['periods'])->map(fn ($label, $key) => $label.' '.self::number($rules['weights'][$key]))->implode(', ').'.'
+            : '';
+
+        if ($this->entersPoints($department, $schoolYearId)) {
+            return 'College scale: 1.00 (highest) to 3.00 (passing), 5.00 failed, in steps of 0.25.'.$weights;
+        }
+        $lowest = self::number($rules['lowest']);
+        if ($department->usesPointScale()) {
+            $pass = collect($rules['conversion'])->filter(fn ($r) => $r['grade'] <= $rules['passing'])->min('min');
+
+            return "Percentage: {$lowest} to 100. The final percentage is converted to 1.00-5.00 (".self::number((float) $pass)."% and up passes).{$weights}";
+        }
+
+        return "Percentage: {$lowest} to 100, passing ".self::number($rules['passing']).'.'.$weights;
     }
 
     /**
@@ -31,8 +70,9 @@ class GradingService
     {
         $department = $subject->enrollment->gradeLevel->department;
         $value = round((float) $value, 2);
+        $rules = $this->rulesFor($subject);
 
-        if (! array_key_exists($period, $this->periods($department))) {
+        if (! array_key_exists($period, $rules['periods'])) {
             throw ValidationException::withMessages(['period' => "Unknown grading period [{$period}] for {$department->getLabel()}."]);
         }
 
@@ -40,7 +80,7 @@ class GradingService
             throw ValidationException::withMessages(['grade' => "{$subject->subject->code} was dropped; it can't be graded."]);
         }
 
-        $this->assertValid($department, $value);
+        $this->assertValid($department, $value, $rules);
 
         return DB::transaction(function () use ($subject, $period, $value, $by, $reason) {
             $grade = $subject->grades()->firstOrNew(['period' => $period]);
@@ -60,15 +100,16 @@ class GradingService
                 'change_reason' => $grade->exists ? $reason : null,
             ])->save();
 
-            $this->recomputeFinal($subject->fresh(['grades', 'enrollment.gradeLevel']));
+            $this->recomputeFinal($subject->fresh(['grades', 'enrollment.gradeLevel', 'enrollment.term']));
 
             return $grade;
         });
     }
 
     /**
-     * Final = average of all periods, once every period is graded.
-     * Percentage: rounded to whole number. Points: rounded to the nearest scale step.
+     * Final = weighted average of the periods (school year's setup), once every period is graded.
+     * Percentage: rounded to a whole number. College percentages: rounded, then converted to 1.00-5.00 with the
+     * conversion table. Points entered directly: rounded to the nearest scale step.
      */
     public function recomputeFinal(EnrollmentSubject $subject): EnrollmentSubject
     {
@@ -77,37 +118,72 @@ class GradingService
         }
 
         $department = $subject->enrollment->gradeLevel->department;
-        $periods = array_keys($this->periods($department));
+        $rules = $this->rulesFor($subject);
+        $periods = array_keys($rules['periods']);
         $grades = $subject->grades->whereIn('period', $periods);
 
         if ($grades->count() < count($periods)) {
-            $subject->update(['final_grade' => null, 'remark' => null]);
+            $subject->update(['final_grade' => null, 'final_percentage' => null, 'remark' => null]);
 
             return $subject;
         }
 
-        $average = $grades->avg(fn (Grade $g) => (float) $g->grade);
-        $final = $department->usesPointScale() ? $this->snapToPointScale($average) : round($average);
+        $weights = collect($periods)->mapWithKeys(fn (string $p) => [$p => (float) ($rules['weights'][$p] ?? 1)]);
+        $average = $grades->sum(fn (Grade $g) => (float) $g->grade * $weights[$g->period]) / $weights->sum();
+        $percentage = null;
+
+        if (! $department->usesPointScale()) {
+            $final = round($average);
+        } elseif ($rules['entry'] === GradingSetup::ENTRY_POINTS) {
+            $final = $this->snapToPointScale($average);
+        } else {
+            $percentage = round($average);
+            $final = $this->convert($percentage, $rules['conversion']);
+        }
 
         $subject->update([
             'final_grade' => $final,
-            'remark' => $this->passes($department, $final) ? SubjectRemark::Passed : SubjectRemark::Failed,
+            'final_percentage' => $percentage,
+            'remark' => $this->passes($department, $final, $rules) ? SubjectRemark::Passed : SubjectRemark::Failed,
         ]);
 
         return $subject;
     }
 
+    /**
+     * College grade for a percentage: the first conversion row it reaches (highest first), else 5.00.
+     *
+     * @param  array<int, array{min: float, grade: float}>  $conversion
+     */
+    public function convert(float $percentage, array $conversion): float
+    {
+        foreach (collect($conversion)->sortByDesc('min') as $row) {
+            if ($percentage >= $row['min']) {
+                return (float) $row['grade'];
+            }
+        }
+
+        return (float) max(config('grading.points_scale'));
+    }
+
     /** Mark INC (incomplete) — clears the computed final grade until completed. */
     public function markIncomplete(EnrollmentSubject $subject): void
     {
-        $subject->update(['final_grade' => null, 'remark' => SubjectRemark::Incomplete]);
+        $subject->update(['final_grade' => null, 'final_percentage' => null, 'remark' => SubjectRemark::Incomplete]);
     }
 
-    public function passes(Department $department, float $final): bool
+    /** @param  array<string, mixed>|null  $rules  the school year's setup; the defaults when not given */
+    public function passes(Department $department, float $final, ?array $rules = null): bool
     {
-        $passing = (float) $department->grading()['passing'];
+        $passing = (float) ($rules['passing'] ?? $department->grading()['passing']);
 
         return $department->usesPointScale() ? $final <= $passing : $final >= $passing;
+    }
+
+    /** 75.00 => "75", 87.50 => "87.5". */
+    public static function number(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }
 
     /** DepEd descriptor for a percentage grade, e.g. 91 => Outstanding. */
@@ -156,9 +232,10 @@ class GradingService
             ->first();
     }
 
-    private function assertValid(Department $department, float $value): void
+    /** @param  array<string, mixed>  $rules */
+    private function assertValid(Department $department, float $value, array $rules): void
     {
-        if ($department->usesPointScale()) {
+        if ($department->usesPointScale() && $rules['entry'] === GradingSetup::ENTRY_POINTS) {
             $scale = array_map('floatval', config('grading.points_scale'));
             if (! in_array($value, $scale, true)) {
                 throw ValidationException::withMessages([
@@ -169,9 +246,9 @@ class GradingService
             return;
         }
 
-        $min = (float) config('grading.percentage_min');
+        $min = (float) $rules['lowest'];
         if ($value < $min || $value > 100) {
-            throw ValidationException::withMessages(['grade' => "Grade must be between {$min} and 100."]);
+            throw ValidationException::withMessages(['grade' => 'Grade must be between '.self::number($min).' and 100.']);
         }
     }
 }

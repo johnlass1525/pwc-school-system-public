@@ -71,7 +71,7 @@ class LoadTypeTest extends RegistrarTestCase
         $student = Student::factory()->create(['curriculum_id' => $curriculum->id]);
         $first = app(EnrollmentService::class)->enroll($student, $this->firstSem, $this->level('COL1'), $bsit, null, null, [$this->id('GE1')]);
         foreach (['prelim', 'midterm', 'final'] as $p) {
-            app(GradingService::class)->encode($first->subjects()->sole()->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, 2.00);
+            app(GradingService::class)->encode($first->subjects()->sole()->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $this->collegePercent(2.00));
         }
 
         $offer = app(EnrollmentService::class)->offerableSubjects($student->fresh(), $curriculum, $this->firstSem, $this->level('COL2'))

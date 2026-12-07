@@ -9,6 +9,7 @@
         $s = $card['student'];
         $decimals = $card['usesPoints'] ? 2 : 0;
         $fmt = fn ($v) => $v === null ? '' : number_format((float) $v, $decimals);
+        $periodFmt = fn ($v) => $v === null ? '' : (($card['periodPercentages'] ?? false) ? \App\Modules\Registrar\Services\GradingService::number((float) $v) : $fmt($v));
         $sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forEnrollment($e);
     @endphp
 
@@ -53,7 +54,7 @@
                     @if ($card['showTerm'])<td class="c">{{ $row['term'] ?? '' }}</td>@endif
                     @if ($card['usesPoints'])<td class="c">{{ number_format($row['units'], 1) }}</td>@endif
                     @foreach ($card['periods'] as $period => $label)
-                        <td class="c">{{ $fmt($row['grades'][$period]) }}</td>
+                        <td class="c">{{ $periodFmt($row['grades'][$period]) }}</td>
                     @endforeach
                     <td class="c b">{{ $fmt($row['final']) }}</td>
                     <td class="c">{{ $row['remark'] }}</td>

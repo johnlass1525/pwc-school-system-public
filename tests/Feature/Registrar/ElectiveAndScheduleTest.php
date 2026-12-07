@@ -116,7 +116,7 @@ class ElectiveAndScheduleTest extends RegistrarTestCase
         $this->assertSame('GEEL 001', $line->fresh()->subject->code);
 
         foreach (['prelim', 'midterm', 'final'] as $p) {
-            app(GradingService::class)->encode($line->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, 2.00);
+            app(GradingService::class)->encode($line->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $this->collegePercent(2.00));
         }
 
         // Prerequisite on the slot is met by the passed option.

@@ -9,11 +9,14 @@
 | periods: grading periods encoded per subject, in order (key => label)
 | passing: lowest passing percentage, or highest passing point grade
 |
-| Final grade = average of all periods. Percentage finals are rounded to a whole
-| number; point finals are rounded to the nearest step in "points_scale", and anything
-| worse than the passing grade becomes 5.00.
+| These are only the defaults: each school year has its own grading setup (periods with
+| weights, passing grade, college conversion table), edited on Registrar setup > School
+| Years > Grading. A school year without one uses the previous school year's.
 |
-| Change these to match the school's grading policy. See docs/modules/registrar.md.
+| Final grade = weighted average of the periods. Percentage finals are rounded to a whole
+| number; college percentages are rounded, then converted with "conversion"; point grades
+| entered directly are rounded to the nearest step in "points_scale", and anything worse
+| than the passing grade becomes 5.00. See docs/modules/registrar.md.
 */
 
 $quarters = ['q1' => '1st Quarter', 'q2' => '2nd Quarter', 'q3' => '3rd Quarter', 'q4' => '4th Quarter'];
@@ -26,7 +29,23 @@ return [
         'junior_high' => ['scale' => 'percentage', 'periods' => $quarters, 'passing' => 75],
         // Senior High enrolls for the full year; each subject runs one semester of two quarters.
         'senior_high' => ['scale' => 'percentage', 'periods' => ['q1' => '1st Quarter', 'q2' => '2nd Quarter'], 'passing' => 75],
-        'college' => ['scale' => 'points', 'periods' => ['prelim' => 'Prelim', 'midterm' => 'Midterm', 'final' => 'Final'], 'passing' => 3.00],
+        // College: instructors enter percentages, converted to 1.00-5.00 with "conversion" below ("points" = enter the grade).
+        'college' => ['scale' => 'points', 'periods' => ['prelim' => 'Prelim', 'midterm' => 'Midterm', 'final' => 'Final'], 'passing' => 3.00, 'entry' => 'percentage'],
+    ],
+
+    // College conversion of the final percentage (rounded to a whole number): from percentage => grade. Below the
+    // lowest row is 5.00 (failed). These are the defaults of a new setup; each school year keeps its own
+    // (Registrar setup > School Years > Grading).
+    'conversion' => [
+        97 => 1.00,
+        94 => 1.25,
+        91 => 1.50,
+        88 => 1.75,
+        85 => 2.00,
+        82 => 2.25,
+        79 => 2.50,
+        76 => 2.75,
+        75 => 3.00,
     ],
 
     // Lowest grade that may be recorded on the percentage scale (DepEd floor).

@@ -135,7 +135,7 @@ class ChangeOfSubjectsTest extends RegistrarTestCase
         $this->assertNotContains('ITCC 001', $codes);
 
         // Error in enrollment: removed completely, but only without grades.
-        app(GradingService::class)->encode($gecc, array_key_first(app(GradingService::class)->periods(Department::College)), '2.00');
+        app(GradingService::class)->encode($gecc, array_key_first(app(GradingService::class)->periods(Department::College)), $this->collegePercent(2.00));
         $this->expectValidation(fn () => $service->drop($this->enrollment, [$gecc->id], 'dropped', 'Wrong subject', null, true), 'subjects');
 
         $this->assertSame(['withdraw', 'restore', 'drop'], SubjectChange::query()->orderBy('id')->pluck('action')->all());

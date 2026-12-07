@@ -65,7 +65,7 @@ class PrerequisiteTest extends RegistrarTestCase
         $enrollment = app(EnrollmentService::class)->enroll($student, $this->firstSem, $this->level('COL1'), $this->bsed->program);
         foreach ($enrollment->subjects()->with('subject')->get() as $es) {
             foreach (['prelim', 'midterm', 'final'] as $p) {
-                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $grades[$es->subject->code]);
+                app(GradingService::class)->encode($es->fresh(['enrollment.gradeLevel', 'grades', 'subject']), $p, $this->collegePercent($grades[$es->subject->code]));
             }
         }
 

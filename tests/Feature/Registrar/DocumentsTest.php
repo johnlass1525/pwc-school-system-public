@@ -51,7 +51,7 @@ class DocumentsTest extends RegistrarTestCase
         $grades = ['GE1' => 1.50, 'PE1' => 2.00, 'NSTP' => 5.00];
         foreach ($enrollment->subjects()->with('subject')->get() as $subject) {
             foreach (['prelim', 'midterm', 'final'] as $p) {
-                app(GradingService::class)->encode($subject, $p, $grades[$subject->subject->code]);
+                app(GradingService::class)->encode($subject, $p, $this->collegePercent($grades[$subject->subject->code]));
             }
         }
 
