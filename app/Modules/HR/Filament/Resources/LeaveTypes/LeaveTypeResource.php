@@ -4,7 +4,6 @@ namespace App\Modules\HR\Filament\Resources\LeaveTypes;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\LeaveType;
-use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -12,14 +11,12 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use UnitEnum;
 
 class LeaveTypeResource extends Resource
 {
@@ -27,11 +24,7 @@ class LeaveTypeResource extends Resource
 
     protected static ?string $model = LeaveType::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSun;
-
-    protected static string|UnitEnum|null $navigationGroup = 'HR setup';
-
-    protected static ?int $navigationSort = 30;
+    protected static bool $shouldRegisterNavigation = false;
 
     public static function form(Schema $schema): Schema
     {
@@ -52,6 +45,7 @@ class LeaveTypeResource extends Resource
             ->columns([
                 TextColumn::make('code')->sortable(),
                 TextColumn::make('name')->searchable(),
+                TextColumn::make('eligible_sex')->label('Employee eligibility')->placeholder('All employees'),
                 TextColumn::make('annual_credits')->label('Days / year')->numeric(1)->placeholder('No limit'),
                 IconColumn::make('is_paid')->label('Paid')->boolean(),
             ])

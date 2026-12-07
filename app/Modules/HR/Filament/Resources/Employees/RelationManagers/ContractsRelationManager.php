@@ -67,15 +67,21 @@ class ContractsRelationManager extends RelationManager
                 Action::make('newContract')
                     ->label('New contract')
                     ->icon(Heroicon::OutlinedPlus)
-                    ->modalDescription('For renewal, regularization, promotion or a pay change. The previous contract is closed the day before this one starts.')
+                    ->modalDescription('Record a first contract, renewal, regularization, promotion or pay change. An overlapping previous contract ends the day before this one starts.')
                     ->schema([
                         Select::make('position_id')->label('Position')
                             ->options(fn () => Position::query()->orderBy('title')->pluck('title', 'id'))
                             ->default(fn () => $this->getOwnerRecord()->position_id)->required(),
                         Select::make('employment_status')->label('Status')->required()
                             ->options(collect(EmploymentStatus::active())->mapWithKeys(fn ($s) => [$s->value => $s->getLabel()])),
-                        DatePicker::make('starts_on')->required()->default(now()),
-                        DatePicker::make('ends_on')->helperText('Leave empty if open-ended.'),
+                        DatePicker::make('starts_on')->required()->default(fn () => $this->getOwnerRecord()->contracts()->exists()
+                            ? today()
+                            : $this->getOwnerRecord()->date_hired),
+                        DatePicker::make('ends_on')->afterOrEqual('starts_on')
+                            ->default(fn (): mixed => $this->getOwnerRecord()->contracts()->exists()
+                                ? null
+                                : $this->getOwnerRecord()->planned_contract_end)
+                            ->helperText('Leave empty if open-ended.'),
                         Select::make('pay_basis')->options(PayBasis::class)->required()
                             ->default(fn () => $this->getOwnerRecord()->currentContract?->pay_basis?->value ?? PayBasis::Monthly->value),
                         TextInput::make('rate')->numeric()->minValue(0)->prefix('₱')->required(),

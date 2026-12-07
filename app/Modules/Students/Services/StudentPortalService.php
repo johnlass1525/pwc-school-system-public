@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Modules\Students\Services;
+
+use App\Modules\Accounting\Services\InstallmentService;
+use App\Modules\Accounting\Services\LedgerService;
+use App\Modules\Faculty\Enums\FacultyPage;
+use App\Modules\Faculty\Models\FacultyAttendance;
+use App\Modules\Faculty\Models\FacultyRecord;
+use App\Modules\HR\Models\BiometricPunch;
+use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\SubjectRemark;
+use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Services\ChecklistService;
+use App\Modules\Registrar\Services\GradeSheetService;
+use App\Modules\Registrar\Services\GradingService;
+use App\Modules\Students\Enums\StudentPortalPage;
+use App\Modules\Students\Models\Student;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+
+class StudentPortalService
+{
+    private ?bool $hasGradeRelease = null;
+
+    public function __construct(
+        private LedgerService $ledger,
+        private InstallmentService $installments,
+        private ChecklistService $checklists,
+        private GradeSheetService $gradeSheets,
+        private GradingService $grading,
+    ) {}
+
+    /**
+     * @param  Collection<int, Enrollment>  $enrollments
+     * @return array<string, mixed>
+     */
+    public function data(StudentPortalPage $screen, Student $student, Collection $enrollments, ?Enrollment $enrollment): array
+    {
+        if ($screen->usesSelectedEnrollment() && $enrollment === null) {
+            return [];
+        }
+
+        return match ($screen) {
+            StudentPortalPage::Enrollment => ['subjects' => $this->subjects($enrollment)],
+            StudentPortalPage::Ledger => $this->ledgerData($student, $enrollment),
+            StudentPortalPage::PeriodicDues => ['dues' => $enrollment->assessment ? $this->installments->schedule($this->ledger->account($enrollment)) : null],
+            StudentPortalPage::Checklist => ['checklist' => $this->checklists->build($student, visibleAttempts: $this->checklistAttempts($enrollments))],
+            StudentPortalPage::ClassAssignment => ['assignments' => $this->assignments($enrollment)],
+            StudentPortalPage::ClassAttendance => ['attendance' => $this->classAttendance($enrollment)],
+            StudentPortalPage::CampusAttendance => ['punches' => BiometricPunch::query()
+                ->whereRelation('enrollment', 'student_id', $student->id)->latest('punched_at')->latest('id')->paginate(25)->withQueryString()],
+            StudentPortalPage::Awards => ['records' => $this->records($student, [FacultyPage::AcademicAchievements, FacultyPage::NonAcademicAchievements])],
+            StudentPortalPage::Fieldwork => ['records' => $this->records($student, [FacultyPage::Fieldwork])],
+            StudentPortalPage::Grades => $this->grades($enrollment),
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private function ledgerData(Student $student, Enrollment $enrollment): array
+    {
+        $opening = $this->ledger->oldAccounts($student, $enrollment->term);
+
+        return [
+            'opening' => $opening,
+            'entries' => $this->ledger->entries($enrollment, $opening),
+            'balance' => $opening + $this->ledger->balance($enrollment),
+        ];
+    }
+
+    /** @return Collection<int, EnrollmentSubject> */
+    private function subjects(Enrollment $enrollment): Collection
+    {
+        $enrollment->loadMissing(['subjects.subject', 'subjects.section']);
+
+        return $enrollment->subjects->reject(fn (EnrollmentSubject $line): bool => $line->isDropped() || $line->dropped_on !== null)
+            ->each(fn (EnrollmentSubject $line): EnrollmentSubject => $line->setRelation('enrollment', $enrollment))->values();
+    }
+
+    /** @return Collection<int, array{line: EnrollmentSubject, meetings: Collection<int, ClassSchedule>}> */
+    private function assignments(Enrollment $enrollment): Collection
+    {
+        $subjects = $this->subjects($enrollment);
+        $meetings = ClassSchedule::query()->with(['instructor', 'room'])
+            ->where('term_id', $enrollment->term_id)
+            ->whereIn('section_id', $subjects->map(fn (EnrollmentSubject $line): ?int => $line->effectiveSectionId())->filter()->unique())
+            ->whereIn('subject_id', $subjects->pluck('subject_id')->unique())
+            ->orderBy('time_from')->get()->groupBy('subject_id');
+
+        return $subjects->map(fn (EnrollmentSubject $line): array => [
+            'line' => $line,
+            'meetings' => $meetings->get($line->subject_id, collect())
+                ->filter(fn (ClassSchedule $class): bool => $class->section_id === $line->effectiveSectionId()
+                    && ($line->part === null || $class->component->value === $line->part)
+                    && ($line->term === null || $class->subject_term === null || $class->subject_term === $line->term)),
+        ]);
+    }
+
+    private function classAttendance(Enrollment $enrollment): LengthAwarePaginator
+    {
+        return FacultyAttendance::query()
+            ->join('enrollment_subjects', 'enrollment_subjects.id', '=', 'faculty_attendance.enrollment_subject_id')
+            ->join('subjects', 'subjects.id', '=', 'enrollment_subjects.subject_id')
+            ->where('enrollment_subjects.enrollment_id', $enrollment->id)
+            ->select('faculty_attendance.*', 'subjects.code', 'subjects.name')
+            ->withCasts(['attendance_date' => 'date'])
+            ->latest('attendance_date')->orderBy('subjects.code')->latest('faculty_attendance.id')->paginate(25)->withQueryString();
+    }
+
+    /**
+     * @param  list<FacultyPage>  $kinds
+     * @return Collection<int, FacultyRecord>
+     */
+    private function records(Student $student, array $kinds): Collection
+    {
+        return FacultyRecord::query()->where('student_id', $student->id)->whereIn('kind', $kinds)
+            ->with('classSchedule.subject')->latest('recorded_on')->latest('id')->get();
+    }
+
+    /** @return array<string, mixed> */
+    private function grades(Enrollment $enrollment): array
+    {
+        $subjects = $this->subjects($enrollment);
+        $released = $this->releasedGrades($enrollment);
+        $byLine = $released->keyBy('line.id');
+
+        return [
+            'periods' => $this->grading->periods($enrollment->gradeLevel->department, $enrollment->term->school_year_id),
+            'grades' => $subjects->map(fn (EnrollmentSubject $line): array => [
+                'subject' => $line->subject,
+                'periods' => $byLine->get($line->id)['grades'] ?? [],
+                'final' => $byLine->get($line->id)['final'] ?? null,
+                'remark' => $byLine->get($line->id)['remark'] ?? null,
+            ]),
+            'hasGrades' => $released->contains(fn (array $row): bool => $row['grades'] !== [] || $row['final'] !== null || $row['remark'] !== null),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Enrollment>  $enrollments
+     * @return Collection<int, EnrollmentSubject>
+     */
+    private function checklistAttempts(Collection $enrollments): Collection
+    {
+        return $enrollments->toBase()->reject(fn (Enrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Withdrawn)
+            ->flatMap(function (Enrollment $enrollment): Collection {
+                $subjects = $this->subjects($enrollment);
+                $released = $this->releasedGrades($enrollment)->keyBy('line.id');
+
+                return $subjects->map(function (EnrollmentSubject $line) use ($released): EnrollmentSubject {
+                    $visible = clone $line;
+                    $result = $released->get($line->id);
+
+                    return $visible->fill(['final_grade' => $result['final'] ?? null, 'remark' => $result['remark'] ?? null])
+                        ->unsetRelation('grades');
+                });
+            });
+    }
+
+    /** @return Collection<int, array{line: EnrollmentSubject, grades: array<string, float>, final: ?float, remark: ?SubjectRemark}> */
+    private function releasedGrades(Enrollment $enrollment): Collection
+    {
+        $this->hasGradeRelease ??= Schema::hasTable('grade_sheets') && Schema::hasTable('grade_releases');
+
+        return $this->hasGradeRelease && $enrollment->status !== EnrollmentStatus::Withdrawn
+            ? $this->gradeSheets->visibleGrades($enrollment)
+            : collect();
+    }
+}

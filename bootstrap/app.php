@@ -12,10 +12,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Staff sign in through the Filament panel.
-        $middleware->redirectGuestsTo('/admin/login');
+        $middleware->redirectGuestsTo(fn (Request $request): string => match (true) {
+            $request->routeIs('student-portal.*') => '/student/login',
+            $request->is('faculty', 'faculty/*') => '/faculty/login',
+            default => '/admin/login',
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['card_code', 'setup_code']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

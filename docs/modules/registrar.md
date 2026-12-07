@@ -70,7 +70,11 @@ Grading periods, weights and passing grade are set per school year on **School Y
 ## Decisions to confirm with the school
 - Preschool uses percentage grades for now. If the school uses descriptive ratings (e.g. B / D / C), that needs its own scale.
 - Section advisers are free text until the HR module has employees.
-- Teachers can encode any section. Restricting them to their own classes needs teacher loads (HR module).
+- The separate Faculty Portal uses the linked employee's instructor assignments to scope class records, attendance, grades, student performance, and referrals. Faculty grade sheets use the same grading rules and audit history as Encode Grades.
+- Faculty Grade Sheets lets instructors choose their section, subject and grading period, see the schedule and roster, and enter or correct a grade from the student's row. Completed enrollments are read-only in the roster.
+- **Grade Sheets Final Report → Print** opens a landscape class grade sheet with each configured period and the recorded final grade, the school year's grade equivalents, signature lines, and Registrar receipt fields.
+- Faculty class selectors and the referral list start on the current School Year and Semester. Changing either filter clears the class and student selections. Assigned Class shows only the teacher's classes in the selected term.
+- Faculty sign in at `/faculty/login` with their Teacher accounts. Class Management includes syllabus, lesson plans, assignments, attendance, grade sheets, and a printable final grade report. Student’s Performance includes an unofficial transcript, curriculum checklist, achievements, and fieldwork/OJT records. Student’s Referral provides referral entry and a list for the teacher's assigned classes.
 
 ## Permissions
 `registrar.view`, `registrar.setup`, `registrar.enroll`, `registrar.grades`, `registrar.verify_grades` (verify, release and modify grades; 2026-12-07).

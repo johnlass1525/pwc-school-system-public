@@ -1,13 +1,60 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
+use App\Modules\Faculty\Http\Controllers\GradeSheetController;
+use App\Modules\HR\Http\Controllers\BiometricKioskController;
+use App\Modules\HR\Http\Controllers\DtrDocumentController;
+use App\Modules\HR\Http\Controllers\EmployeeDocumentController;
+use App\Modules\HR\Http\Controllers\FacultyEvaluationReportController;
+use App\Modules\HR\Http\Controllers\HrReportController;
+use App\Modules\HR\Http\Controllers\StudentEvaluationController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
 use App\Modules\Registrar\Http\Controllers\SchoolFormController;
+use App\Modules\Students\Enums\StudentPortalPage;
+use App\Modules\Students\Http\Controllers\StudentPortalController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
+
+Route::get('faculty/documents/grade-sheet/{classSchedule}', GradeSheetController::class)->whereNumber('classSchedule')
+    ->middleware(['auth:faculty', 'cache.headers:private;no_store'])->name('faculty.documents.grade-sheet');
+
+Route::prefix('biometric-kiosk')->name('biometric-kiosk.')
+    ->middleware('cache.headers:private;no_store')->controller(BiometricKioskController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('/', 'punch')->middleware('throttle:20,1')->name('punch');
+    });
+
+Route::prefix('student/evaluation')->name('student-evaluation.')
+    ->middleware('cache.headers:private;no_store')->controller(StudentEvaluationController::class)->group(function () {
+        Route::get('login', 'login')->name('login');
+        Route::post('login', 'signIn')->middleware('throttle:15,1')->name('sign-in');
+        Route::post('logout', 'logout')->name('logout');
+        Route::get('/', 'index')->name('index');
+        Route::get('{evaluation}', 'show')->whereNumber('evaluation')->name('show');
+        Route::post('{evaluation}', 'submit')->whereNumber('evaluation')->name('submit');
+    });
+
+Route::prefix('student')->name('student-portal.')
+    ->middleware('cache.headers:private;no_store')->controller(StudentPortalController::class)->group(function () {
+        Route::get('login', 'login')->name('login');
+        Route::post('login', 'authenticate')->middleware('throttle:10,1,student-portal-login')->name('authenticate');
+        Route::get('setup', 'setup')->name('setup');
+        Route::get('setup/link/{student}/{token}', 'verifySetupLink')->whereNumber('student')->where('token', '[A-Za-z0-9]{32}')
+            ->middleware('throttle:20,1,student-portal-setup-link')->name('setup-link');
+        Route::post('setup', 'completeSetup')->middleware('throttle:10,1,student-portal-setup')->name('complete-setup');
+
+        Route::middleware(['auth:student', 'auth.session'])->group(function () {
+            Route::get('/', 'show')->name('home');
+            Route::post('logout', 'logout')->name('logout');
+            Route::get('{screen}', 'show')->whereIn('screen', array_column(StudentPortalPage::cases(), 'value'))->name('page');
+        });
+    });
+
+Route::get('admin/faculty-evaluations/{evaluation}/results', [FacultyEvaluationReportController::class, 'show'])
+    ->middleware(['auth', 'cache.headers:private;no_store'])->withTrashed()->name('faculty-evaluation.results');
 
 // Printable PDFs (opened from buttons in the admin panel).
 Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(function () {
@@ -18,6 +65,9 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
     Route::get('enrollment-report/{token}', [EnrollmentReportController::class, 'show'])->whereUuid('token')->name('enrollment-report');
+    Route::get('employee-201/{employee}', [EmployeeDocumentController::class, 'show'])->withTrashed()->name('employee-201');
+    Route::get('dtr/{employee}', [DtrDocumentController::class, 'show'])->withTrashed()->name('dtr');
+    Route::get('hr-reports/{report}', [HrReportController::class, 'show'])->name('hr-report');
     // DepEd school forms (Nursery to Grade 12).
     Route::get('sf1/{section}/{term}', [SchoolFormController::class, 'sf1'])->name('sf1');
     Route::get('sf9/{enrollment}', [SchoolFormController::class, 'sf9'])->name('sf9');

@@ -2,6 +2,7 @@
 
 namespace App\Support\Filament;
 
+use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use Filament\Navigation\NavigationItem;
 use Filament\Support\Icons\Heroicon;
 
@@ -24,6 +25,9 @@ final class SidebarSection
         'Change of Subjects' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedArrowsRightLeft, 'sort' => 80],
         'Statistics' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedChartBar, 'sort' => 85],
         'Reports' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 90],
+        'User Management' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 10],
+        'Set Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 20],
+        'Override Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'sort' => 30],
     ];
 
     /** The dropdown's own menu item; its pages are added under it by Filament (one copy is kept, the rest dropped). */

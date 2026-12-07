@@ -64,7 +64,7 @@ class OtherSchoolFees extends Page
     /** Same access as the cashier's Assessed Fees (Enrollment) page. */
     public static function canAccess(): bool
     {
-        return PageAccess::allows(Payment::class) && (bool) auth()->user()?->can('fees.collect');
+        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('fees.collect');
     }
 
     public function mount(): void

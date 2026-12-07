@@ -29,6 +29,8 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
     /** Never write password hashes or session tokens to the audit log. */
     protected array $auditExclude = ['password', 'remember_token', 'last_login_at'];
 
+    protected string $guard_name = 'web';
+
     protected function casts(): array
     {
         return [
@@ -50,6 +52,15 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
      */
     public function canAccessPanel(Panel $panel): bool
     {
+        if ($panel->getId() === 'faculty') {
+            return $this->canAccessFacultyPortal();
+        }
+
         return $this->is_active !== false && ($this->roles()->exists() || $this->permissions()->exists());
+    }
+
+    public function canAccessFacultyPortal(): bool
+    {
+        return $this->is_active !== false && $this->hasRole('teacher');
     }
 }

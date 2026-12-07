@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Services\DashboardService;
+use App\Support\SchoolTheme;
 use Filament\Widgets\ChartWidget;
 
 class EnrollmentByDepartmentChart extends ChartWidget
@@ -29,12 +30,13 @@ class EnrollmentByDepartmentChart extends ChartWidget
     protected function getData(): array
     {
         $data = app(DashboardService::class)->enrolledByDepartment();
+        $theme = app(SchoolTheme::class);
 
         return [
             'datasets' => [[
                 'label' => 'Enrolled',
                 'data' => array_values($data),
-                'backgroundColor' => ['#eb9cab', '#c9a227', '#a8a29e', '#c03d58', '#6e1d30'],
+                'backgroundColor' => [$theme->shade(300), $theme->accent(), '#a8a29e', $theme->shade(500), $theme->shade(800)],
                 'borderWidth' => 0,
             ]],
             'labels' => array_keys($data),

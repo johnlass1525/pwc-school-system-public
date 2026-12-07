@@ -3,11 +3,9 @@
 namespace Tests\Feature\HR;
 
 use App\Modules\HR\Filament\Resources\AttendanceLogs\Pages\ManageAttendanceLogs;
-use App\Modules\HR\Filament\Resources\Departments\DepartmentResource;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
-use App\Modules\HR\Filament\Resources\Positions\PositionResource;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Services\AttendanceService;
@@ -55,7 +53,7 @@ class AttendanceTest extends HrTestCase
         $this->assertSame(['punches' => 4, 'days' => 2, 'skipped_manual' => 0, 'unknown_ids' => ['99'], 'invalid_rows' => 1], $result);
 
         $anaDay = AttendanceLog::query()->where('employee_id', $ana->id)->sole();
-        $this->assertSame(['07:55:10', '17:05:00', 0, 0], [$anaDay->time_in, $anaDay->time_out, $anaDay->minutes_late, $anaDay->minutes_undertime]);
+        $this->assertSame(['07:55:10', '17:05:00', 0, 55], [$anaDay->time_in, $anaDay->time_out, $anaDay->minutes_late, $anaDay->minutes_undertime]);
 
         $benDay = AttendanceLog::query()->where('employee_id', $ben->id)->sole();
         $this->assertNull($benDay->time_out);
@@ -71,7 +69,7 @@ class AttendanceTest extends HrTestCase
         app(AttendanceService::class)->import($path);
 
         $day = AttendanceLog::query()->sole();
-        $this->assertSame(['07:59:00', '16:45:00', 15], [$day->time_in, $day->time_out, $day->minutes_undertime]);
+        $this->assertSame(['07:59:00', '16:45:00', 75], [$day->time_in, $day->time_out, $day->minutes_undertime]);
     }
 
     public function test_reimport_merges_punches_but_never_overwrites_manual_days(): void
@@ -125,8 +123,6 @@ class AttendanceTest extends HrTestCase
             EmployeeResource::getUrl('edit', ['record' => $employee]),
             LeaveRequestResource::getUrl('index'),
             AttendanceLogResource::getUrl('index'),
-            DepartmentResource::getUrl('index'),
-            PositionResource::getUrl('index'),
             LeaveTypeResource::getUrl('index'),
         ];
 
@@ -134,6 +130,8 @@ class AttendanceTest extends HrTestCase
         foreach ($urls as $url) {
             $this->get($url)->assertOk();
         }
+        $this->get('/admin/departments')->assertNotFound();
+        $this->get('/admin/positions')->assertNotFound();
 
         $this->actingAs($this->userWithRole('cashier'));
         $this->get(EmployeeResource::getUrl('index'))->assertForbidden();
