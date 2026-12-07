@@ -6,6 +6,7 @@
     @php
         $fmtUnits = fn ($u) => rtrim(rtrim(number_format((float) $u, 1), '0'), '.');
         $fmtGrade = fn ($g) => $g === null ? '' : number_format((float) $g, $gradeDecimals ?? 2);
+        $sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forStudent($student);
     @endphp
 
     @include('registrar::pdf.partials.header')
@@ -76,7 +77,7 @@
     <table class="sign">
         <tr>
             <td><span class="line">&nbsp;</span><br><span class="label">Evaluated by</span></td>
-            <td><span class="line">{{ $school['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
+            <td><span class="line">{{ $sign['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
         </tr>
     </table>
 

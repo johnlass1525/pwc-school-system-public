@@ -27,9 +27,10 @@ class CurriculumService
                 'notes' => $data['notes'] ?? "Copied from {$source->code}.",
             ]);
 
-            $source->subjects()->with(['prerequisites', 'options'])->get()->each(function (CurriculumSubject $row) use ($copy) {
-                $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'term', 'subject_id', 'sort_order']));
+            $source->subjects()->with(['prerequisites', 'corequisites', 'options'])->get()->each(function (CurriculumSubject $row) use ($copy) {
+                $new = $copy->subjects()->create($row->only(['grade_level_id', 'term_type', 'term', 'standing_grade_level_id', 'subject_id', 'sort_order']));
                 $new->prerequisites()->sync($row->prerequisites->pluck('id'));
+                $new->corequisites()->sync($row->corequisites->pluck('id'));
                 $new->options()->sync($row->options->pluck('id'));
             });
 

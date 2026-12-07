@@ -6,7 +6,9 @@ use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Subjects\Pages\ManageSubjects;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Services\SubjectEquivalenceService;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -129,6 +131,33 @@ class SubjectResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
+                Action::make('equivalents')
+                    ->label('Equivalents')
+                    ->icon(Heroicon::OutlinedArrowsRightLeft)
+                    ->color('gray')
+                    ->authorize('update')
+                    ->modalHeading(fn (Subject $record) => "Subjects equivalent to {$record->code}")
+                    ->modalDescription('Passing one counts as passing the other, for prerequisites, the curriculum checklist and the subjects still to take (shiftees, students moved to a newer curriculum).')
+                    ->fillForm(fn (Subject $record) => [
+                        'equivalent_ids' => $record->equivalents()->pluck('subjects.id')->all(),
+                        'notes' => $record->equivalents()->first()?->pivot->notes,
+                    ])
+                    ->schema([
+                        Select::make('equivalent_ids')
+                            ->label('Equivalent subjects')
+                            ->multiple()
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search, Subject $record) => Subject::query()
+                                ->whereKeyNot($record->id)
+                                ->where(fn (Builder $q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"))
+                                ->orderBy('code')->limit(50)->get()
+                                ->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"]))
+                            ->getOptionLabelsUsing(fn (array $values) => Subject::query()->whereIn('id', $values)->get()
+                                ->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])->all()),
+                        TextInput::make('notes')->label('Basis')->maxLength(255)->placeholder('e.g. CHED memo, curriculum revision 2024'),
+                    ])
+                    ->action(fn (array $data, Subject $record) => app(SubjectEquivalenceService::class)
+                        ->sync($record, $data['equivalent_ids'] ?? [], $data['notes'] ?? null)),
                 DeleteAction::make(),
                 RestoreAction::make(),
             ]);

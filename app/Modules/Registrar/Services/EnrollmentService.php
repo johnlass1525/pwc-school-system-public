@@ -46,6 +46,22 @@ class EnrollmentService
     }
 
     /**
+     * Regular / Evening (College): a student enrolls in a section of the class of their curriculum.
+     *
+     * @throws ValidationException
+     */
+    public static function checkSectionClass(?Curriculum $curriculum, ?Section $section): void
+    {
+        $class = Section::classFor($curriculum);
+        if (! $section || ! $class || $section->class_schedule === $class) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['section_id' => "{$section->name} is a {$section->class_schedule->getLabel()} section; "
+            ."this student follows the {$class->getLabel()} curriculum. Choose a {$class->getLabel()} section."]);
+    }
+
+    /**
      * Senior High / College: a block-load student enrolls in a block section, an irregular student in a non-block
      * section (user decision 2026-12-03).
      *
@@ -103,6 +119,7 @@ class EnrollmentService
             throw ValidationException::withMessages(['section_id' => 'Choose the section for a block-section enrollment (or enroll as irregular).']);
         }
         $curriculum = $this->resolveCurriculum($student, $level, $program, $curriculum);
+        self::checkSectionClass($curriculum, $section);
 
         if ($subjectIds !== null) {
             return $this->enrollIrregular($student, $term, $level, $program, $section, $curriculum, $subjectIds);
@@ -137,24 +154,45 @@ class EnrollmentService
             // Only subjects the section's class program schedules (any section when none is chosen yet).
             $scheduled = self::requiresSchedule($level) ? self::scheduledSubjectIds($term, $section) : null;
 
-            CurriculumSubject::query()
+            $rows = CurriculumSubject::query()
                 ->for($level, $term->type, $curriculum)
-                ->with(['subject', 'prerequisites'])
+                ->with(['subject', 'prerequisites', 'corequisites', 'standingLevel'])
                 ->get()
-                ->each(function (CurriculumSubject $row) use ($enrollment, $student, $passed, $scheduled) {
+                ->filter(function (CurriculumSubject $row) use ($student, $passed, $scheduled, $level) {
                     if ($scheduled !== null && ! $scheduled->contains($row->subject_id)) {
                         $this->unscheduled[] = $row->subject->code;
 
-                        return;
+                        return false;
                     }
-                    $unmet = $this->prerequisites->unmet($student, $row, $passed);
-                    if ($unmet->isNotEmpty()) {
-                        $this->skipped[$row->subject->code] = PrerequisiteService::codes($unmet);
+                    $missing = $this->prerequisites->missing($student, $row, $passed, $level);
+                    if ($missing !== []) {
+                        $this->skipped[$row->subject->code] = implode(', ', $missing);
 
-                        return;
+                        return false;
                     }
-                    $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id], ['term' => $row->term]);
+
+                    return true;
                 });
+
+            // Co-requisites: a subject stays only when each co-requisite is passed or loaded with it.
+            do {
+                $load = $rows->pluck('subject_id');
+                $before = $rows->count();
+                $rows = $rows->filter(function (CurriculumSubject $row) use ($student, $passed, $level, $load) {
+                    $missing = $this->prerequisites->missing($student, $row, $passed, $level, $load);
+                    if ($missing !== []) {
+                        $this->skipped[$row->subject->code] = implode(', ', $missing);
+
+                        return false;
+                    }
+
+                    return true;
+                });
+            } while ($rows->count() !== $before);
+
+            foreach ($rows as $row) {
+                $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id], ['term' => $row->term]);
+            }
 
             if ($this->unscheduled !== [] && ! $enrollment->subjects()->exists()) {
                 throw ValidationException::withMessages(['section_id' => ($section ? "Section {$section->name} has" : 'No section has')
@@ -192,7 +230,7 @@ class EnrollmentService
         $scheduled = self::requiresSchedule($level?->department ?? $curriculum->department) ? self::scheduledSubjectIds($term, null, false) : null;
 
         return $curriculum->subjects()
-            ->with(['subject', 'gradeLevel', 'prerequisites'])
+            ->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel'])
             ->when($term->type !== \App\Modules\Registrar\Enums\TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
             ->get()
             ->reject(fn (CurriculumSubject $line) => $passed->contains($line->subject_id))
@@ -200,7 +238,7 @@ class EnrollmentService
             ->sortBy(fn (CurriculumSubject $line) => [$line->termRank(), $line->sort_order, $line->id])
             ->map(fn (CurriculumSubject $line) => [
                 'line' => $line,
-                'unmet' => PrerequisiteService::codes($this->prerequisites->unmet($student, $line, $passed)),
+                'unmet' => implode(', ', $this->prerequisites->missing($student, $line, $passed, $level)),
                 'own_level' => $level !== null && $line->grade_level_id === $level->id,
             ])
             ->values();
@@ -243,6 +281,18 @@ class EnrollmentService
                 $problems[] = "{$code} is not offered this semester in the student's curriculum (already passed, or no section has a class schedule for it)";
             } elseif ($offer[$id]['unmet'] !== '') {
                 $problems[] = "{$offer[$id]['line']->subject->code} needs {$offer[$id]['unmet']}";
+            }
+        }
+        if ($problems) {
+            throw ValidationException::withMessages(['subject_ids' => implode('; ', $problems).'.']);
+        }
+
+        // Co-requisites: taken together with the chosen subjects, or passed before.
+        $chosen = collect($subjectIds)->map(fn ($id) => (int) $id);
+        $passed = $this->prerequisites->passedSubjectIds($student);
+        foreach ($chosen as $id) {
+            if ($offer->has($id) && ($missing = $this->prerequisites->missing($student, $offer[$id]['line'], $passed, $level, $chosen)) !== []) {
+                $problems[] = "{$offer[$id]['line']->subject->code} needs ".implode(', ', $missing);
             }
         }
         if ($problems) {
@@ -359,19 +409,19 @@ class EnrollmentService
             throw ValidationException::withMessages(['subject_id' => "{$subject->code} is already in this enrollment."]);
         }
 
-        $unmet = $this->prerequisites->unmetForSubject($enrollment->student, $enrollment->curriculum, $subject);
+        $missing = $this->prerequisites->missingForEnrollment($enrollment, $subject);
         $overrideReason = blank($overrideReason) ? null : trim($overrideReason);
 
-        if ($unmet->isNotEmpty() && ! $overrideReason) {
+        if ($missing !== [] && ! $overrideReason) {
             throw ValidationException::withMessages([
-                'prerequisite_override' => "{$subject->code} requires ".PrerequisiteService::codes($unmet).', not yet passed. Give a reason to override.',
+                'prerequisite_override' => "{$subject->code} requires ".implode(', ', $missing).', not yet met. Give a reason to override.',
             ]);
         }
 
         $enrollment->subjects()->create([
             'subject_id' => $subject->id,
             'term' => $term,
-            'prerequisite_override' => $unmet->isNotEmpty() ? $overrideReason : null,
+            'prerequisite_override' => $missing !== [] ? $overrideReason : null,
         ]);
     }
 

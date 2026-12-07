@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Services;
 
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\ClassComponent;
+use App\Modules\Registrar\Enums\ClassSchedule as ClassScheduleEnum;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
@@ -41,11 +42,14 @@ class ClassScheduleService
     }
 
     /** Find or create a section by name for the semester's school year ("Select/enter new"), block or non-block. */
-    public function sectionFor(Term $term, GradeLevel $level, ?Program $program, string $name, bool $isBlock = true): Section
+    public function sectionFor(Term $term, GradeLevel $level, ?Program $program, string $name, bool $isBlock = true, ?ClassScheduleEnum $class = null): Section
     {
+        // Regular or Evening: the curriculum's class, else the course's (an Evening course has Evening sections).
+        $class ??= $program?->class_schedule === ClassScheduleEnum::Evening ? ClassScheduleEnum::Evening : ClassScheduleEnum::Regular;
+
         return Section::query()->firstOrCreate(
             ['school_year_id' => $term->school_year_id, 'grade_level_id' => $level->id, 'name' => trim($name)],
-            ['program_id' => $program?->id, 'capacity' => 40, 'is_block' => $isBlock],
+            ['program_id' => $program?->id, 'capacity' => 40, 'is_block' => $isBlock, 'class_schedule' => $class],
         );
     }
 
@@ -78,6 +82,7 @@ class ClassScheduleService
             'program_id' => $section->program_id,
             'name' => $section->name,
             'is_block' => $section->is_block,
+            'class_schedule' => $section->class_schedule,
             'adviser_name' => $section->adviser_name,
             'capacity' => $section->capacity,
         ]), true];

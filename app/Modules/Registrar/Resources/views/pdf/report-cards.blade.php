@@ -9,6 +9,7 @@
         $s = $card['student'];
         $decimals = $card['usesPoints'] ? 2 : 0;
         $fmt = fn ($v) => $v === null ? '' : number_format((float) $v, $decimals);
+        $sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forEnrollment($e);
     @endphp
 
     @include('registrar::pdf.partials.header')
@@ -63,6 +64,12 @@
                 <td class="c b">{{ $card['average'] === null ? '' : number_format($card['average'], $decimals) }}</td>
                 <td class="c">{{ $card['descriptor'] }}</td>
             </tr>
+            @if ($card['honor'] ?? null)
+                <tr>
+                    <td class="r b" colspan="{{ count($card['periods']) + ($card['usesPoints'] ? 2 : 1) + ($card['showTerm'] ? 1 : 0) }}">Academic Honor</td>
+                    <td class="c b" colspan="2">{{ $card['honor'] }}</td>
+                </tr>
+            @endif
         </tbody>
     </table>
 
@@ -87,10 +94,10 @@
 
     <table class="sign">
         <tr>
-            <td><span class="line">{{ $card['usesPoints'] ? $school['registrar_name'] : ($e->section?->adviser_name ?: ' ') }}</span><br>
+            <td><span class="line">{{ $card['usesPoints'] ? ($sign['registrar_name'] ?: ' ') : ($e->section?->adviser_name ?: ' ') }}</span><br>
                 <span class="label">{{ $card['usesPoints'] ? 'Registrar' : 'Class Adviser' }}</span></td>
-            <td><span class="line">{{ $school['principal_name'] ?: ' ' }}</span><br>
-                <span class="label">{{ $card['usesPoints'] ? 'Dean / College Head' : 'Principal' }}</span></td>
+            <td><span class="line">{{ $sign['head_name'] ?: ' ' }}</span><br>
+                <span class="label">{{ $sign['head_title'] }}</span></td>
         </tr>
     </table>
 

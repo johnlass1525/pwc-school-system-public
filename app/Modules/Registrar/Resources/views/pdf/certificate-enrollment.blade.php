@@ -27,10 +27,11 @@
         <p>Issued this {{ $issuance->issued_at->format('jS') }} day of {{ $issuance->issued_at->format('F Y') }}.</p>
     </div>
 
+    @php($sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forEnrollment($enrollment))
     <table class="sign">
         <tr>
             <td>&nbsp;</td>
-            <td><span class="line">{{ $school['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
+            <td><span class="line">{{ $sign['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
         </tr>
     </table>
 @endsection

@@ -11,6 +11,7 @@
     @php
         $latest = $student->enrollments()->with(['term.schoolYear', 'gradeLevel'])->get()
             ->sortByDesc(fn ($e) => [$e->term->schoolYear->starts_on->timestamp, $e->term_id])->first();
+        $sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forStudent($student);
     @endphp
 
     <div class="cert-body">
@@ -42,8 +43,8 @@
 
     <table class="sign">
         <tr>
-            <td><span class="line">{{ $school['principal_name'] ?: ' ' }}</span><br><span class="label">Principal / Guidance Head</span></td>
-            <td><span class="line">{{ $school['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
+            <td><span class="line">{{ $sign['head_name'] ?: ' ' }}</span><br><span class="label">{{ $sign['head_title'] }}</span></td>
+            <td><span class="line">{{ $sign['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
         </tr>
     </table>
 @endsection

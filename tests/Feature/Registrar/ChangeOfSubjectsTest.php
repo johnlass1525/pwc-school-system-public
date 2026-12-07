@@ -90,6 +90,31 @@ class ChangeOfSubjectsTest extends RegistrarTestCase
         $this->assertSame(['add', $this->bsaSection->id], [$log->action, $log->section_id]);
     }
 
+    public function test_a_full_class_takes_no_more_students(): void
+    {
+        $service = app(ChangeOfSubjectsService::class);
+        $service->overrideMaxUnits($this->enrollment, 9, null, 'Dean, College of IT', '2026-11-27');
+        \App\Modules\Registrar\Models\ClassSchedule::query()->where('section_id', $this->bsaSection->id)->update(['days' => ['SAT']]);
+
+        // One BSA student already takes AECC 016 in BSA2A, which holds one student.
+        $bsaStudent = Student::factory()->create(['curriculum_id' => $this->bsa->id]);
+        app(EnrollmentService::class)->enroll($bsaStudent, $this->firstSem, $this->level('COL2'), $this->bsa->program, $this->bsaSection);
+        $this->bsaSection->update(['capacity' => 1]);
+        $this->assertSame(1, $service->classSize($this->firstSem->id, $this->bsaSection->id, $this->aecc()->id));
+
+        $this->expectValidation(fn () => $service->add($this->enrollment->refresh(), $this->aecc(), $this->bsaSection, 'Back subject from BSA'), 'section_id');
+
+        // A seat opens up: the class has room again.
+        $this->bsaSection->update(['capacity' => 2]);
+        $service->add($this->enrollment, $this->aecc(), $this->bsaSection, 'Back subject from BSA');
+        $this->assertSame(2, $service->classSize($this->firstSem->id, $this->bsaSection->id, $this->aecc()->id));
+
+        // Dropped students free their seat.
+        $line = $this->enrollment->subjects()->where('subject_id', $this->aecc()->id)->sole();
+        $service->drop($this->enrollment, [$line->id], 'dropped', 'Changed mind');
+        $this->assertSame(1, $service->classSize($this->firstSem->id, $this->bsaSection->id, $this->aecc()->id));
+    }
+
     public function test_drop_withdraw_remove_and_restore(): void
     {
         $service = app(ChangeOfSubjectsService::class);

@@ -13,6 +13,8 @@ use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Enums\ClassSchedule;
+use App\Modules\Registrar\Enums\Department;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -68,6 +70,13 @@ class SectionResource extends Resource
                         ->where('department', GradeLevel::find($get('grade_level_id'))?->department)
                         ->pluck('code', 'id'))
                     ->visible(fn (Get $get) => (bool) GradeLevel::find($get('grade_level_id'))?->department->requiresProgram()),
+                Select::make('class_schedule')
+                    ->label('Class')
+                    ->options(ClassSchedule::optionsFor(Department::College))
+                    ->default(ClassSchedule::Regular->value)
+                    ->required()
+                    ->helperText('Evening students enroll in Evening sections.')
+                    ->visible(fn (Get $get) => GradeLevel::find($get('grade_level_id'))?->department === Department::College),
                 TextInput::make('name')->required()->maxLength(50)->placeholder('Rizal, A, BSEd 1-A'),
                 Toggle::make('is_block')
                     ->label('Block section')
@@ -88,6 +97,8 @@ class SectionResource extends Resource
                 TextEntry::make('gradeLevel.name')->label('Grade level'),
                 TextEntry::make('program.code')->label('Program / strand')->placeholder('-'),
                 TextEntry::make('is_block')->label('Type')->formatStateUsing(fn ($state, Section $record) => $record->typeLabel())->badge(),
+                TextEntry::make('class_schedule')->label('Class')->badge()
+                    ->visible(fn (Section $record) => $record->gradeLevel?->department === Department::College),
                 TextEntry::make('adviser_name')->label('Adviser')->placeholder('-'),
             ]);
     }
@@ -104,6 +115,9 @@ class SectionResource extends Resource
                 TextColumn::make('is_block')->label('Type')->badge()
                     ->formatStateUsing(fn ($state, Section $record) => $record->typeLabel())
                     ->color(fn ($state) => $state ? 'success' : 'warning'),
+                TextColumn::make('class_schedule')->label('Class')->badge()
+                    ->formatStateUsing(fn ($state, Section $record) => $record->gradeLevel?->department === Department::College ? $state->getLabel() : '-')
+                    ->color(fn ($state) => $state === ClassSchedule::Evening ? 'info' : 'gray'),
                 TextColumn::make('program.code')->label('Program')->placeholder('-'),
                 TextColumn::make('adviser_name')->label('Adviser')->placeholder('-')->searchable(),
                 TextColumn::make('enrolled_count')
@@ -121,6 +135,7 @@ class SectionResource extends Resource
                     ->label('Grade level')
                     ->options(GradeLevel::query()->orderBy('sort_order')->pluck('name', 'id')),
                 SelectFilter::make('is_block')->label('Type')->options([1 => 'Block', 0 => 'Non-block']),
+                SelectFilter::make('class_schedule')->label('Class (College)')->options(ClassSchedule::optionsFor(Department::College)),
             ])
             ->recordActions([
                 ViewAction::make()->label('Class list'),

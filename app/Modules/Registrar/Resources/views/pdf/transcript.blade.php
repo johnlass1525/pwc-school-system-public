@@ -81,10 +81,11 @@
         Nothing follows.
     </p>
 
+    @php($sign = app(\App\Modules\Registrar\Services\SignatoryService::class)->forStudent($student))
     <table class="sign">
         <tr>
             <td>&nbsp;</td>
-            <td><span class="line">{{ $school['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
+            <td><span class="line">{{ $sign['registrar_name'] ?: ' ' }}</span><br><span class="label">Registrar</span></td>
         </tr>
     </table>
 @endsection

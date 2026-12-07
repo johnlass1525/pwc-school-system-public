@@ -46,11 +46,13 @@ class ChecklistService
         $passed = $this->prerequisites->passedSubjectIds($student);
 
         $rows = $curriculum
-            ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites', 'options'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
+            ? $curriculum->subjects()->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel', 'options'])->get()->sortBy(fn ($r) => [$r->termRank(), $r->sort_order, $r->id])
             : collect();
 
         // Attempts of the subject itself plus, for an elective slot, of any of its options.
+        // Equivalent subjects count too (shiftees, students moved to a newer curriculum).
         $attemptsFor = fn (CurriculumSubject $r) => collect([$r->subject_id, ...$r->options->pluck('id')])
+            ->pipe(fn (Collection $ids) => $ids->merge($this->prerequisites->equivalentIds($ids))->unique())
             ->flatMap(fn ($id) => $taken->get($id, collect()))
             ->sortBy(fn (EnrollmentSubject $s) => [$s->enrollment->term->schoolYear->starts_on->timestamp, $s->enrollment->term_id])
             ->values();
@@ -94,13 +96,13 @@ class ChecklistService
     private function row(CurriculumSubject $r, ?Collection $attempts, Collection $passed, Student $student): array
     {
         $summary = $attempts ? $this->attemptSummary($attempts) : null;
-        $unmet = $this->prerequisites->unmet($student, $r, $passed);
+        $missing = $this->prerequisites->missing($student, $r, $passed);
 
         return [
             'code' => $r->subject->code,
             'name' => $r->subject->name,
             'units' => (float) $r->subject->units,
-            'prerequisites' => $r->prerequisiteCodes(),
+            'prerequisites' => $r->requirementText(),
             'status' => $summary['status'] ?? self::NOT_TAKEN,
             'grade' => $summary['grade'] ?? null,
             'term' => $summary['term'] ?? null,
@@ -108,7 +110,7 @@ class ChecklistService
             // For an elective slot: the option actually taken, e.g. "GEEL 001 Gender and Society".
             'taken_as' => ($summary && $summary['code'] !== $r->subject->code) ? "{$summary['code']} {$summary['name']}" : null,
             // Only matters for subjects still to be taken.
-            'unmet' => ($summary['status'] ?? self::NOT_TAKEN) === self::PASSED ? '' : PrerequisiteService::codes($unmet),
+            'unmet' => ($summary['status'] ?? self::NOT_TAKEN) === self::PASSED ? '' : implode(', ', $missing),
         ];
     }
 

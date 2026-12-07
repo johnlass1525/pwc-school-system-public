@@ -22,7 +22,7 @@ class ProspectusService
         $curriculum->loadMissing('program');
 
         $rows = $curriculum->subjects()
-            ->with(['subject', 'gradeLevel', 'prerequisites', 'options'])
+            ->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel', 'options'])
             ->get()
             ->sortBy(fn (CurriculumSubject $r) => [$r->termRank(), $r->sort_order, $r->id]);
 
@@ -74,7 +74,7 @@ class ProspectusService
             'lab_hours' => (float) $r->subject->lab_hours,
             'lec_units' => (float) $r->subject->lec_units,
             'lab_units' => (float) $r->subject->lab_units,
-            'prerequisites' => $r->prerequisiteCodes(),
+            'prerequisites' => $r->requirementText(),
         ])->values();
 
         return [

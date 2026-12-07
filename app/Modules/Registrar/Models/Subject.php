@@ -6,6 +6,7 @@ use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Policies\SetupPolicy;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[UsePolicy(SetupPolicy::class)]
@@ -44,5 +45,13 @@ class Subject extends Model
                 $subject->lec_units = $subject->units;
             }
         });
+    }
+
+    /** Subjects that count as this one when passed (and the other way round). */
+    public function equivalents(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'subject_equivalents', 'subject_id', 'equivalent_subject_id')
+            ->withPivot('notes')
+            ->withTimestamps();
     }
 }

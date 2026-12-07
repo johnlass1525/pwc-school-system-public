@@ -5,14 +5,18 @@ namespace App\Modules\Registrar\Services;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
+use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\SubjectEquivalent;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Collection;
 
 /**
- * A prerequisite is met when the student has a Passed grade in it, in any enrollment.
- * Failed, INC, dropped or still in progress does not count.
+ * A prerequisite is met when the student has a Passed grade in it, or in an equivalent subject, in any enrollment.
+ * Failed, INC, dropped or still in progress does not count. Curriculum subjects may also need a year standing
+ * ("3rd Year standing") and co-requisites taken in the same term.
  */
 class PrerequisiteService
 {
@@ -31,6 +35,9 @@ class PrerequisiteService
             ->unique()
             ->values();
 
+        // A passed subject also passes its equivalents.
+        $passed = $passed->merge($this->equivalentIds($passed))->unique()->values();
+
         if ($student->curriculum_id) {
             $slots = CurriculumSubject::query()
                 ->where('curriculum_id', $student->curriculum_id)
@@ -42,6 +49,65 @@ class PrerequisiteService
         return $passed;
     }
 
+    /**
+     * Subjects equivalent to any of the given ones.
+     *
+     * @param  Collection<int, int>  $subjectIds
+     * @return Collection<int, int>
+     */
+    public function equivalentIds(Collection $subjectIds): Collection
+    {
+        if ($subjectIds->isEmpty()) {
+            return collect();
+        }
+
+        return SubjectEquivalent::query()->whereIn('subject_id', $subjectIds)->pluck('equivalent_subject_id')->unique()->values();
+    }
+
+    /**
+     * What the student still lacks for a curriculum subject: prerequisites not passed, the year standing when the
+     * student's year level is lower, and (when $load is given) co-requisites neither passed nor in that load.
+     *
+     * @param  Collection<int, int>|null  $passed  pass in passedSubjectIds() when checking many subjects
+     * @param  GradeLevel|null  $level  the student's year level for this term (default: their current standing)
+     * @param  Collection<int, int>|null  $load  subject ids taken in the same term; null = co-requisites not checked
+     * @return array<int, string> e.g. ["ITCC 002", "co-requisite ITCC 003L", "3rd Year standing"]
+     */
+    public function missing(Student $student, CurriculumSubject $row, ?Collection $passed = null, ?GradeLevel $level = null, ?Collection $load = null): array
+    {
+        $passed ??= $this->passedSubjectIds($student);
+        $missing = $this->unmet($student, $row, $passed)->pluck('code')->all();
+
+        if ($load !== null) {
+            foreach ($row->corequisites as $coreq) {
+                if (! $passed->contains($coreq->id) && ! $load->contains($coreq->id)) {
+                    $missing[] = "co-requisite {$coreq->code}";
+                }
+            }
+        }
+
+        $standing = $row->standing_grade_level_id ? $row->standingLevel : null;
+        $level ??= $student->gradeLevel;
+        if ($standing && (! $level || $level->sort_order < $standing->sort_order)) {
+            $missing[] = "{$standing->name} standing";
+        }
+
+        return $missing;
+    }
+
+    /** What the student lacks to add a subject to an enrollment: as missing(), with the enrollment's load. */
+    public function missingForEnrollment(Enrollment $enrollment, Subject $subject): array
+    {
+        $row = $this->curriculumLine($enrollment->curriculum, $subject);
+        if (! $row) {
+            return [];
+        }
+
+        $load = $enrollment->subjects()->get()->reject->isDropped()->pluck('subject_id');
+
+        return $this->missing($enrollment->student, $row, null, $enrollment->gradeLevel, $load);
+    }
+
     /** The curriculum line for a subject, or for the elective slot it is an option of. */
     public function curriculumLine(?Curriculum $curriculum, Subject $subject): ?CurriculumSubject
     {
@@ -49,8 +115,10 @@ class PrerequisiteService
             return null;
         }
 
-        return $curriculum->subjects()->with('prerequisites')->where('subject_id', $subject->id)->first()
-            ?? $curriculum->subjects()->with('prerequisites')->whereHas('options', fn ($q) => $q->where('subjects.id', $subject->id))->first();
+        $with = ['prerequisites', 'corequisites', 'standingLevel'];
+
+        return $curriculum->subjects()->with($with)->where('subject_id', $subject->id)->first()
+            ?? $curriculum->subjects()->with($with)->whereHas('options', fn ($q) => $q->where('subjects.id', $subject->id))->first();
     }
 
     /**

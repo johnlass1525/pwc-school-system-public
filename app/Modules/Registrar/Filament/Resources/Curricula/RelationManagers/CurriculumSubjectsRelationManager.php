@@ -151,6 +151,25 @@ class CurriculumSubjectsRelationManager extends RelationManager
                     }
                 })
                 ->helperText('Only subjects from earlier terms are listed.'),
+            Select::make('corequisites')
+                ->label('Co-requisite')
+                ->multiple()
+                ->relationship(
+                    'corequisites',
+                    'code',
+                    modifyQueryUsing: fn (Builder $query, Get $get) => $query
+                        ->whereIn('subjects.id', $this->curriculum()->subjects()->pluck('subject_id'))
+                        ->whereKeyNot($get('subject_id') ?? 0),
+                )
+                ->getOptionLabelFromRecordUsing(fn (Subject $record) => "{$record->code} - {$record->name}")
+                ->preload()
+                ->helperText('Taken in the same term (or passed before), e.g. a laboratory with its lecture.'),
+            Select::make('standing_grade_level_id')
+                ->label('Year standing')
+                ->placeholder('None')
+                ->options(fn () => GradeLevel::query()->where('department', $this->curriculum()->department)->orderBy('sort_order')
+                    ->pluck('name', 'id'))
+                ->helperText('Only for students at this year level or higher, e.g. 3rd Year standing for a practicum.'),
             Select::make('options')
                 ->label('Elective options')
                 ->multiple()
@@ -204,7 +223,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
             ->heading(fn () => 'CURRICULUM CREATED FOR CY ('.($c->curriculum_year ?? '-').
                 (($y = $this->filterValue('grade_level_id')) ? ', '.mb_strtoupper($this->yearOptions()[$y] ?? '') : '').
                 (($t = $this->filterValue('term_type')) ? ', '.mb_strtoupper($this->termOptions()[$t] ?? '') : '').')')
-            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel', 'prerequisites', 'options'])
+            ->modifyQueryUsing(fn ($query) => $query->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel', 'options'])
                 ->join('grade_levels', 'grade_levels.id', '=', 'curriculum_subjects.grade_level_id')
                 ->select('curriculum_subjects.*')
                 ->orderBy('grade_levels.sort_order')
@@ -233,6 +252,8 @@ class CurriculumSubjectsRelationManager extends RelationManager
                 TextColumn::make('lec_lab_hours')->label('Lec/Lab hour')->state($hours),
                 TextColumn::make('lec_lab_units')->label('Lec/Lab unit')->state($units),
                 TextColumn::make('prerequisites.code')->label('Pre-requisite')->badge()->color('gray')->placeholder('-'),
+                TextColumn::make('corequisites.code')->label('Co-requisite')->badge()->color('gray')->placeholder('-')->toggleable(),
+                TextColumn::make('standingLevel.name')->label('Standing')->placeholder('-')->toggleable(),
                 TextColumn::make('options.code')->label('Elective options')->badge()->color('info')->placeholder('-')->toggleable(),
             ])
             ->filters([

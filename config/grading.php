@@ -42,4 +42,14 @@ return [
         75 => 'Fairly Satisfactory',
         0 => 'Did Not Meet Expectations',
     ],
+
+    // Academic honors on the report card (DepEd Order No. 36, s. 2016): general average from => honor, for the
+    // departments listed, when no subject is failed. College honors (Dean's list, Latin honors) follow the school's
+    // own rules and are not set here yet.
+    'honors' => [
+        98 => 'With Highest Honors',
+        95 => 'With High Honors',
+        90 => 'With Honors',
+    ],
+    'honors_departments' => ['elementary', 'junior_high', 'senior_high'],
 ];

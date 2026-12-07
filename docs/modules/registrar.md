@@ -158,18 +158,24 @@ Roles: registrar = all (plus students.*); teacher = view + grades; cashier, acco
 - PDFs open in a new tab at `/admin/documents/...` (login required). If the browser blocks the pop-up, use the "Open PDF" link in the notification.
 - **Report card**: grades per period, final grade, remarks, general average (whole number, DepEd) with descriptor and the descriptor table. Shows no average until every subject has a final grade.
 - **Transcript**: every enrollment term by term. College terms show units, term GWA, total units earned (passed subjects) and overall GWA (unit-weighted; INC/DRP and ungraded subjects excluded). Ends with "Nothing follows".
-- School name, address, contact, DepEd school ID, registrar and principal names, and paper size come from `.env` (`SCHOOL_*`). The logo is `public/images/school-logo.png` when that file exists.
+- School name, address, contact, DepEd school ID and paper size come from `.env` (`SCHOOL_*`). Signatories come from **School Years → Signatories** (see below); blank names fall back to the `.env` registrar and principal names. The logo is `public/images/school-logo.png` when that file exists.
 - Certificate wording is standard boilerplate; edit the Blade templates to match the school's official wording.
 
 ## Loaded curricula
 - **BSIT Regular and Evening 2020-2021** (from BSIT.pdf and BSIT (EVENING).pdf; 61 subjects, 182 units each; Regular 4 years on course BSIT, Evening 5 years on BSIT - EP; GE Elective 1 and 2 options): `php artisan db:seed --class=BsitCurricula20202021Seeder`. Data in `database/data/curricula/bsit-2020-2021.csv` and `bsit-ep-2020-2021.csv`. These replaced the 2021-2022 BSIT curricula on 2026-12-04, when the old BSIT courses, their fees, sections, schedules and sample enrollments were deleted.
 - Both are safe to re-run. Subject groups were set from the code prefix; adjust under Subjects if needed.
-- To add another course from its prospectus: copy one of these seeders (they extend `Database\Seeders\Curricula\CurriculumDataSeeder`) and replace the subject list.
+- To add another course from its printed curriculum: save it as a CSV in `database/data/curricula` and add it to a seeder that calls `CurriculumImportService` (see `BsitCurricula20202021Seeder` or `CollegeBusinessCurriculaSeeder`).
+
+## Registrar rules added 2026-12-07
+- **Class size on Change of Subjects**: adding a subject or changing its schedule refuses when the class (students taking that subject in that section this term, dropped excluded) has reached the section capacity: "ITCC 001 in BSIT 1-A is full (40 students). Choose another section." The section row is locked while checking (`ChangeOfSubjectsService::classSize`, `ensureSeat`).
+- **Regular / Evening sections**: `sections.class_schedule` (Regular or Evening, College only; Basic Education and Senior High sections stay Regular). Sections of Evening courses were set to Evening by the migration. An Evening curriculum's student can only be placed in an Evening section and a Regular one in a Regular section (`EnrollmentService::checkSectionClass`); the section dropdowns on Enrollment, Change section and Class Programs list only sections of the curriculum's class, and Class Programs creates new sections with that class. Sections screen: Class field, column and filter.
+- **Signatories per department** (`department_signatories`, audited): **School Years → Signatories** (needs registrar.setup) sets, for Nursery/Kinder, Elementary, Junior High, Senior High and College, the head's title (Principal / Dean) and name and the registrar's name. Certificates, checklist, report cards and the transcript sign with the student's department (from the enrollment, or the student's latest one) (`SignatoryService`).
+- **Honors on report cards** (Elementary, Junior High, Senior High): general average 98+ With Highest Honors, 95+ With High Honors, 90+ With Honors, none if any subject is failed (`config/grading.php` `honors`, `GradingService::honor`). Shown as "Academic Honor" on the report card. College Latin honors wait for the school's rules.
+- **Year standing** on a curriculum subject (e.g. Practicum: 3rd Year standing): the subject is left off the block load of a student below that year level and isn't offered to irregular students below it; adding it later needs an override reason.
+- **Co-requisites** on a curriculum subject (e.g. a laboratory with its lecture): taken in the same term or passed before. On the block load, a subject whose co-requisite is left out (e.g. for a prerequisite) is left out too; irregular enrollment refuses a subject chosen without its co-requisite. Set on the curriculum builder (Co-requisite and Year standing fields); duplicated curricula copy both. The prospectus and checklist show them after the prerequisites ("Co-req: ITCC 001", "3rd Year College standing").
+- **Subject equivalents** (`subject_equivalents`, audited, stored both ways): **Subjects → Equivalents** sets the subjects equivalent to one, with the basis (e.g. CHED memo). Passing either counts as passing the other for prerequisites, the curriculum checklist (shows "taken as") and the subjects still to take, for shiftees and students moved to a newer curriculum (`SubjectEquivalenceService`, `PrerequisiteService::missing`).
 
 ## Not done yet
-- No printable class schedule per section / student yet. Adding subjects doesn't check section capacity yet.
-- Sections and enrollment don't yet distinguish Regular vs Evening sections (the curriculum does).
-- Year-standing requirements (e.g. "3rd year standing"), co-requisites, and subject equivalencies between curricula (shiftees, transferee crediting).
 - Official DepEd forms (SF1, SF9, SF10) in their exact layouts; the current ones are SF-style.
-- Signatory names come from `.env`; per-department signatories (e.g. college dean vs. basic ed principal) need settings.
-- Honors (with honors / with high honors) on report cards.
+- College Latin honors (cum laude etc.) and the dean's list: waiting for the school's rules.
+- Grade 12 curricula and the remaining college curricula: waiting for the PDFs.

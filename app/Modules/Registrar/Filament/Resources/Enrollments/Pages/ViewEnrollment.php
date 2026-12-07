@@ -66,6 +66,8 @@ class ViewEnrollment extends ViewRecord
                             // Senior High / College: block sections for a block load, non-block for irregular students.
                             ->when((bool) $this->record->gradeLevel?->department->requiresProgram(),
                                 fn (Builder $q) => $q->where('is_block', $this->record->load_type !== \App\Modules\Registrar\Enums\LoadType::Irregular))
+                            // College: Regular or Evening sections, as the enrollment's curriculum.
+                            ->forClassOf($this->record->curriculum)
                             ->pluck('name', 'id')),
                 ])
                 ->action(function (array $data) {

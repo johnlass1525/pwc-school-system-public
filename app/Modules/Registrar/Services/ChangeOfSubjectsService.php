@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Services;
 
+use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Models\ClassSchedule;
@@ -150,6 +151,40 @@ class ChangeOfSubjectsService
     }
 
     /**
+     * Students taking a subject in a section this semester (enrolled, not dropped or withdrawn): those of the section
+     * itself and those who take the subject there from another section.
+     */
+    public function classSize(int $termId, int $sectionId, int $subjectId): int
+    {
+        return EnrollmentSubject::query()
+            ->where('subject_id', $subjectId)
+            ->where(fn ($q) => $q->whereNull('remark')->orWhereNotIn('remark', SubjectRemark::dropped()))
+            ->whereHas('enrollment', fn ($q) => $q->where('term_id', $termId)->where('status', EnrollmentStatus::Enrolled))
+            ->where(fn ($q) => $q->where('section_id', $sectionId)
+                ->orWhere(fn ($q) => $q->whereNull('section_id')->whereHas('enrollment', fn ($e) => $e->where('section_id', $sectionId))))
+            ->count();
+    }
+
+    /**
+     * Refuse a seat in a class that already has as many students as its section's capacity (Senior High / College
+     * classes with a schedule; locks the section row so two registrars can't take the last seat together).
+     *
+     * @throws ValidationException
+     */
+    private function ensureSeat(Enrollment $enrollment, Subject $subject, ?int $sectionId): void
+    {
+        $sectionId ??= $enrollment->section_id;
+        if (! $sectionId || $this->schedules($enrollment, $subject, $sectionId)->isEmpty()) {
+            return;
+        }
+
+        $section = Section::query()->whereKey($sectionId)->lockForUpdate()->first();
+        if ($section?->capacity && $this->classSize($enrollment->term_id, $section->id, $subject->id) >= $section->capacity) {
+            throw ValidationException::withMessages(['section_id' => "{$subject->code} in {$section->name} is full ({$section->capacity} students). Choose another section."]);
+        }
+    }
+
+    /**
      * Classes of the new subject that overlap the student's other classes this semester.
      *
      * @return array<int, string>
@@ -280,6 +315,7 @@ class ChangeOfSubjectsService
         $sectionId = $sectionId && $sectionId !== $enrollment->section_id ? $sectionId : null;
 
         return DB::transaction(function () use ($enrollment, $subject, $sectionId, $reason, $approvedOn, $prerequisiteOverride, $existing, $term) {
+            $this->ensureSeat($enrollment, $subject, $sectionId);
             if ($existing) {
                 // Taking back a dropped subject.
                 $existing->update(['remark' => null, 'hide_on_records' => false, 'dropped_on' => null, 'drop_reason' => null, 'section_id' => $sectionId]);
@@ -382,6 +418,7 @@ class ChangeOfSubjectsService
         }
 
         return DB::transaction(function () use ($line, $section, $enrollment, $meetings, $reason, $approvedOn) {
+            $this->ensureSeat($enrollment, $line->subject, $section->id);
             $line->update([
                 'section_id' => $section->id === $enrollment->section_id ? null : $section->id,
                 'term' => $meetings->first()->subject_term ?? $line->term,

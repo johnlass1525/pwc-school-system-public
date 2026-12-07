@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 #[UsePolicy(SetupPolicy::class)]
 class CurriculumSubject extends Model
 {
-    protected $fillable = ['curriculum_id', 'grade_level_id', 'term_type', 'term', 'subject_id', 'sort_order'];
+    protected $fillable = ['curriculum_id', 'grade_level_id', 'term_type', 'term', 'standing_grade_level_id', 'subject_id', 'sort_order'];
 
     protected function casts(): array
     {
@@ -61,6 +61,35 @@ class CurriculumSubject extends Model
         return $this->belongsToMany(Subject::class, 'curriculum_subject_prerequisites')
             ->withPivot('id') // pivot id = order entered; see prerequisiteCodes()
             ->withTimestamps();
+    }
+
+    /** Year level a student must have reached to take the subject ("3rd year standing"), if any. */
+    public function standingLevel(): BelongsTo
+    {
+        return $this->belongsTo(GradeLevel::class, 'standing_grade_level_id');
+    }
+
+    /** Subjects taken in the same term as this one (or passed before). */
+    public function corequisites(): BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'curriculum_subject_corequisites')
+            ->withPivot('id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Pre-requisite column of the prospectus: prerequisites, then "Co-req: ..." and "3rd Year standing" when set.
+     */
+    public function requirementText(): string
+    {
+        $coreqs = $this->relationLoaded('corequisites') ? $this->corequisites : $this->corequisites()->get();
+        $standing = $this->standing_grade_level_id ? ($this->standingLevel?->name.' standing') : null;
+
+        return collect([
+            $this->prerequisiteCodes(),
+            $coreqs->isNotEmpty() ? 'Co-req: '.$coreqs->sortBy('pivot.id')->pluck('code')->implode(', ') : null,
+            $standing,
+        ])->filter()->implode('; ');
     }
 
     /** Subjects that may be taken in place of this one (options of an elective slot). */

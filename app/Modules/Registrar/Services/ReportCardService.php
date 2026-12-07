@@ -46,6 +46,8 @@ class ReportCardService
             'averageLabel' => $department->usesPointScale() ? 'General Weighted Average' : 'General Average',
             'descriptor' => ($average !== null && ! $department->usesPointScale()) ? $this->grading->descriptor($average) : null,
             'descriptors' => $department->usesPointScale() ? [] : config('grading.descriptors'),
+            'honor' => $this->grading->honor($average, $department,
+                $enrollment->subjects->contains(fn (EnrollmentSubject $s) => $s->remark === \App\Modules\Registrar\Enums\SubjectRemark::Failed)),
         ];
     }
 

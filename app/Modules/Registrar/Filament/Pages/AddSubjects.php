@@ -145,7 +145,7 @@ class AddSubjects extends Page implements HasTable
             $e = $this->enrollment();
             $s = $this->subject($get);
 
-            return $e && $s ? PrerequisiteService::codes(app(PrerequisiteService::class)->unmetForSubject($e->student, $e->curriculum, $s)) : '';
+            return $e && $s ? implode(', ', app(PrerequisiteService::class)->missingForEnrollment($e, $s)) : '';
         });
     }
 

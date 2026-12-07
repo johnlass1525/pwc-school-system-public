@@ -377,7 +377,10 @@ class ClassPrograms extends Page implements HasTable
                             // school year when its first schedule is added.
                             ->options(fn (Get $get) => ($term = $this->term($get)) && $this->field($get, 'grade_level_id')
                                 ? app(ClassScheduleService::class)->reusableSections($term, (int) $this->field($get, 'grade_level_id'), ($p = $this->field($get, 'program_id')) ? (int) $p : null)
-                                    ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->typeLabel()})"
+                                    // College: Regular or Evening sections, as the chosen curriculum.
+                                    ->filter(fn (Section $s) => ! ($class = Section::classFor(Curriculum::find($this->field($get, 'curriculum_id'))))
+                                        || $s->class_schedule === $class)
+                                    ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->typeLabel()}{$s->classSuffix()})"
                                         .($s->school_year_id !== $term->school_year_id ? " · from {$s->schoolYear?->name}" : '')])
                                 : [])
                             ->helperText('Sections of every school year are listed. One from another year is reused for this school year when you add a schedule.')
@@ -492,7 +495,8 @@ class ClassPrograms extends Page implements HasTable
                 throw ValidationException::withMessages(['data.new_section' => 'Choose a section or type a new section name.']);
             }
             $sectionId = $service->sectionFor($term, GradeLevel::query()->findOrFail($data['grade_level_id']),
-                Program::query()->find($data['program_id']), $data['new_section'], (bool) ($data['new_section_is_block'] ?? true))->id;
+                Program::query()->find($data['program_id']), $data['new_section'], (bool) ($data['new_section_is_block'] ?? true),
+                Section::classFor(Curriculum::query()->find($data['curriculum_id'] ?? null)))->id;
         }
 
         try {

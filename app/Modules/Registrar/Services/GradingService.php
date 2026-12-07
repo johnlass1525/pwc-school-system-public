@@ -111,6 +111,25 @@ class GradingService
     }
 
     /** DepEd descriptor for a percentage grade, e.g. 91 => Outstanding. */
+    /**
+     * Academic honor for a general average (config grading.honors), or null: only for the departments in
+     * grading.honors_departments and when no subject is failed.
+     */
+    public function honor(?float $average, \App\Modules\Registrar\Enums\Department $department, bool $hasFailed): ?string
+    {
+        if ($average === null || $hasFailed || ! in_array($department->value, config('grading.honors_departments', []), true)) {
+            return null;
+        }
+
+        foreach (config('grading.honors', []) as $min => $label) {
+            if ($average >= $min) {
+                return $label;
+            }
+        }
+
+        return null;
+    }
+
     public function descriptor(float $grade): string
     {
         foreach (config('grading.descriptors') as $min => $label) {

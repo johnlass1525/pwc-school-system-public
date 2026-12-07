@@ -376,9 +376,11 @@ class EnrollmentResource extends Resource
             ->where('grade_level_id', $get('grade_level_id'))
             ->where(fn (Builder $q) => $q->whereNull('program_id')->orWhere('program_id', $get('program_id')))
             ->when($byType, fn (Builder $q) => $q->where('is_block', ! self::isIrregular($get)))
+            // College: Regular or Evening sections, as the chosen curriculum.
+            ->forClassOf($get('curriculum_id') ? Curriculum::find($get('curriculum_id')) : null)
             ->orderBy('name')
             ->get()
-            ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name} ({$s->enrolledCount($term)}/{$s->capacity})"]);
+            ->mapWithKeys(fn (Section $s) => [$s->id => "{$s->name}{$s->classSuffix()} ({$s->enrolledCount($term)}/{$s->capacity})"]);
     }
 
     public static function infolist(Schema $schema): Schema
