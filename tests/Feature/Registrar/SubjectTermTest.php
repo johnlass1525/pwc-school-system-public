@@ -108,21 +108,24 @@ class SubjectTermTest extends RegistrarTestCase
         app(EnrollmentService::class)->setTerm($enrollment->subjects()->sole(), SubjectTerm::First);
     }
 
-    public function test_encode_grades_can_narrow_subjects_to_a_term(): void
+    public function test_encode_grades_labels_subjects_with_their_term(): void
     {
-        $this->actingAs($this->userWithRole('registrar'));
+        $this->actingAs($user = $this->userWithRole('registrar'));
         [$bsit, $curriculum] = $this->bsit();
         $section = $this->section($this->level('COL1'), 'BSIT 1-A', $bsit);
         app(EnrollmentService::class)->enroll(Student::factory()->create(['curriculum_id' => $curriculum->id]), $this->firstSem, $this->level('COL1'), $bsit, $section);
+        $this->assignInstructor($user, $section, 'ITCC 001', $this->firstSem);
+        $this->assignInstructor($user, $section, 'GECC 001', $this->firstSem);
 
         $page = Livewire::test(EncodeGrades::class)
-            ->fillForm(['level' => 'college', 'term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_term' => 1])
-            ->assertFormFieldIsVisible('subject_term');
+            ->fillForm(['level' => 'college', 'term_id' => $this->firstSem->id, 'section_id' => $section->id]);
 
-        // The subject list (a searchable select) only offers 1st Term subjects.
-        $options = (fn () => $this->subjectOptions((string) $this->data['term_id'], (string) $this->data['section_id'], $this->data['subject_term']))
+        // As on the faculty portal, each subject's label carries its term.
+        $options = (fn () => $this->subjectOptions((string) $this->data['term_id'], (string) $this->data['section_id']))
             ->call($page->instance());
-        $this->assertSame(['ITCC 001'], $options->map(fn ($label) => explode(' - ', $label)[0])->values()->all());
+        $this->assertStringEndsWith('· 1st Term', $options->first(fn ($label) => str_starts_with($label, 'ITCC 001')));
+        $this->assertStringEndsWith('· 2nd Term', $options->first(fn ($label) => str_starts_with($label, 'GECC 001')));
+        $this->assertCount(2, $options); // NSTP 001 is not assigned to the user
     }
 
     public function test_prospectus_shows_term_column_only_when_terms_are_set(): void

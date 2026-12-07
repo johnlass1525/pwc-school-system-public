@@ -206,10 +206,10 @@ class GradesTest extends RegistrarTestCase
         $this->assertSame([$this->section->id], $sectionsOf($page));
         $page->fillForm(['section_id' => $this->section->id, 'subject_id' => $line->subject_id, 'period' => 'q1'])
             // Laid out like the faculty portal's grade sheet: class panel, then the student grade roster.
-            ->assertSeeInOrder(['Class and grading period', 'Subject Handled', 'Grades for', 'Instructor', $mine->employee->full_name, 'Room Number', 'Student grade roster', 'Student ID', 'Credit Earned'])
-            ->set("data.grades.{$line->id}", 88)
-            ->call('save')
-            ->assertHasNoErrors();
+            ->assertSeeInOrder(['Class and grading period', 'Encode grades for', 'School Year', 'Semester', 'Section Handled', 'Subject Handled', 'Grades for',
+                'Instructor', $mine->employee->full_name, 'Room Number', 'Student grade roster', 'Student ID', 'Credit Earned', 'Enter grade'])
+            ->callTableAction('encodeGrade', $line, data: ['grade' => 88])
+            ->assertHasNoTableActionErrors();
         $this->assertSame('88.00', $line->fresh('grades')->gradeFor('q1')->grade);
         $this->get(route('documents.final-grade-sheet', [$this->fullYear, $this->section, $line->subject_id]))->assertOk();
         Livewire::test(GradeSheetsFinalReport::class)
@@ -218,18 +218,18 @@ class GradesTest extends RegistrarTestCase
             ->assertActionVisible('print');
         $this->get(route('documents.final-grade-sheet', [$this->fullYear, $other, $line->subject_id]))->assertForbidden();
 
-        // Another teacher has no classes here; the registrar sees every class but can't encode it.
+        // Another teacher, and the registrar, have no classes here: Section and Subject Handled list only one's own
+        // classes (the registrar checks them on Grade Sheets Verification). Opened anyway, the class is view-only.
         $this->actingAs($this->userWithRole('teacher'));
         $this->assertSame([], $sectionsOf(Livewire::test(EncodeGrades::class)->fillForm(['level' => 'basic'])));
 
         $this->actingAs($this->userWithRole('registrar'));
         $page = Livewire::test(EncodeGrades::class)->fillForm(['level' => 'basic']);
-        $this->assertEqualsCanonicalizing([$this->section->id, $other->id], $sectionsOf($page));
+        $this->assertSame([], $sectionsOf($page));
         $page->fillForm(['section_id' => $this->section->id, 'subject_id' => $line->subject_id, 'period' => 'q1'])
             ->assertSee('View only')
             ->assertActionHidden('submitSheet')
-            ->set("data.grades.{$line->id}", 70)
-            ->call('save');
+            ->assertTableActionHidden('encodeGrade', $line);
         $this->assertSame('88.00', $line->fresh('grades')->gradeFor('q1')->grade);
     }
 

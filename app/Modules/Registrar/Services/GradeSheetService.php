@@ -72,6 +72,17 @@ class GradeSheetService
             ->unless($this->seesAllClasses($user), fn (Builder $q) => $q->where('instructor_id', $this->instructorId($user) ?? 0));
     }
 
+    /**
+     * The user's own classes of the term (Class programs schedules where their active employee record is the
+     * instructor), whatever their role: the Grade Sheets lists, as on the faculty portal.
+     *
+     * @return Builder<ClassSchedule>
+     */
+    public function ownClasses(?User $user, int|string $termId): Builder
+    {
+        return ClassSchedule::query()->where('term_id', $termId)->where('instructor_id', $this->instructorId($user) ?? 0);
+    }
+
     /** @throws ValidationException when the user is not the class's assigned instructor */
     public function assertTeaches(?User $user, GradeSheet $sheet): void
     {

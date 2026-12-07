@@ -14,7 +14,7 @@ class EncodeGradesLevelTest extends RegistrarTestCase
 {
     public function test_level_is_chosen_before_encoding_and_limits_terms_and_sections(): void
     {
-        $this->actingAs($this->userWithRole('registrar'));
+        $this->actingAs($user = $this->userWithRole('registrar'));
         $service = app(EnrollmentService::class);
 
         $g4 = $this->level('G4');
@@ -26,6 +26,9 @@ class EncodeGradesLevelTest extends RegistrarTestCase
         $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['ITCC 001'], $bsit);
         $collegeSection = $this->section($this->level('COL1'), 'BSIT 1-A', $bsit);
         $service->enroll(Student::factory()->create(), $this->firstSem, $this->level('COL1'), $bsit, $collegeSection);
+        // Grade Sheets lists only the user's own classes.
+        $this->assignInstructor($user, $basicSection, 'MATH4', $this->fullYear);
+        $this->assignInstructor($user, $collegeSection, 'ITCC 001', $this->firstSem);
 
         // Nothing below the level choice shows until a level is picked.
         $page = Livewire::test(EncodeGrades::class)
