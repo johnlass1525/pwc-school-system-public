@@ -65,31 +65,7 @@
         @break
 
     @case(StudentPortalPage::Checklist)
-        @if ($checklist['curriculum'])
-            <p>{{ $checklist['curriculum']->name }}</p>
-            <dl class="portal-facts">
-                <div><dt>Units earned</dt><dd>{{ $checklist['totals']['units_earned'] }} / {{ $checklist['totals']['units_required'] }}</dd></div>
-                <div><dt>Subjects remaining</dt><dd>{{ $checklist['totals']['remaining'] }}</dd></div>
-            </dl>
-        @else
-            <p class="portal-meta">You have no assigned curriculum.</p>
-        @endif
-        @php($terms = $checklist['others'] === [] ? $checklist['terms'] : [...$checklist['terms'], ['label' => 'Other subjects taken', 'rows' => $checklist['others']]])
-        @foreach ($terms as $term)
-            <h2>{{ $term['label'] }}</h2>
-            <div class="portal-table"><table>
-                <thead><tr><th scope="col">Code</th><th scope="col">Subject</th><th scope="col">Units</th><th scope="col">Grade</th><th scope="col">Status</th><th scope="col">Term taken</th></tr></thead>
-                <tbody>
-                    @foreach ($term['rows'] as $row)
-                        <tr>
-                            <td>{{ $row['code'] }}</td><td>{{ $row['name'] }} @if (filled($row['taken_as'] ?? null))<br><span class="portal-meta">Taken as {{ $row['taken_as'] }}</span>@endif</td>
-                            <td>{{ $row['units'] }}</td><td>{{ $row['grade'] === null ? '—' : number_format((float) $row['grade'], 2) }}</td>
-                            <td>{{ $row['status'] }}</td><td>{{ $row['term'] ?? '—' }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table></div>
-        @endforeach
+        @include('students::portal.checklist')
         @break
 
     @case(StudentPortalPage::ClassAssignment)

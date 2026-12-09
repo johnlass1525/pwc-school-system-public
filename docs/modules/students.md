@@ -52,6 +52,7 @@ Roles (see `RolesAndPermissionsSeeder`): registrar = all; cashier, accountant = 
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.
 - Enrollment shows the student's enrollment and subject load. Student Account groups Ledger and Periodic Dues. Academic Performance groups Check List, Class Assignment, Class Attendance, Campus Attendance, Awards/Achievements, Field Work Profile/OJT, and Grading Per Exam Period.
 - The portal is read-only. Enrollment-based pages have separate **School Year** and **Semester** selectors limited to the student's own enrollments. **Grading Per Exam Period** shows each period as soon as the Registrar verifies its sheet. The final grade and remark appear when all required periods are verified. The checklist uses verified and released results.
+- **Check List** shows the student's residency evaluation, with course and curriculum year, academic standing, units taken, and GWA for point-based programs. It groups curriculum subjects by year level and semester, shows required and credited units per group, and highlights passing, partial-credit, and failing results. The average uses the released final grades for the student's current academic department.
 
 ## Services
 - `StudentNumberService::next(?year)`

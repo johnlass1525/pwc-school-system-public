@@ -16,6 +16,7 @@ use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Services\ChecklistService;
 use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
+use App\Modules\Registrar\Services\ReportCardService;
 use App\Modules\Students\Enums\StudentPortalPage;
 use App\Modules\Students\Models\Student;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -50,7 +51,7 @@ class StudentPortalService
             StudentPortalPage::Enrollment => ['subjects' => $this->subjects($enrollment)],
             StudentPortalPage::Ledger => $this->ledgerData($student, $enrollment),
             StudentPortalPage::PeriodicDues => ['dues' => $enrollment->assessment ? $this->installments->schedule($this->ledger->account($enrollment)) : null],
-            StudentPortalPage::Checklist => ['checklist' => $this->checklists->build($student, visibleAttempts: $this->checklistAttempts($enrollments))],
+            StudentPortalPage::Checklist => ['checklist' => $this->checklist($student, $enrollments)],
             StudentPortalPage::ClassAssignment => ['assignments' => $this->assignments($enrollment)],
             StudentPortalPage::ClassAttendance => ['attendance' => $this->classAttendance($enrollment)],
             StudentPortalPage::CampusAttendance => ['punches' => BiometricPunch::query()
@@ -59,6 +60,41 @@ class StudentPortalService
             StudentPortalPage::Fieldwork => ['records' => $this->records($student, [FacultyPage::Fieldwork])],
             StudentPortalPage::Grades => $this->grades($enrollment),
         };
+    }
+
+    /**
+     * @param  Collection<int, Enrollment>  $enrollments
+     * @return array<string, mixed>
+     */
+    private function checklist(Student $student, Collection $enrollments): array
+    {
+        $enrollments = $enrollments->toBase()->reject(fn (Enrollment $record): bool => $record->status === EnrollmentStatus::Withdrawn);
+        $attempts = $this->checklistAttempts($enrollments);
+        $checklist = $this->checklists->build($student, visibleAttempts: $attempts);
+        $curriculum = $checklist['curriculum'];
+        $latest = $enrollments->first();
+        $level = $student->gradeLevel ?? $latest?->gradeLevel;
+        $program = $student->program ?? $latest?->program;
+        $department = $curriculum?->department ?? $program?->department ?? $level?->department;
+        $usesPoints = $department?->usesPointScale() ?? false;
+        $departmentAttempts = $attempts->filter(fn (EnrollmentSubject $line): bool => $line->enrollment->gradeLevel->department === $department);
+        $graded = $departmentAttempts->filter(fn (EnrollmentSubject $line): bool => $line->final_grade !== null
+            && in_array($line->remark, [SubjectRemark::Passed, SubjectRemark::Failed], true));
+        $average = $usesPoints
+            ? ReportCardService::weighted($graded->map(fn (EnrollmentSubject $line): array => [
+                'grade' => (float) $line->final_grade,
+                'units' => $line->unitsEnrolled(),
+            ]))
+            : $graded->avg('final_grade');
+
+        return [
+            ...$checklist,
+            'course' => $curriculum?->program_title ?: ($program?->name ?? $department?->getLabel()),
+            'year' => $level?->name,
+            'units_taken' => $departmentAttempts->sum(fn (EnrollmentSubject $line): float => $line->unitsEnrolled()),
+            'average' => $average,
+            'uses_points' => $usesPoints,
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -147,19 +183,18 @@ class StudentPortalService
      */
     private function checklistAttempts(Collection $enrollments): Collection
     {
-        return $enrollments->toBase()->reject(fn (Enrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Withdrawn)
-            ->flatMap(function (Enrollment $enrollment): Collection {
-                $subjects = $this->subjects($enrollment);
-                $released = $this->visibleGrades($enrollment)->keyBy('line.id');
+        return $enrollments->flatMap(function (Enrollment $enrollment): Collection {
+            $subjects = $this->subjects($enrollment);
+            $released = $this->visibleGrades($enrollment)->keyBy('line.id');
 
-                return $subjects->map(function (EnrollmentSubject $line) use ($released): EnrollmentSubject {
-                    $visible = clone $line;
-                    $result = $released->get($line->id);
+            return $subjects->map(function (EnrollmentSubject $line) use ($released): EnrollmentSubject {
+                $visible = clone $line;
+                $result = $released->get($line->id);
 
-                    return $visible->fill(['final_grade' => $result['final'] ?? null, 'remark' => $result['remark'] ?? null])
-                        ->unsetRelation('grades');
-                });
+                return $visible->fill(['final_grade' => $result['final'] ?? null, 'remark' => $result['remark'] ?? null])
+                    ->unsetRelation('grades');
             });
+        });
     }
 
     /** @return Collection<int, array{line: EnrollmentSubject, grades: array<string, float>, final: ?float, remark: ?SubjectRemark}> */

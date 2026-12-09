@@ -1,12 +1,15 @@
 @use(App\Modules\Registrar\Models\Enrollment)
+@use(App\Modules\Students\Enums\StudentPortalPage)
 
 <x-filament-panels::layout.index>
     <div class="fi-page pwc-student-portal">
         <div class="fi-page-header-main-ctn">
-            <header class="fi-header fi-header-has-subheading">
+            <header @class(['fi-header', 'fi-header-has-subheading' => $screen !== StudentPortalPage::Checklist])>
                 <div>
                     <h1 class="fi-header-heading">{{ $screen->label() }}</h1>
-                    <p class="fi-header-subheading">{{ $student->full_name }} · {{ $student->student_no }}</p>
+                    @if ($screen !== StudentPortalPage::Checklist)
+                        <p class="fi-header-subheading">{{ $student->full_name }} · {{ $student->student_no }}</p>
+                    @endif
                 </div>
             </header>
 

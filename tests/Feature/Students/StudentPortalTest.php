@@ -9,6 +9,7 @@ use App\Modules\Faculty\Models\FacultyAttendance;
 use App\Modules\Faculty\Models\FacultyRecord;
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\GradeSheetStatus;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
@@ -18,6 +19,7 @@ use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
+use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\StudentPortalPage;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
@@ -290,12 +292,14 @@ class StudentPortalTest extends RegistrarTestCase
         }
         $cell = fn (float|string $grade): string => '<td>'.number_format((float) $grade, 2).'</td>';
         $final = $cell($line->fresh()->final_grade);
+        $checklistGrade = '<span class="checklist-grade">'.number_format((float) $line->fresh()->final_grade, 2).'</span>';
 
         $this->actingAs($student, 'student');
         $url = $this->portalPage(StudentPortalPage::Grades);
         $checklist = $this->portalPage(StudentPortalPage::Checklist);
         $this->get($url)->assertOk()->assertDontSee([$cell($grades['prelim']), $cell($grades['midterm']), $cell($grades['final']), $final], escape: false);
-        $this->get($checklist)->assertOk()->assertSee('PORT302')->assertDontSee($final, escape: false)->assertDontSee('Passed');
+        $this->get($checklist)->assertOk()->assertSee('PORT302')->assertDontSee($checklistGrade, escape: false)->assertDontSee('Passed')
+            ->assertViewHas('checklist', fn (array $report): bool => $report['average'] === null && (float) $report['terms'][0]['units_credited'] === 0.0);
 
         $sheets->verify($sheets->sheetFor($line, 'prelim'), $registrar);
         $this->get($url)->assertOk()->assertSee($cell($grades['prelim']), escape: false)
@@ -310,14 +314,61 @@ class StudentPortalTest extends RegistrarTestCase
         foreach (array_keys($grades) as $period) {
             $sheets->release($enrollment->term, Department::College, $period, $registrar);
         }
-        $this->get($checklist)->assertOk()->assertSee('Passed')->assertSee($final, escape: false);
+        $this->get($checklist)->assertOk()->assertSee('Passed')->assertSee($checklistGrade, escape: false);
 
         $sheets->withdrawRelease($enrollment->term, Department::College, 'final');
         $this->get($url)->assertOk()->assertSee($final, escape: false);
-        $this->get($checklist)->assertOk()->assertDontSee('Passed');
+        $this->get($checklist)->assertOk()->assertDontSee('Passed')->assertDontSee($checklistGrade, escape: false)
+            ->assertViewHas('checklist', fn (array $report): bool => $report['average'] === null && (float) $report['terms'][0]['units_credited'] === 0.0);
 
         $sheets->returnToTeacher($sheets->sheetFor($line, 'final'), 'Check the final exam score.');
         $this->get($url)->assertOk()->assertDontSee([$cell($grades['final']), $final], escape: false);
+    }
+
+    public function test_checklist_shows_residency_summary_and_credits_by_curriculum_term(): void
+    {
+        $student = Student::factory()->create(['regularity' => Regularity::Irregular]);
+        $registrar = $this->userWithRole('registrar');
+        $secondSemester = $this->year->terms()->create(['type' => TermType::SecondSemester]);
+        [$firstEnrollment, $partial] = $this->enrolled($student, 'RES101');
+        [, $failed] = $this->enrolled($student, 'RES102', $secondSemester);
+        $partial->subject->update(['lec_units' => 2, 'lab_units' => 1]);
+        $partial->update(['part' => 'lec']);
+
+        $program = $this->program('RES-BS', Department::College);
+        $curriculum = $this->curriculum($firstEnrollment->gradeLevel, TermType::FirstSemester, ['RES101'], $program);
+        $this->curriculum($firstEnrollment->gradeLevel, TermType::SecondSemester, ['RES102', 'RES103'], $program, $curriculum);
+        $student->update(['program_id' => $program->id, 'curriculum_id' => $curriculum->id]);
+
+        $grading = app(GradingService::class);
+        $sheets = app(GradeSheetService::class);
+        $periods = array_keys($grading->periods(Department::College, $this->year->id));
+        foreach ([[$partial, 2.0], [$failed, 5.0]] as [$line, $grade]) {
+            foreach ($periods as $period) {
+                $grading->encode($line, $period, $this->collegePercent($grade), $registrar);
+            }
+            foreach ($periods as $period) {
+                $sheet = $sheets->sheetFor($line, $period);
+                if ($sheet->status !== GradeSheetStatus::Verified) {
+                    $sheets->verify($sheet, $registrar);
+                }
+                $sheets->release($line->enrollment->term, Department::College, $period, $registrar);
+            }
+        }
+
+        $response = $this->actingAs($student, 'student')->get($this->portalPage(StudentPortalPage::Checklist));
+        $response->assertOk()->assertSee(['Student Residency Evaluation', 'Curriculum Residency Evaluation', $student->student_no,
+            $student->full_name, 'RES-BS', '2018-2019', $firstEnrollment->gradeLevel->name, 'Irregular', '3.80']);
+        $response->assertSeeInOrder(['1st Semester', 'RES101', 'Passed · Partial credit', 'Total required units',
+            'Total units credited', '2nd Semester', 'RES102', 'Failed', 'RES103', 'Total required units', 'Total units credited']);
+        $response->assertSee(['<tr class="checklist-partial">', '<tr class="checklist-failed">'], escape: false);
+
+        $report = $response->viewData('checklist');
+        $this->assertEquals(9, $report['totals']['units_required']);
+        $this->assertEquals(5, $report['units_taken']);
+        $this->assertEquals([3, 6], array_column($report['terms'], 'units'));
+        $this->assertEquals([2, 0], array_column($report['terms'], 'units_credited'));
+        $this->assertSame([0.0, null], array_column($report['terms'][1]['rows'], 'credit_earned'));
     }
 
     /** @return array{Enrollment, EnrollmentSubject} */

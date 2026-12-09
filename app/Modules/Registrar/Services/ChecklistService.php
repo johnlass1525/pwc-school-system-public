@@ -61,11 +61,16 @@ class ChecklistService
 
         $terms = $rows
             ->groupBy(fn (CurriculumSubject $r) => "{$r->gradeLevel->name} · {$r->term_type->getLabel()}")
-            ->map(fn (Collection $group, string $label) => [
-                'label' => $label,
-                'units' => $group->sum(fn ($r) => (float) $r->subject->units),
-                'rows' => $group->map(fn (CurriculumSubject $r) => $this->row($r, ($a = $attemptsFor($r))->isEmpty() ? null : $a, $passed, $student, $visibleAttempts !== null))->values()->all(),
-            ])
+            ->map(function (Collection $group, string $label) use ($attemptsFor, $passed, $student, $visibleAttempts): array {
+                $subjects = $group->map(fn (CurriculumSubject $row) => $this->row($row, $attemptsFor($row), $passed, $student, $visibleAttempts !== null));
+
+                return [
+                    'label' => $label,
+                    'units' => $subjects->sum('units'),
+                    'units_credited' => $subjects->sum('credit_earned'),
+                    'rows' => $subjects->values()->all(),
+                ];
+            })
             ->values();
 
         $all = $terms->flatMap(fn ($t) => $t['rows']);
@@ -94,16 +99,19 @@ class ChecklistService
         ];
     }
 
-    /** @param  Collection<int, EnrollmentSubject>|null  $attempts */
-    private function row(CurriculumSubject $r, ?Collection $attempts, Collection $passed, Student $student, bool $releasedOnly): array
+    /** @param  Collection<int, EnrollmentSubject>  $attempts */
+    private function row(CurriculumSubject $r, Collection $attempts, Collection $passed, Student $student, bool $releasedOnly): array
     {
-        $summary = $attempts ? $this->attemptSummary($attempts, $releasedOnly) : null;
+        $summary = $attempts->isNotEmpty() ? $this->attemptSummary($attempts, $releasedOnly) : null;
         $missing = $this->prerequisites->missing($student, $r, $passed);
+        $units = (float) $r->subject->units;
+        $creditEarned = $summary['credit_earned'] ?? null;
 
         return [
             'code' => $r->subject->code,
             'name' => $r->subject->name,
-            'units' => (float) $r->subject->units,
+            'units' => $units,
+            'credit_earned' => $creditEarned === null ? null : min($units, $creditEarned),
             'prerequisites' => $r->requirementText(),
             'status' => $summary['status'] ?? self::NOT_TAKEN,
             'grade' => $summary['grade'] ?? null,
@@ -151,6 +159,11 @@ class ChecklistService
             'units' => (float) $shown->subject->units,
             'status' => $status,
             'grade' => $best?->final_grade,
+            'credit_earned' => match ($status) {
+                self::PASSED => $best->unitsEnrolled(),
+                self::FAILED => 0.0,
+                default => null,
+            },
             'term' => $best?->enrollment->term->name,
             'attempts' => $counted->count(),
         ];
