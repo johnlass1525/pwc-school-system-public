@@ -28,8 +28,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Registrar > Grades. A grade sheet is one grading period of one subject of one section in a term. Teachers encode
  * and submit it; the registrar verifies it (or returns it with the reason) and releases the period to the students
- * of a department. Students see a period grade only when its sheet is verified and the period is released, and the
- * final grade once every period is. Submitted and verified sheets can't be re-encoded: the registrar returns them, or
+ * of a department. Students see verified period grades in Grading Per Exam Period. The checklist also requires release.
+ * Submitted and verified sheets can't be re-encoded: the registrar returns them, or
  * changes a grade on Grade Modification (logged with the reason).
  */
 class GradeSheetService
@@ -93,13 +93,25 @@ class GradeSheetService
     }
 
     /** The sheet a subject line's period grade belongs to (none when the student has no section for it). */
-    public function sheetFor(EnrollmentSubject $line, string $period): ?GradeSheet
+    public function sheetFor(EnrollmentSubject $line, string $period, bool $lockForUpdate = false): ?GradeSheet
     {
         $sectionId = $line->effectiveSectionId();
 
-        return $sectionId ? GradeSheet::query()->where([
-            'term_id' => $line->enrollment->term_id, 'section_id' => $sectionId, 'subject_id' => $line->subject_id, 'period' => $period,
-        ])->first() : null;
+        return $sectionId ? $this->periodSheet($line->enrollment->term_id, $sectionId, $line->subject_id, $period)
+            ->when($lockForUpdate, fn (Builder $sheet): Builder => $sheet->lockForUpdate())->first() : null;
+    }
+
+    public function sheetForClass(ClassSchedule $class, string $period): ?GradeSheet
+    {
+        return $this->periodSheet($class->term_id, $class->section_id, $class->subject_id, $period)->first();
+    }
+
+    /** @return Builder<GradeSheet> */
+    private function periodSheet(int $termId, int $sectionId, int $subjectId, string $period): Builder
+    {
+        return GradeSheet::query()->where([
+            'term_id' => $termId, 'section_id' => $sectionId, 'subject_id' => $subjectId, 'period' => $period,
+        ]);
     }
 
     /** Called when a grade is encoded: the class's sheet exists from its first grade on (as Encoded). */
@@ -117,9 +129,9 @@ class GradeSheetService
      *
      * @throws ValidationException
      */
-    public function assertEditable(EnrollmentSubject $line, string $period): void
+    public function assertEditable(EnrollmentSubject $line, string $period, bool $lockForUpdate = false): void
     {
-        $sheet = $this->sheetFor($line, $period);
+        $sheet = $this->sheetFor($line, $period, $lockForUpdate);
         if ($sheet?->status->isLocked()) {
             throw ValidationException::withMessages(['grade' => "The {$line->subject->code} grade sheet is {$sheet->status->getLabel()}: "
                 .($sheet->status === GradeSheetStatus::Verified
@@ -208,7 +220,7 @@ class GradeSheetService
     }
 
     /**
-     * The registrar checks the class's grades and verifies them; students see them once the period is released.
+     * The registrar checks and verifies the class's grades for the period.
      *
      * @throws ValidationException
      */
@@ -369,23 +381,25 @@ class GradeSheetService
     }
 
     /**
-     * What the student portal shows of an enrollment: per subject, the period grades whose sheet is verified and whose
-     * period is released, and the final grade and remark once every period is shown.
+     * Verified period grades for an enrollment, with release also required when used by the checklist.
+     * The final grade and remark are shown once all required periods are visible.
      *
      * @return Collection<int, array{line: EnrollmentSubject, grades: array<string, float>, final: ?float, remark: ?SubjectRemark}>
      */
-    public function visibleGrades(Enrollment $enrollment): Collection
+    public function visibleGrades(Enrollment $enrollment, bool $requireRelease = true): Collection
     {
         $enrollment->loadMissing(['gradeLevel', 'term', 'subjects.subject', 'subjects.grades']);
         $department = $enrollment->gradeLevel->department;
         $periods = array_keys($this->grading->periods($department, $enrollment->term->school_year_id));
-        $released = GradeRelease::query()->where('term_id', $enrollment->term_id)->where('department', $department)->pluck('period')->all();
+        $available = $requireRelease
+            ? GradeRelease::query()->where('term_id', $enrollment->term_id)->where('department', $department)->pluck('period')->all()
+            : $periods;
 
-        return $enrollment->subjects->reject(fn (EnrollmentSubject $l) => $l->remark?->isDropped())->map(function (EnrollmentSubject $line) use ($periods, $released) {
+        return $enrollment->subjects->reject(fn (EnrollmentSubject $l) => $l->remark?->isDropped())->map(function (EnrollmentSubject $line) use ($periods, $available) {
             $verified = GradeSheet::query()
                 ->where(['term_id' => $line->enrollment->term_id, 'section_id' => $line->effectiveSectionId(), 'subject_id' => $line->subject_id])
                 ->where('status', GradeSheetStatus::Verified)->pluck('period')->all();
-            $shown = array_values(array_intersect($periods, $released, $verified));
+            $shown = array_values(array_intersect($periods, $available, $verified));
             $all = $shown === $periods;
 
             return [

@@ -7,7 +7,7 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * A grade sheet (one grading period of one subject of one section): encoded by the teacher, submitted for
- * verification, then verified by the registrar (students see it once the period is released) or returned to the
+ * verification, then verified by the registrar (visible under Grading Per Exam Period) or returned to the
  * teacher for corrections.
  */
 enum GradeSheetStatus: string implements HasColor, HasLabel

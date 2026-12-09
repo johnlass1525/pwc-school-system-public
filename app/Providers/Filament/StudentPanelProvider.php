@@ -36,10 +36,16 @@ class StudentPanelProvider extends SchoolPanelProvider
     private function navigationItem(StudentPortalPage $page, int $sort): NavigationItem
     {
         return NavigationItem::make($page->label())->group($page->group())->sort($sort)->icon($page->icon())
-            ->url(fn (): string => route('student-portal.page', array_filter([
-                'screen' => $page->value,
-                'enrollment' => $page->usesSelectedEnrollment() ? original_request()->integer('enrollment') : null,
-            ])))
+            ->url(function () use ($page): string {
+                $request = original_request();
+                $selection = $page->usesSelectedEnrollment() ? array_filter([
+                    'school_year' => $request->integer('school_year'),
+                    'semester' => $request->integer('semester'),
+                    'enrollment' => $request->integer('enrollment'),
+                ]) : [];
+
+                return route('student-portal.page', ['screen' => $page->value, ...$selection]);
+            })
             ->isActiveWhen(function () use ($page): bool {
                 $request = original_request();
 

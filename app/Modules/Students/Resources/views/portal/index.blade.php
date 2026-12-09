@@ -1,3 +1,5 @@
+@use(App\Modules\Registrar\Models\Enrollment)
+
 <x-filament-panels::layout.index>
     <div class="fi-page pwc-student-portal">
         <div class="fi-page-header-main-ctn">
@@ -11,14 +13,33 @@
             <div class="fi-page-content">
                 <x-filament::section>
                     @if ($screen->usesSelectedEnrollment() && $enrollment)
-                        <form class="portal-fields" action="{{ route('student-portal.page', $screen->value) }}" method="get">
+                        @php
+                            $schoolYears = $enrollments->groupBy('term.school_year_id');
+                            $semesters = $schoolYears->map(fn ($records) => $records->map(fn (Enrollment $record): array => [
+                                'id' => (string) $record->term_id,
+                                'label' => $record->term->type->getLabel(),
+                            ])->values()->all())->all();
+                        @endphp
+                        <form class="portal-fields" action="{{ route('student-portal.page', $screen->value) }}" method="get"
+                            x-data="{ year: @js((string) $enrollment->term->school_year_id), semester: @js((string) $enrollment->term_id), semesters: @js($semesters) }">
                             <div>
-                                <label for="enrollment">School Year / Semester</label>
+                                <label for="school-year">School Year</label>
                                 <x-filament::input.wrapper>
-                                    <x-filament::input.select name="enrollment" id="enrollment">
-                                        @foreach ($enrollments as $option)
-                                            <option value="{{ $option->id }}" @selected($option->id === $enrollment->id)>{{ $option->term->name }}</option>
+                                    <x-filament::input.select name="school_year" id="school-year" x-model="year"
+                                        x-on:change="semester = semesters[$event.target.value][0].id">
+                                        @foreach ($schoolYears as $id => $records)
+                                            <option value="{{ $id }}" @selected($id === $enrollment->term->school_year_id)>{{ $records->first()->term->schoolYear->name }}</option>
                                         @endforeach
+                                    </x-filament::input.select>
+                                </x-filament::input.wrapper>
+                            </div>
+                            <div>
+                                <label for="semester">Semester</label>
+                                <x-filament::input.wrapper>
+                                    <x-filament::input.select name="semester" id="semester" x-model="semester">
+                                        <template x-for="option in semesters[year]" :key="option.id">
+                                            <option :value="option.id" :selected="option.id === semester" x-text="option.label"></option>
+                                        </template>
                                     </x-filament::input.select>
                                 </x-filament::input.wrapper>
                             </div>

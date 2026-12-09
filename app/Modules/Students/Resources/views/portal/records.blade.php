@@ -159,7 +159,7 @@
         @break
 
     @case(StudentPortalPage::Grades)
-        @if (! $hasGrades) <p class="portal-meta">The Registrar has not released any grades for this enrollment yet.</p> @endif
+        @if (! $hasGrades) <p class="portal-meta">The Registrar has not verified any grades for this enrollment yet.</p> @endif
         <div class="portal-table"><table>
             <thead><tr>
                 <th scope="col">Subject</th>

@@ -82,12 +82,15 @@ class GradingService
         }
 
         $this->assertValid($department, $value, $rules);
-        if (! $afterVerification) {
-            app(GradeSheetService::class)->assertEditable($subject, $period);
-        }
 
-        return DB::transaction(function () use ($subject, $period, $value, $by, $reason) {
-            $grade = $subject->grades()->firstOrNew(['period' => $period]);
+        return DB::transaction(function () use ($subject, $period, $value, $by, $reason, $afterVerification): Grade {
+            $sheets = app(GradeSheetService::class);
+            $sheets->touch($subject, $period);
+            if (! $afterVerification) {
+                $sheets->assertEditable($subject, $period, lockForUpdate: true);
+            }
+
+            $grade = $subject->grades()->lockForUpdate()->firstOrNew(['period' => $period]);
 
             if ($grade->exists) {
                 if ((float) $grade->grade === $value) {
@@ -105,10 +108,9 @@ class GradingService
             ])->save();
 
             $this->recomputeFinal($subject->fresh(['grades', 'enrollment.gradeLevel', 'enrollment.term']));
-            app(GradeSheetService::class)->touch($subject, $period);
 
             return $grade;
-        });
+        }, attempts: 3);
     }
 
     /**

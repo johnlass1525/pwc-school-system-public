@@ -13,7 +13,9 @@ use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Students\Enums\StudentPortalPage;
@@ -244,7 +246,35 @@ class StudentPortalTest extends RegistrarTestCase
         $this->get($this->portalPage(StudentPortalPage::Fieldwork))->assertOk()->assertSee('Internship placement');
     }
 
-    public function test_grades_and_checklist_wait_for_registrar_verification_and_release(): void
+    public function test_enrollment_pages_separate_school_year_and_semester_and_keep_the_selection_in_sidebar_links(): void
+    {
+        $student = Student::factory()->create();
+        $previousYear = SchoolYear::query()->create(['name' => '2025-2026', 'starts_on' => '2025-06-16', 'ends_on' => '2026-04-30']);
+        $previousSemester = $previousYear->terms()->create(['type' => TermType::FirstSemester]);
+        $secondSemester = $this->year->terms()->create(['type' => TermType::SecondSemester]);
+        $foreignSemester = $this->year->terms()->create(['type' => TermType::Summer]);
+        [$firstEnrollment] = $this->enrolled($student, 'FIRST101');
+        $this->enrolled($student, 'SECOND101', $secondSemester);
+        $this->enrolled($student, 'PAST101', $previousSemester);
+        $this->enrolled(Student::factory()->create(), 'FOREIGN101', $foreignSemester);
+        $this->actingAs($student, 'student');
+
+        $filters = ['school_year' => $this->year->id, 'semester' => $secondSemester->id];
+        $this->get(route('student-portal.page', ['screen' => 'enrollment', ...$filters]))->assertOk()
+            ->assertSee(['School Year', 'Semester', '2025-2026', '2026-2027', '2nd Semester', 'SECOND101'])
+            ->assertSee(['name="school_year"', 'name="semester"'], escape: false)
+            ->assertSee(route('student-portal.page', ['screen' => 'grading-per-exam-period', ...$filters]))
+            ->assertDontSee('FIRST101')->assertDontSee('PAST101')->assertDontSee('FOREIGN101')->assertDontSee('Summer');
+
+        $this->get(route('student-portal.page', ['screen' => 'enrollment', 'school_year' => $previousYear->id]))->assertOk()->assertSee('PAST101');
+        $this->get($this->portalPage(StudentPortalPage::Enrollment, $firstEnrollment))->assertOk()->assertSee('FIRST101');
+        $this->get(route('student-portal.page', ['screen' => 'enrollment', 'school_year' => $previousYear->id, 'semester' => $secondSemester->id]))
+            ->assertNotFound();
+        $this->get(route('student-portal.page', ['screen' => 'enrollment', 'school_year' => $this->year->id, 'semester' => $foreignSemester->id]))
+            ->assertNotFound();
+    }
+
+    public function test_exam_grades_appear_when_verified_and_the_checklist_uses_released_results(): void
     {
         $student = Student::factory()->create();
         $registrar = $this->userWithRole('registrar');
@@ -254,43 +284,50 @@ class StudentPortalTest extends RegistrarTestCase
         $student->update(['curriculum_id' => $curriculum->id]);
         $grading = app(GradingService::class);
         $sheets = app(GradeSheetService::class);
-        $grades = ['prelim' => '98', 'midterm' => '94', 'final' => '94'];
+        $grades = ['prelim' => $this->collegePercent(1.00), 'midterm' => $this->collegePercent(1.50), 'final' => $this->collegePercent(2.50)];
         foreach ($grades as $period => $value) {
             $grading->encode($line, $period, $value, $registrar);
         }
+        $cell = fn (float|string $grade): string => '<td>'.number_format((float) $grade, 2).'</td>';
+        $final = $cell($line->fresh()->final_grade);
 
         $this->actingAs($student, 'student');
         $url = $this->portalPage(StudentPortalPage::Grades);
         $checklist = $this->portalPage(StudentPortalPage::Checklist);
-        $this->get($url)->assertOk()->assertDontSee('98.00')->assertDontSee('<td>1.25</td>', escape: false);
-        $this->get($checklist)->assertOk()->assertSee('PORT302')->assertDontSee('<td>1.25</td>', escape: false)->assertDontSee('Passed');
+        $this->get($url)->assertOk()->assertDontSee([$cell($grades['prelim']), $cell($grades['midterm']), $cell($grades['final']), $final], escape: false);
+        $this->get($checklist)->assertOk()->assertSee('PORT302')->assertDontSee($final, escape: false)->assertDontSee('Passed');
 
-        $sheets->release($enrollment->term, Department::College, 'prelim', $registrar);
-        $this->get($url)->assertOk()->assertDontSee('98.00');
         $sheets->verify($sheets->sheetFor($line, 'prelim'), $registrar);
-        $this->get($url)->assertOk()->assertSee('98.00')->assertDontSee('94.00')->assertDontSee('<td>1.25</td>', escape: false);
+        $this->get($url)->assertOk()->assertSee($cell($grades['prelim']), escape: false)
+            ->assertDontSee([$cell($grades['midterm']), $cell($grades['final']), $final], escape: false);
 
         foreach (['midterm', 'final'] as $period) {
             $sheets->verify($sheets->sheetFor($line, $period), $registrar);
         }
-        $this->get($url)->assertOk()->assertDontSee('94.00')->assertDontSee('<td>1.25</td>', escape: false);
-        foreach (['midterm', 'final'] as $period) {
+        $this->get($url)->assertOk()->assertSeeInOrder([$cell($grades['prelim']), $cell($grades['midterm']), $cell($grades['final']), $final], escape: false)->assertSee('Passed');
+        $this->get($checklist)->assertOk()->assertDontSee('Passed');
+
+        foreach (array_keys($grades) as $period) {
             $sheets->release($enrollment->term, Department::College, $period, $registrar);
         }
-        $this->get($url)->assertOk()->assertSee(['98.00', '94.00', 'Passed'])->assertSee('<td>1.25</td>', escape: false);
-        $this->get($checklist)->assertOk()->assertSee('Passed')->assertSee('<td>1.25</td>', escape: false);
+        $this->get($checklist)->assertOk()->assertSee('Passed')->assertSee($final, escape: false);
 
         $sheets->withdrawRelease($enrollment->term, Department::College, 'final');
-        $this->get($url)->assertOk()->assertDontSee('<td>1.25</td>', escape: false);
+        $this->get($url)->assertOk()->assertSee($final, escape: false);
         $this->get($checklist)->assertOk()->assertDontSee('Passed');
+
+        $sheets->returnToTeacher($sheets->sheetFor($line, 'final'), 'Check the final exam score.');
+        $this->get($url)->assertOk()->assertDontSee([$cell($grades['final']), $final], escape: false);
     }
 
     /** @return array{Enrollment, EnrollmentSubject} */
-    private function enrolled(Student $student, string $code): array
+    private function enrolled(Student $student, string $code, ?Term $term = null): array
     {
         $level = $this->level('COL1');
+        $term ??= $this->firstSem;
+        $section = $term->schoolYear->sections()->create(['grade_level_id' => $level->id, 'name' => $code, 'capacity' => 40]);
         $enrollment = $student->enrollments()->create([
-            'term_id' => $this->firstSem->id, 'grade_level_id' => $level->id, 'section_id' => $this->section($level, $code)->id,
+            'term_id' => $term->id, 'grade_level_id' => $level->id, 'section_id' => $section->id,
         ]);
         $subject = Subject::query()->create(['code' => $code, 'name' => 'Portal course '.$code, 'department' => Department::College, 'units' => 3]);
 

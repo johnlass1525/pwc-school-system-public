@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\Schema;
 
 class StudentPortalService
 {
+    private ?bool $hasGradeSheets = null;
+
     private ?bool $hasGradeRelease = null;
 
     public function __construct(
@@ -124,8 +126,8 @@ class StudentPortalService
     private function grades(Enrollment $enrollment): array
     {
         $subjects = $this->subjects($enrollment);
-        $released = $this->releasedGrades($enrollment);
-        $byLine = $released->keyBy('line.id');
+        $verified = $this->visibleGrades($enrollment, requireRelease: false);
+        $byLine = $verified->keyBy('line.id');
 
         return [
             'periods' => $this->grading->periods($enrollment->gradeLevel->department, $enrollment->term->school_year_id),
@@ -135,7 +137,7 @@ class StudentPortalService
                 'final' => $byLine->get($line->id)['final'] ?? null,
                 'remark' => $byLine->get($line->id)['remark'] ?? null,
             ]),
-            'hasGrades' => $released->contains(fn (array $row): bool => $row['grades'] !== [] || $row['final'] !== null || $row['remark'] !== null),
+            'hasGrades' => $verified->contains(fn (array $row): bool => $row['grades'] !== [] || $row['final'] !== null || $row['remark'] !== null),
         ];
     }
 
@@ -148,7 +150,7 @@ class StudentPortalService
         return $enrollments->toBase()->reject(fn (Enrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Withdrawn)
             ->flatMap(function (Enrollment $enrollment): Collection {
                 $subjects = $this->subjects($enrollment);
-                $released = $this->releasedGrades($enrollment)->keyBy('line.id');
+                $released = $this->visibleGrades($enrollment)->keyBy('line.id');
 
                 return $subjects->map(function (EnrollmentSubject $line) use ($released): EnrollmentSubject {
                     $visible = clone $line;
@@ -161,12 +163,15 @@ class StudentPortalService
     }
 
     /** @return Collection<int, array{line: EnrollmentSubject, grades: array<string, float>, final: ?float, remark: ?SubjectRemark}> */
-    private function releasedGrades(Enrollment $enrollment): Collection
+    private function visibleGrades(Enrollment $enrollment, bool $requireRelease = true): Collection
     {
-        $this->hasGradeRelease ??= Schema::hasTable('grade_sheets') && Schema::hasTable('grade_releases');
+        $this->hasGradeSheets ??= Schema::hasTable('grade_sheets');
+        if ($requireRelease) {
+            $this->hasGradeRelease ??= Schema::hasTable('grade_releases');
+        }
 
-        return $this->hasGradeRelease && $enrollment->status !== EnrollmentStatus::Withdrawn
-            ? $this->gradeSheets->visibleGrades($enrollment)
+        return $this->hasGradeSheets && (! $requireRelease || $this->hasGradeRelease) && $enrollment->status !== EnrollmentStatus::Withdrawn
+            ? $this->gradeSheets->visibleGrades($enrollment, $requireRelease)
             : collect();
     }
 }

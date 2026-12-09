@@ -1,3 +1,5 @@
+@use(App\Modules\Registrar\Enums\GradeSheetStatus)
+
 <section class="faculty-grade-class" aria-label="Class details">
     <dl class="faculty-grade-summary">
         <div>
@@ -27,3 +29,14 @@
         </div>
     </dl>
 </section>
+
+@if ($sheet?->status->isLocked())
+    <p class="faculty-grade-meta" role="status">
+        <x-filament::badge :color="$sheet->status->getColor()">{{ $sheet->status->getLabel() }}</x-filament::badge>
+        @if ($sheet->status === GradeSheetStatus::Verified)
+            The Registrar verified this grade sheet. Grades are locked.
+        @else
+            Grades are locked while this sheet is with the Registrar.
+        @endif
+    </p>
+@endif

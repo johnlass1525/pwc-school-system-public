@@ -11,10 +11,12 @@ use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\GradeSheet;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Section as ClassSection;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\ChecklistService;
+use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Registrar\Services\TranscriptService;
 use Filament\Actions\Action;
@@ -117,7 +119,7 @@ class FacultyWorkspace extends Page implements HasTable
                 EmbeddedSchema::make('form'),
                 View::make('faculty::grade-class-details')
                     ->visible(fn (): bool => $this->selectedClass !== null)
-                    ->viewData(fn (): array => ['class' => $this->selectedClass]),
+                    ->viewData(fn (): array => ['class' => $this->selectedClass, 'sheet' => $this->selectedGradeSheet]),
                 Group::make([EmbeddedTable::make()])->extraAttributes(['class' => 'faculty-grade-roster'])
                     ->visible(fn (): bool => $this->selectedClass !== null && $this->selectedGradePeriod() !== null),
             ]);
@@ -193,7 +195,10 @@ class FacultyWorkspace extends Page implements HasTable
                         Select::make('period')->label('Grades for')->required()->live()
                             ->options(fn (): array => $this->gradePeriods)
                             ->disabled(fn (): bool => $this->selectedClass === null)
-                            ->afterStateUpdated(fn () => $this->resetTable()),
+                            ->afterStateUpdated(function (): void {
+                                unset($this->selectedGradeSheet);
+                                $this->resetTable();
+                            }),
                     ] : []),
                     ...($this->screen->selectsStudent() ? [
                         Select::make('subject_id')->label('Student')->required()->searchable()->live()
@@ -307,6 +312,15 @@ class FacultyWorkspace extends Page implements HasTable
         return $id ? $this->selectableClasses()->with(['term', 'section.gradeLevel', 'subject', 'instructor', 'room'])->find($id) : null;
     }
 
+    #[Computed]
+    public function selectedGradeSheet(): ?GradeSheet
+    {
+        $class = $this->selectedClass;
+        $period = $this->selectedGradePeriod();
+
+        return $class && $period !== null ? app(GradeSheetService::class)->sheetForClass($class, $period) : null;
+    }
+
     /** @return Collection<int, EnrollmentSubject> */
     #[Computed]
     public function roster(): Collection
@@ -356,7 +370,7 @@ class FacultyWorkspace extends Page implements HasTable
 
     private function selectClass(): void
     {
-        unset($this->selectedClass, $this->roster, $this->selectedSubject, $this->gradePeriods);
+        unset($this->selectedClass, $this->roster, $this->selectedSubject, $this->gradePeriods, $this->selectedGradeSheet);
         $this->data['subject_id'] = null;
         $this->data['title'] = null;
         $this->data['details'] = null;
@@ -564,7 +578,8 @@ class FacultyWorkspace extends Page implements HasTable
         return Action::make('encodeGrade')
             ->label(fn (EnrollmentSubject $record): string => $record->gradeFor($this->selectedGradePeriod() ?? '') ? 'Edit grade' : 'Enter grade')
             ->icon(Heroicon::OutlinedPencilSquare)
-            ->visible(fn (EnrollmentSubject $record): bool => $record->enrollment->status === EnrollmentStatus::Enrolled)
+            ->visible(fn (EnrollmentSubject $record): bool => $record->enrollment->status === EnrollmentStatus::Enrolled
+                && ! $this->selectedGradeSheet?->status->isLocked())
             ->modalHeading(fn (EnrollmentSubject $record): string => $this->studentLabel($record))
             ->modalDescription(fn (): ?string => $this->selectedClass
                 ? app(GradingService::class)->scaleHint($this->selectedClass->section->gradeLevel->department, $this->selectedClass->term->school_year_id)

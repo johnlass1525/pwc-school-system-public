@@ -51,7 +51,7 @@ Roles (see `RolesAndPermissionsSeeder`): registrar = all; cashier, accountant = 
 - Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, issue a six-digit temporary password, or clear the retry count. The temporary password is stored encrypted for staff to view after reloading the page. It stays valid until the student sets new credentials or staff reset it and locks after five failed attempts. Student sign-in is separate from staff sign-in.
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.
 - Enrollment shows the student's enrollment and subject load. Student Account groups Ledger and Periodic Dues. Academic Performance groups Check List, Class Assignment, Class Attendance, Campus Attendance, Awards/Achievements, Field Work Profile/OJT, and Grading Per Exam Period.
-- The portal is read-only. Semester selection is limited to the student's own enrollments. Grades and completed results in the checklist use the Registrar's verified and released results.
+- The portal is read-only. Enrollment-based pages have separate **School Year** and **Semester** selectors limited to the student's own enrollments. **Grading Per Exam Period** shows each period as soon as the Registrar verifies its sheet. The final grade and remark appear when all required periods are verified. The checklist uses verified and released results.
 
 ## Services
 - `StudentNumberService::next(?year)`
