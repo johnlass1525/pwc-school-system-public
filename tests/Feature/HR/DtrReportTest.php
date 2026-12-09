@@ -8,6 +8,8 @@ use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Services\AttendanceService;
+use DOMDocument;
+use DOMXPath;
 use Livewire\Livewire;
 
 class DtrReportTest extends HrTestCase
@@ -20,16 +22,25 @@ class DtrReportTest extends HrTestCase
         $this->hire(['first_name' => 'OtherOffice']);
         $this->hire(['department_id' => $office->id, 'employment_type' => 'full_time', 'first_name' => 'WithoutEntry']);
         EdtrSetting::query()->create(['section' => 'cut-off', 'values' => ['from' => '2026-11-26', 'through' => '2026-12-10']]);
-        app(AttendanceService::class)->record($employee, '2026-11-26', '09:00', '17:00');
+        app(AttendanceService::class)->record($employee, '2026-11-26', '09:00', '17:00', remarks: 'Inline attendance detail');
 
         $page = Livewire::withQueryParams(['screen' => 'print-dtr'])->test(Edtr::class)
             ->set('data.employment_type', 'full_time')
             ->set('data.office_prefix', 'DTR Admin')
             ->set('data.with_dtr', true)
             ->set('data.hour_format', true)
-            ->call('generateDtr')->assertHasNoErrors()
+            ->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()
             ->assertSee(['DTR Summary', 'Nov 26, 2026 – Dec 10, 2026', 'CutoffResult', '08:00', 'Required hours', 'Hours worked'])
-            ->assertDontSee('OtherOffice')->assertDontSee('WithoutEntry');
+            ->assertDontSee('OtherOffice')->assertDontSee('WithoutEntry')->assertDontSee('Inline attendance detail');
+
+        $markup = $this->markup($page->html());
+        $this->assertCount(1, $markup->query('//form[@id="edtr-dtr-filters" and @*[name()="wire:submit" and .="generateDtr"]]'));
+        $this->assertCount(1, $markup->query('//button[@type="submit" and @form="edtr-dtr-filters"]'));
+        $this->assertCount(1, $markup->query('//button[@*[name()="wire:click" and .="toggleDtrEmployee('.$employee->id.')"]]'));
+        $page->call('toggleDtrEmployee', $employee->id)->assertNoRedirect()->assertSee(['DTR Summary', 'Inline attendance detail']);
+        $page->call('toggleDtrEmployee', $employee->id)->assertNoRedirect()->assertDontSee('Inline attendance detail');
+        $page->set('data.employee_id', $employee->id)->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()
+            ->assertSee(['DTR Summary', 'Inline attendance detail']);
 
         $page->set('data.date_mode', 'custom')->set('data.from', '2026-11-27')->set('data.through', '2026-11-27')
             ->call('generateDtr')->assertHasNoErrors()->assertSee('No employees match the report filters.');
@@ -68,5 +79,27 @@ class DtrReportTest extends HrTestCase
         $page->set('data.month', '2026-11')->set('data.employee_id', null)->set('data.employees_per_sheet', '2')
             ->call('generateDtr')->assertHasNoErrors()->assertSee([$employee->employee_no, $secondEmployee->employee_no])
             ->assertSee('class="dtr-sheet dtr-sheet-paired"', escape: false)->assertSee('A3 landscape', escape: false);
+
+        $links = $this->markup($page->html())->query('//a[@target="_blank" and contains(@href, "/admin/documents/dtr-print")]');
+        $this->assertCount(1, $links);
+        $printUrl = $links->item(0)->getAttribute('href');
+        $print = $this->get($printUrl)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('class="dtr-print-document"', escape: false)
+            ->assertSee([$employee->employee_no, $secondEmployee->employee_no, 'Mon, Nov 30', 'Bonifacio Day'])
+            ->assertSee("window.addEventListener('load', () => window.print()", escape: false)
+            ->assertDontSee('edtr-dtr-filters')->assertDontSee('December entry');
+        $this->assertCount(60, $this->markup($print->getContent())->query('//time[starts-with(@datetime, "2026-11-")]'));
+        $this->get($printUrl.'&dtrPage=99')->assertForbidden();
+
+        $page->set('data.monthly', false)->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()->assertSee('DTR Summary');
+        $this->actingAs($this->userWithRole('cashier'))->get($printUrl)->assertForbidden();
+    }
+
+    private function markup(string $html): DOMXPath
+    {
+        $document = new DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        return new DOMXPath($document);
     }
 }

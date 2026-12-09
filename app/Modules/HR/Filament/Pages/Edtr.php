@@ -53,6 +53,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -121,6 +122,9 @@ class Edtr extends Page implements HasTable
     /** @var array<string, mixed> */
     #[Locked]
     public array $dtrFilters = [];
+
+    #[Locked]
+    public ?int $dtrEmployeeId = null;
 
     public static function canAccess(): bool
     {
@@ -246,9 +250,11 @@ class Edtr extends Page implements HasTable
         if ($this->screen === 'print-dtr') {
             return $schema->components([
                 Form::make([Section::make('DTR Operations')->schema([EmbeddedSchema::make('form')])])
-                    ->extraAttributes(['class' => 'edtr-report-filters'])
+                    ->id('edtr-dtr-filters')
                     ->livewireSubmitHandler('generateDtr')
-                    ->footer([Actions::make([Action::make('generateDtr')->label('Proceed')->submit('generateDtr')])]),
+                    ->footer([Actions::make([
+                        Action::make('generateDtr')->label('Proceed')->submit('generateDtr')->formId('edtr-dtr-filters'),
+                    ])]),
                 View::make('hr::documents.dtr-results')->viewData(fn (): array => $this->dtrReport())
                     ->visible(fn (): bool => $this->dtrFilters !== []),
             ]);
@@ -353,6 +359,7 @@ class Edtr extends Page implements HasTable
             Checkbox::make('monthly')->label('Go to other report format')->live()->columnSpanFull()
                 ->afterStateUpdated(function (): void {
                     $this->dtrFilters = [];
+                    $this->dtrEmployeeId = null;
                 }),
             Select::make('view_type')->label('View / Print Type')->options(['summary' => 'Summary', 'detail' => 'Detailed'])
                 ->required()->visible($standard),
@@ -404,7 +411,16 @@ class Edtr extends Page implements HasTable
         }
 
         $this->dtrFilters = $period + $filters;
+        $this->dtrEmployeeId = ! $filters['monthly'] && $filters['view_type'] === 'summary' && filled($filters['employee_id'] ?? null)
+            ? (int) $filters['employee_id']
+            : null;
         $this->resetPage('dtrPage');
+    }
+
+    public function toggleDtrEmployee(int $employeeId): void
+    {
+        abort_unless($this->screen === 'print-dtr' && self::canAccessScreen('print-dtr'), 403);
+        $this->dtrEmployeeId = $this->dtrEmployeeId === $employeeId ? null : $employeeId;
     }
 
     private function dtrCutoff(): array
@@ -417,22 +433,15 @@ class Edtr extends Page implements HasTable
 
     private function dtrReport(): array
     {
-        $filters = $this->dtrFilters;
-        $from = Carbon::parse($filters['from']);
-        $through = Carbon::parse($filters['through']);
-        $service = app(DtrReportService::class);
-        $query = $service->employees($filters, $from, $through);
-        $pagination = ($filters['monthly'] || ($filters['all_on_one_page'] ?? false)) ? null : $query->paginate(25, pageName: 'dtrPage');
-        $employees = $pagination?->getCollection() ?? $query->get();
-        $settings = EdtrSetting::valuesFor('dtr-settings');
+        $report = app(DtrReportService::class)->viewData($this->dtrFilters, auth()->user()?->name);
 
         return [
-            'from' => $from, 'through' => $through, 'filters' => $filters, 'pagination' => $pagination,
-            'reports' => $service->build($employees, $from, $through, $filters),
-            'clockFormat' => ($settings['time_format'] ?? '12') === '24' ? 'H:i' : 'g:i A',
-            'showRemarks' => $settings['show_remarks'] ?? true,
-            'graceMinutes' => (int) ($settings['grace_minutes'] ?? config('hr.schedule.grace_minutes')),
-            'printedBy' => auth()->user()?->name,
+            ...$report,
+            'selectedEmployeeId' => $this->dtrEmployeeId,
+            'printUrl' => URL::signedRoute('documents.dtr-print', [
+                'filters' => $this->dtrFilters,
+                'dtrPage' => $report['pagination']?->currentPage(),
+            ]),
         ];
     }
 

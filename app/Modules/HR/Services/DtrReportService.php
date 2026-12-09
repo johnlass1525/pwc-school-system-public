@@ -5,6 +5,7 @@ namespace App\Modules\HR\Services;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Models\BiometricPunch;
 use App\Modules\HR\Models\EdtrHoliday;
+use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -13,6 +14,25 @@ use Illuminate\Support\Collection;
 class DtrReportService
 {
     public function __construct(private EdtrService $edtr, private AttendanceService $attendance) {}
+
+    public function viewData(array $filters, ?string $printedBy): array
+    {
+        $from = Carbon::parse($filters['from']);
+        $through = Carbon::parse($filters['through']);
+        $query = $this->employees($filters, $from, $through);
+        $pagination = ($filters['monthly'] || ($filters['all_on_one_page'] ?? false)) ? null : $query->paginate(25, pageName: 'dtrPage');
+        $employees = $pagination?->getCollection() ?? $query->get();
+        $settings = EdtrSetting::valuesFor('dtr-settings');
+
+        return [
+            'from' => $from, 'through' => $through, 'filters' => $filters, 'pagination' => $pagination,
+            'reports' => $this->build($employees, $from, $through, $filters),
+            'clockFormat' => ($settings['time_format'] ?? '12') === '24' ? 'H:i' : 'g:i A',
+            'showRemarks' => $settings['show_remarks'] ?? true,
+            'graceMinutes' => (int) ($settings['grace_minutes'] ?? config('hr.schedule.grace_minutes')),
+            'printedBy' => $printedBy,
+        ];
+    }
 
     public function employees(array $filters, Carbon $from, Carbon $through): Builder
     {

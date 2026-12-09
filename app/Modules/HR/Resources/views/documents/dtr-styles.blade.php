@@ -31,6 +31,7 @@
     .dtr-result-header h2 { color: var(--dtr-accent); font-size: 1.2rem; font-weight: 700; }
     .dtr-result-meta, .dtr-empty, .dtr-pagination { margin-block: .65rem; }
     .dtr-employee { margin-block-start: .9rem; }
+    .dtr-inline-detail .dtr-employee { margin: .5rem; }
     .dtr-employee-header { margin-block-end: .4rem; }
     .dtr-employee-header h3 { font-size: 1rem; font-weight: 700; }
     .dtr-employee-footer { margin-block-start: .35rem; font-size: .73rem; }
@@ -51,23 +52,15 @@
 
     @media print {
         @page { size: {{ (int) ($employeesPerSheet ?? 1) === 2 ? 'A3' : 'A4' }} landscape; margin: 8mm; }
-        body:has(.edtr-dtr-report) {
-            margin: 0 !important;
-            color: #151515 !important;
-            background: #fff !important;
-        }
-        body:has(.edtr-dtr-report) :is(.fi-sidebar, .fi-topbar, .fi-header, .fi-layout-sidebar-toggle-btn-ctn, .edtr-report-filters, .dtr-screen-only) {
-            display: none !important;
-        }
-        body:has(.edtr-dtr-report) :is(.fi-layout, .fi-main-ctn, .fi-main, .fi-page, .fi-page-header-main-ctn, .fi-page-content, .fi-sc) {
-            display: block !important;
-            width: auto !important;
-            max-width: none !important;
-            min-height: 0 !important;
+        body.dtr-print-document {
             margin: 0 !important;
             padding: 0 !important;
+            max-width: none !important;
+            color: #151515;
+            background: #fff;
         }
-        body:has(.edtr-dtr-report) .edtr-dtr-report {
+        .edtr-dtr-report .dtr-screen-only { display: none !important; }
+        .edtr-dtr-report {
             --dtr-border: #78838a;
             --dtr-heading: #edf0f2;
             --dtr-muted: #f0f5f5;

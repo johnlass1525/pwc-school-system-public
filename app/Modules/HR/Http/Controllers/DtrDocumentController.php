@@ -3,12 +3,10 @@
 namespace App\Modules\HR\Http\Controllers;
 
 use App\Modules\HR\Filament\Pages\Edtr;
-use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Services\DtrReportService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Carbon;
 
 class DtrDocumentController
 {
@@ -25,18 +23,26 @@ class DtrDocumentController
             'exceptions_only' => ['sometimes', 'boolean'],
         ]);
 
-        $from = Carbon::parse($filters['from']);
-        $through = Carbon::parse($filters['through']);
-        $filters += ['monthly' => false, 'view_type' => 'detail', 'show_weekday' => true];
-        $employees = $reports->employees(['employee_id' => $employee->id], $from, $through)->get();
-        $settings = EdtrSetting::valuesFor('dtr-settings');
+        $filters += [
+            'employee_id' => $employee->id, 'monthly' => false, 'view_type' => 'detail',
+            'show_weekday' => true, 'all_on_one_page' => true,
+        ];
 
         return response()->view('hr::documents.dtr', [
-            'employee' => $employee, 'filters' => $filters, 'from' => $from, 'through' => $through, 'pagination' => null,
-            'reports' => $reports->build($employees, $from, $through, $filters),
-            'clockFormat' => ($settings['time_format'] ?? '12') === '24' ? 'H:i' : 'g:i A',
-            'showRemarks' => $settings['show_remarks'] ?? true,
-            'printedBy' => $request->user()?->name,
+            ...$reports->viewData($filters, $request->user()?->name),
+            'employee' => $employee,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function print(Request $request, DtrReportService $reports): Response
+    {
+        abort_unless(Edtr::canAccessScreen('print-dtr'), 403);
+        $filters = $request->query('filters');
+        abort_unless(is_array($filters) && isset($filters['from'], $filters['through'], $filters['monthly']), 404);
+
+        return response()->view('hr::documents.dtr', [
+            ...$reports->viewData($filters, $request->user()?->name),
+            'autoPrint' => true,
         ])->header('Cache-Control', 'private, no-store');
     }
 }

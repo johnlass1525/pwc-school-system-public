@@ -1,6 +1,7 @@
 @php
     $monthly = $filters['monthly'];
     $summary = ! $monthly && $filters['view_type'] === 'summary';
+    $standalone ??= false;
     $employeesPerSheet = (int) ($filters['employees_per_sheet'] ?? 1);
     $theme = app(\App\Support\SchoolTheme::class);
     $period = $from->format('M j, Y').' – '.$through->format('M j, Y');
@@ -19,7 +20,11 @@
         </div>
         @if ($reports->isNotEmpty())
             <div class="dtr-screen-only">
-                <x-filament::button type="button" onclick="window.print()" icon="heroicon-o-printer">Print DTR</x-filament::button>
+                @if ($standalone)
+                    <x-filament::button type="button" onclick="window.print()" icon="heroicon-o-printer">Print DTR</x-filament::button>
+                @else
+                    <x-filament::button tag="a" :href="$printUrl" target="_blank" rel="noopener" icon="heroicon-o-printer">Print DTR</x-filament::button>
+                @endif
             </div>
         @endif
     </header>
@@ -46,11 +51,17 @@
                         <th scope="col">Late (min)</th>
                         <th scope="col">Undertime (min)</th>
                     @endif
-                    <th scope="col" class="dtr-screen-only">Details</th>
+                    @unless ($standalone)
+                        <th scope="col" class="dtr-screen-only">Details</th>
+                    @endunless
                 </tr></thead>
                 <tbody>
                     @foreach ($reports as $report)
-                        <tr>
+                        @php
+                            $employeeId = $report['employee']->id;
+                            $detailsOpen = ! $standalone && $selectedEmployeeId === $employeeId;
+                        @endphp
+                        <tr wire:key="dtr-summary-{{ $employeeId }}">
                             <td>{{ $report['employee']->employee_no }}</td>
                             <th scope="row">{{ $report['employee']->full_name }}</th>
                             <td>{{ $report['college_office'] ?: '—' }}</td>
@@ -61,13 +72,22 @@
                                 <td class="dtr-number">{{ $report['totals']['late'] }}</td>
                                 <td class="dtr-number">{{ $report['totals']['undertime'] }}</td>
                             @endif
-                            <td class="dtr-screen-only">
-                                <x-filament::link :href="route('documents.dtr', [
-                                    'employee' => $report['employee'], 'from' => $filters['from'], 'through' => $filters['through'],
-                                    ...collect($filters)->only(['show_weekday', 'hour_format', 'show_updated', 'exceptions_only'])->map(fn ($value) => (int) $value)->all(),
-                                ])">View</x-filament::link>
-                            </td>
+                            @unless ($standalone)
+                                <td class="dtr-screen-only">
+                                    <x-filament::link tag="button" type="button" wire:click="toggleDtrEmployee({{ $employeeId }})"
+                                        :aria-expanded="$detailsOpen ? 'true' : 'false'">
+                                        {{ $detailsOpen ? 'Hide details' : 'View details' }}
+                                    </x-filament::link>
+                                </td>
+                            @endunless
                         </tr>
+                        @if ($detailsOpen)
+                            <tr class="dtr-inline-detail dtr-screen-only" wire:key="dtr-detail-{{ $employeeId }}">
+                                <td colspan="{{ ($filters['exceptions_only'] ?? false) ? 9 : 7 }}">
+                                    @include('hr::documents.dtr-detail')
+                                </td>
+                            </tr>
+                        @endif
                     @endforeach
                 </tbody>
             </table>
@@ -82,7 +102,7 @@
         @endforeach
     @endif
 
-    @if ($pagination?->hasPages())
+    @if (! $standalone && $pagination?->hasPages())
         <div class="dtr-screen-only dtr-pagination">{{ $pagination->links() }}</div>
     @endif
 </section>
