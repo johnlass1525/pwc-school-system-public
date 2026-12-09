@@ -3,6 +3,7 @@
         --dtr-border: #d6dce0;
         --dtr-heading: #eef2f4;
         --dtr-muted: #f3f7f7;
+        --dtr-holiday: #f8efda;
         --dtr-accent: var(--school-primary-800, #63273c);
         color: #202830;
         background: #fff;
@@ -15,6 +16,7 @@
         --dtr-border: #4a555d;
         --dtr-heading: #2a353d;
         --dtr-muted: #25373a;
+        --dtr-holiday: #453a27;
         --dtr-accent: var(--school-primary-300, #efaec2);
         color: #f1f4f5;
         background: #1b252a;
@@ -33,6 +35,10 @@
     .dtr-result-header { border-block-end: 2px solid var(--dtr-accent); padding-block-end: .625rem; }
     .dtr-result-header h2 { color: var(--dtr-accent); font-size: 1.2rem; font-weight: 700; }
     .dtr-result-meta, .dtr-empty, .dtr-pagination { margin-block: .65rem; }
+    .dtr-holidays { margin-block-end: .65rem; font-size: .8rem; }
+    .dtr-holidays h3 { font-weight: 650; }
+    .dtr-holidays ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: .2rem 0 0; padding: 0; list-style: none; }
+    .dtr-holidays time { font-weight: 600; }
     .dtr-employee { margin-block-start: .9rem; }
     .dtr-inline-detail .dtr-employee { margin: .5rem; }
     .dtr-employee-header { margin-block-end: .4rem; }
@@ -46,6 +52,7 @@
     .dtr-table :is(thead, tfoot) { background: var(--dtr-heading); }
     .dtr-detail-table thead th { text-align: center; vertical-align: middle; }
     .dtr-day-muted { background: var(--dtr-muted); }
+    .dtr-holiday-row { background: var(--dtr-holiday); }
     .dtr-number { text-align: end; font-variant-numeric: tabular-nums; }
     .dtr-clock, .dtr-date { white-space: nowrap; }
     .dtr-exception-summary, .dtr-exception-summary div { display: flex; flex-wrap: wrap; gap: .2rem .75rem; }
@@ -66,6 +73,7 @@
             --dtr-border: #78838a;
             --dtr-heading: #edf0f2;
             --dtr-muted: #f0f5f5;
+            --dtr-holiday: #f8efda;
             --dtr-accent: #1b2326;
             padding: 0;
             color: #151515;

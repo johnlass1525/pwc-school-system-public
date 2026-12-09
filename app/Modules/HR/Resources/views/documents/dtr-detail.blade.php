@@ -45,7 +45,7 @@
                         $first = $row['punches']->first();
                         $additional = $row['punches']->slice(1);
                     @endphp
-                    <tr @class(['dtr-day-muted' => $row['status']])>
+                    <tr @class(['dtr-day-muted' => $row['status'], 'dtr-holiday-row' => $row['is_holiday']])>
                         <th scope="row" class="dtr-date">
                             <time datetime="{{ $row['date']->toDateString() }}">{{ $row['date']->format(($filters['show_weekday'] ?? false) ? 'D, M j' : 'M j') }}</time>
                             @if (($filters['show_updated'] ?? false) && $row['updated'])
@@ -72,7 +72,12 @@
                         <td></td>
                         <td class="dtr-number">{{ $row['awol'] ? $hours($row['awol']) : '' }}</td>
                         <td>
-                            @foreach (array_filter([$row['status'], $row['exception'], $showRemarks ? $row['remarks'] : null]) as $remark)
+                            @if ($row['is_holiday'])
+                                <div><strong>Holiday · {{ $row['status'] }}</strong></div>
+                            @elseif ($row['status'])
+                                <div>{{ $row['status'] }}</div>
+                            @endif
+                            @foreach (array_filter([$row['exception'], $showRemarks ? $row['remarks'] : null]) as $remark)
                                 <div>{{ $remark }}</div>
                             @endforeach
                         </td>

@@ -23,10 +23,12 @@ class DtrReportService
         $pagination = ($filters['monthly'] || ($filters['all_on_one_page'] ?? false)) ? null : $query->paginate(25, pageName: 'dtrPage');
         $employees = $pagination?->getCollection() ?? $query->get();
         $settings = EdtrSetting::valuesFor('dtr-settings');
+        $holidays = $this->holidaysForPeriod($from, $through);
 
         return [
             'from' => $from, 'through' => $through, 'filters' => $filters, 'pagination' => $pagination,
-            'reports' => $this->build($employees, $from, $through, $filters),
+            'reports' => $this->build($employees, $from, $through, $filters, $holidays),
+            'holidays' => $holidays,
             'clockFormat' => ($settings['time_format'] ?? '12') === '24' ? 'H:i' : 'g:i A',
             'showRemarks' => $settings['show_remarks'] ?? true,
             'graceMinutes' => (int) ($settings['grace_minutes'] ?? config('hr.schedule.grace_minutes')),
@@ -84,8 +86,11 @@ class DtrReportService
         return $employees;
     }
 
-    /** @param Collection<int, Employee> $employees */
-    public function build(Collection $employees, Carbon $from, Carbon $through, array $filters = []): Collection
+    /**
+     * @param  Collection<int, Employee>  $employees
+     * @param  Collection<string, EdtrHoliday>|null  $holidays
+     */
+    public function build(Collection $employees, Carbon $from, Carbon $through, array $filters = [], ?Collection $holidays = null): Collection
     {
         if ($employees->isEmpty()) {
             return collect();
@@ -102,8 +107,7 @@ class DtrReportService
             ->select('biometric_enrollments.employee_id', 'biometric_punches.work_date', 'biometric_punches.punched_at', 'biometric_punches.direction')
             ->orderBy('biometric_punches.punched_at')->orderBy('biometric_punches.id')
             ->get()->groupBy(['employee_id', fn (BiometricPunch $punch): string => $punch->work_date->toDateString()]);
-        $holidays = $this->withinPeriod(EdtrHoliday::query(), 'holiday_date', $from, $through)
-            ->get()->keyBy(fn (EdtrHoliday $holiday): string => $holiday->holiday_date->toDateString());
+        $holidays ??= $this->holidaysForPeriod($from, $through);
 
         return $employees->toBase()->map(function (Employee $employee) use ($dates, $schedules, $logs, $punches, $holidays, $filters): array {
             $rows = $dates->map(function (Carbon $date) use ($employee, $schedules, $logs, $punches, $holidays, $filters): array {
@@ -119,7 +123,9 @@ class DtrReportService
             return [
                 'employee' => $employee,
                 'college_office' => collect([$employee->college, $employee->department?->name])->filter()->unique()->join(' / '),
-                'rows' => ($filters['exceptions_only'] ?? false) ? $rows->filter(fn (array $row): bool => $row['late'] > 0 || $row['undertime'] > 0) : $rows,
+                'rows' => ($filters['exceptions_only'] ?? false)
+                    ? $rows->filter(fn (array $row): bool => $row['is_holiday'] || $row['late'] > 0 || $row['undertime'] > 0)
+                    : $rows,
                 'totals' => [
                     'required' => $rows->sum('required'),
                     'worked' => $rows->sum('worked'),
@@ -130,6 +136,13 @@ class DtrReportService
                 ],
             ];
         });
+    }
+
+    /** @return Collection<string, EdtrHoliday> */
+    private function holidaysForPeriod(Carbon $from, Carbon $through): Collection
+    {
+        return $this->withinPeriod(EdtrHoliday::query(), 'holiday_date', $from, $through)
+            ->orderBy('holiday_date')->get()->keyBy(fn (EdtrHoliday $holiday): string => $holiday->holiday_date->toDateString());
     }
 
     private function withinPeriod(Builder $query, string $column, Carbon $from, Carbon $through): Builder
@@ -160,6 +173,7 @@ class DtrReportService
             'exception' => match ($log?->exception_status) {
                 'awol' => 'AWOL', 'adjusted' => 'Reclassified AWOL', default => null
             },
+            'is_holiday' => $holiday !== null,
             'status' => $holiday?->name ?? match (true) {
                 ! $employed => 'Outside employment dates',
                 $schedule['non_dtr'] => 'Non-DTR schedule',

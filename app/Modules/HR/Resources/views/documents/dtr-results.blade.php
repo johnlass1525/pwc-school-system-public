@@ -54,6 +54,20 @@
         @endif
     </p>
 
+    @if ($summary && $holidays->isNotEmpty())
+        <section class="dtr-holidays" aria-label="Holidays in this period">
+            <h3>Holidays in this period</h3>
+            <ul>
+                @foreach ($holidays as $holiday)
+                    <li>
+                        <time datetime="{{ $holiday->holiday_date->toDateString() }}">{{ $holiday->holiday_date->format('M j, Y') }}</time>
+                        · {{ $holiday->name }}
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @if ($reports->isEmpty())
         <p class="dtr-empty">No employees match the report filters.</p>
     @elseif ($summary)

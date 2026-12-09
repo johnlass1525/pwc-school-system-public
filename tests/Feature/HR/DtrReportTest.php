@@ -9,8 +9,10 @@ use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Services\AttendanceService;
+use App\Modules\HR\Services\EdtrService;
 use DOMDocument;
 use DOMXPath;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -102,11 +104,41 @@ class DtrReportTest extends HrTestCase
             ->assertDontSee('edtr-dtr-filters')->assertDontSee('December entry');
         $printMarkup = $this->markup($print->getContent());
         $this->assertCount(60, $printMarkup->query('//time[starts-with(@datetime, "2026-11-")]'));
+        $this->assertCount(2, $printMarkup->query('//tr[contains(@class, "dtr-holiday-row") and .//time[@datetime="2026-11-30"] and contains(., "Bonifacio Day")]'));
         $this->assertCount(2, $printMarkup->query('//article//img[@class="dtr-logo" and contains(@src, "/storage/'.$logoPath.'")]'));
         $this->get($printUrl.'&dtrPage=99')->assertForbidden();
 
         $page->set('data.monthly', false)->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()->assertSee('DTR Summary');
         $this->actingAs($this->userWithRole('cashier'))->get($printUrl)->assertForbidden();
+    }
+
+    public function test_holidays_appear_in_the_summary_and_exception_only_employee_printout(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $employee = $this->hire();
+        EdtrSetting::query()->create(['section' => 'cut-off', 'values' => ['from' => '2026-12-23', 'through' => '2026-12-26']]);
+        EdtrSetting::query()->create(['section' => 'dtr-settings', 'values' => ['show_remarks' => false, 'grace_minutes' => 0]]);
+        $employee->attendanceLogs()->create(['work_date' => '2026-12-23', 'minutes_late' => 10, 'source' => 'manual', 'remarks' => 'Private attendance remark']);
+        app(EdtrService::class)->addHolidayRange(Carbon::parse('2026-12-24'), Carbon::parse('2026-12-25'), [
+            'name' => 'Christmas Break', 'group_id' => null, 'restrict_dtr' => false,
+        ]);
+        EdtrHoliday::query()->create(['holiday_date' => '2026-12-26', 'name' => 'Removed closure'])->delete();
+        EdtrHoliday::query()->create(['holiday_date' => '2026-12-27', 'name' => 'Out of range closure']);
+
+        $page = Livewire::withQueryParams(['screen' => 'print-dtr'])->test(Edtr::class)
+            ->set('data.exceptions_only', true)->call('generateDtr')->assertHasNoErrors()
+            ->assertSeeInOrder(['Holidays in this period', 'Dec 24, 2026', 'Christmas Break', 'Dec 25, 2026', 'Christmas Break'])
+            ->assertDontSee('Removed closure')->assertDontSee('Out of range closure');
+
+        $summary = $this->get($this->printUrl($page->html()))->assertOk()->assertSee(['Holidays in this period', 'Christmas Break']);
+        $this->assertCount(2, $this->markup($summary->getContent())->query('//section[@aria-label="Holidays in this period"]//time'));
+        $page->call('toggleDtrEmployee', $employee->id)->assertSee('Holiday · Christmas Break')->assertDontSee('Private attendance remark');
+
+        $detail = $this->get(route('documents.dtr', [
+            'employee' => $employee, 'from' => '2026-12-23', 'through' => '2026-12-26', 'exceptions_only' => 1,
+        ]))->assertOk()->assertSee('Holiday · Christmas Break')->assertDontSee('Private attendance remark')
+            ->assertDontSee('Removed closure')->assertDontSee('Out of range closure');
+        $this->assertCount(2, $this->markup($detail->getContent())->query('//tr[contains(@class, "dtr-holiday-row")]'));
     }
 
     private function printUrl(string $html): string
