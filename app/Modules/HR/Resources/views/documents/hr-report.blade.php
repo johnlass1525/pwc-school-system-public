@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $report->label() }} | {{ $theme->name() }}</title>
+    <title>{{ $title }} | {{ $theme->name() }}</title>
     <link rel="icon" href="{{ $theme->logoUrl() }}">
     <style>
         body { margin: 2rem auto; max-width: 80rem; padding: 0 1.25rem; font: 14px/1.45 system-ui, sans-serif; color: #292329; }
@@ -36,7 +36,7 @@
     <header>
         <div>
             <div class="branding"><img src="{{ $theme->logoUrl() }}" alt="" width="32" height="32"> {{ $theme->name() }}</div>
-            <h1>{{ $report->label() }}</h1>
+            <h1>{{ $title }}</h1>
             <p>Generated {{ now()->format('M j, Y') }}</p>
             @if ($filterLabels)
                 <dl>

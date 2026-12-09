@@ -4,8 +4,10 @@ namespace App\Modules\HR\Http\Controllers;
 
 use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\LeaveStatus;
+use App\Modules\HR\Filament\Pages\Edtr;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Models\Department;
+use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveInterval;
 use App\Modules\HR\Models\LeaveType;
@@ -16,6 +18,28 @@ use Illuminate\Support\Facades\Validator;
 
 class HrReportController
 {
+    public function holidays(int $year): Response
+    {
+        abort_unless(Edtr::canAccessScreen('holidays'), 403);
+        abort_unless($year >= 1900 && $year <= 9999, 404);
+
+        $holidays = EdtrHoliday::query()->forYear($year)->with('group')->orderBy('holiday_date')->get();
+
+        return response()->view('hr::documents.hr-report', [
+            'title' => 'List of Holidays',
+            'filterLabels' => ['Year' => $year],
+            'columns' => [
+                'name' => 'Holiday', 'date' => 'Date', 'type' => 'Type of holiday', 'restriction' => 'Restricted date',
+            ],
+            'rows' => $holidays->map(fn (EdtrHoliday $holiday): array => [
+                'name' => $holiday->name,
+                'date' => $holiday->holiday_date->format('M j, Y'),
+                'type' => $holiday->group?->name,
+                'restriction' => $holiday->restrict_dtr ? 'Yes' : 'No',
+            ]),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(Request $request, HrReport $report, HrReportService $reports): Response
     {
         abort_unless(HrReports::canAccess(), 403);
@@ -24,7 +48,7 @@ class HrReportController
         $filters = Validator::validate(array_replace($report->defaults(), $request->query()), $report->filterRules());
 
         return response()->view('hr::documents.hr-report', [
-            'report' => $report,
+            'title' => $report->label(),
             'columns' => $report->columns(),
             'rows' => $reports->rows($report, $filters),
             'filterLabels' => $this->filterLabels($filters),

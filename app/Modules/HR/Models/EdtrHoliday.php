@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,11 @@ class EdtrHoliday extends Model implements AuditableContract
     protected function holidayDate(): Attribute
     {
         return Attribute::set(fn (mixed $date): string => $this->asDateTime($date)->toDateString());
+    }
+
+    public function scopeForYear(Builder $query, int $year): Builder
+    {
+        return $query->whereBetween('holiday_date', ["{$year}-01-01", "{$year}-12-31"]);
     }
 
     public function group(): BelongsTo

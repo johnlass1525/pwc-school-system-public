@@ -9,6 +9,7 @@ use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\EdtrWorkSchedule;
 use App\Modules\HR\Models\Employee;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -148,11 +149,45 @@ class EdtrService
         });
     }
 
+    /** @param array{name: string, group_id: int|null, restrict_dtr: bool} $attributes */
+    public function addHolidayRange(Carbon $from, Carbon $through, array $attributes): int
+    {
+        if ($through->lt($from)) {
+            throw ValidationException::withMessages(['holiday_date' => 'The start date must be on or before the end date.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($from, $through, $attributes): int {
+                $existing = EdtrHoliday::withTrashed()
+                    ->whereBetween('holiday_date', [$from->toDateString(), $through->toDateString()])
+                    ->orderBy('holiday_date')->first();
+
+                if ($existing) {
+                    throw ValidationException::withMessages([
+                        'holiday_date' => 'A holiday already exists on '.$existing->holiday_date->format('M j, Y').'. Edit or restore that date, or choose a different range.',
+                    ]);
+                }
+
+                $count = 0;
+                foreach ($from->daysUntil($through) as $date) {
+                    EdtrHoliday::query()->create(['holiday_date' => $date->toDateString(), ...$attributes]);
+                    $count++;
+                }
+
+                return $count;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'holiday_date' => 'A holiday in this range was saved by someone else. Review the holiday list and choose a different range.',
+            ]);
+        }
+    }
+
     public function copyHolidays(int $fromYear, int $toYear): int
     {
         return DB::transaction(function () use ($fromYear, $toYear): int {
             $copied = 0;
-            $holidays = EdtrHoliday::query()->whereBetween('holiday_date', ["{$fromYear}-01-01", "{$fromYear}-12-31"])->get();
+            $holidays = EdtrHoliday::query()->forYear($fromYear)->get();
 
             foreach ($holidays as $holiday) {
                 $month = $holiday->holiday_date->month;

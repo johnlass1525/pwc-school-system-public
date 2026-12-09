@@ -197,8 +197,8 @@ class EdtrTest extends HrTestCase
         Livewire::withQueryParams(['screen' => 'holiday-grouping'])->test(Edtr::class)
             ->callTableAction('create', data: ['name' => 'School holidays'])->assertHasNoTableActionErrors();
         Livewire::withQueryParams(['screen' => 'holidays'])->test(Edtr::class)
-            ->callTableAction('create', data: ['holiday_date' => '2026-11-30', 'name' => 'School holiday',
-                'group_id' => EdtrHolidayGroup::query()->sole()->id])->assertHasNoTableActionErrors();
+            ->fillForm(['holiday_date' => '2026-11-30', 'name' => 'School holiday',
+                'group_id' => EdtrHolidayGroup::query()->sole()->id])->call('saveHolidayRange')->assertHasNoFormErrors();
         $holiday = EdtrHoliday::query()->sole();
 
         Livewire::withQueryParams(['screen' => 'holiday-restrictions'])->test(Edtr::class)
@@ -217,6 +217,53 @@ class EdtrTest extends HrTestCase
         $restrictedDate = $attendance->record($employee, '2026-11-30', '08:00', '17:00');
         Livewire::withQueryParams(['screen' => 'restricted-dates'])->test(Edtr::class)
             ->assertCanSeeTableRecords([$restrictedDate])->assertCanNotSeeTableRecords([$normalDate]);
+    }
+
+    public function test_holiday_range_saves_both_endpoints_and_lists_and_prints_the_selected_year(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30'));
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $type = EdtrHolidayGroup::query()->create(['name' => 'Special Holiday']);
+
+        $page = Livewire::withQueryParams(['screen' => 'holidays'])->test(Edtr::class)
+            ->assertSee(['Holiday Maintenance', 'View holidays for', 'From', 'To', 'Type of holiday', 'List of Holidays', 'Print Holidays'])
+            ->fillForm([
+                'name' => 'New Year Break', 'holiday_date' => '2026-12-30', 'holiday_through' => '2027-01-02',
+                'group_id' => $type->id, 'restrict_dtr' => true,
+            ])->call('saveHolidayRange')->assertHasNoFormErrors()->assertNotified('4 holiday dates saved');
+
+        $holidays = EdtrHoliday::query()->orderBy('holiday_date')->get();
+        $this->assertSame(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'], $holidays->map->holiday_date->map->toDateString()->all());
+        $this->assertTrue($holidays->every(fn (EdtrHoliday $holiday): bool => $holiday->group_id === $type->id && $holiday->restrict_dtr));
+        $page->assertCanSeeTableRecords($holidays->take(2))->assertCanNotSeeTableRecords($holidays->skip(2))
+            ->set('data.holiday_year', 2027)->assertSet('holidayYear', 2027)
+            ->assertCanSeeTableRecords($holidays->skip(2))->assertCanNotSeeTableRecords($holidays->take(2))
+            ->assertSee(route('documents.holidays', ['year' => 2027]), escape: false);
+        $page->callTableAction('edit', $holidays->last(), data: ['name' => 'Extended break'])->assertHasNoTableActionErrors();
+        $this->assertDatabaseHas('edtr_holidays', ['holiday_date' => '2027-01-01', 'name' => 'New Year Break']);
+
+        $print = route('documents.holidays', ['year' => 2027]);
+        $this->get($print)->assertOk()
+            ->assertSeeInOrder(['List of Holidays', '2027', 'New Year Break', 'Jan 1, 2027', 'Special Holiday', 'Extended break', 'Jan 2, 2027'])
+            ->assertDontSee('Dec 31, 2026');
+        $this->actingAs($this->userWithRole('cashier'))->get($print)->assertForbidden();
+    }
+
+    public function test_reversed_and_overlapping_holiday_ranges_create_no_partial_entries(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $holiday = EdtrHoliday::query()->create(['holiday_date' => '2026-12-25', 'name' => 'Existing holiday']);
+
+        $page = Livewire::withQueryParams(['screen' => 'holidays'])->test(Edtr::class)
+            ->fillForm(['name' => 'School break', 'holiday_date' => '2026-12-26', 'holiday_through' => '2026-12-24'])
+            ->call('saveHolidayRange')->assertHasFormErrors(['holiday_through' => 'after_or_equal'])
+            ->fillForm(['holiday_date' => '2026-12-24', 'holiday_through' => '2026-12-26'])
+            ->call('saveHolidayRange')->assertHasFormErrors(['holiday_date']);
+
+        $holiday->delete();
+        $page->call('saveHolidayRange')->assertHasFormErrors(['holiday_date']);
+        $this->assertDatabaseCount('edtr_holidays', 1);
+        $this->assertSoftDeleted($holiday);
     }
 
     public function test_awol_and_undertime_corrections_appear_on_the_authorized_printout(): void

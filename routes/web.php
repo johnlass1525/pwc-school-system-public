@@ -68,6 +68,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('employee-201/{employee}', [EmployeeDocumentController::class, 'show'])->withTrashed()->name('employee-201');
     Route::get('dtr/{employee}', [DtrDocumentController::class, 'show'])->withTrashed()->name('dtr');
     Route::get('dtr-print', [DtrDocumentController::class, 'print'])->middleware('signed')->name('dtr-print');
+    Route::get('holidays/{year}', [HrReportController::class, 'holidays'])->where('year', '[0-9]{4}')->name('holidays');
     Route::get('hr-reports/{report}', [HrReportController::class, 'show'])->name('hr-report');
     // DepEd school forms (Nursery to Grade 12).
     Route::get('sf1/{section}/{term}', [SchoolFormController::class, 'sf1'])->name('sf1');

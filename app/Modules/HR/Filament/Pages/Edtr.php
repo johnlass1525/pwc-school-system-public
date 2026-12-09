@@ -126,6 +126,9 @@ class Edtr extends Page implements HasTable
     #[Locked]
     public ?int $dtrEmployeeId = null;
 
+    #[Locked]
+    public int $holidayYear;
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -201,6 +204,9 @@ class Edtr extends Page implements HasTable
                 'monthly' => false, 'date_mode' => 'cutoff', 'view_type' => 'summary',
                 'month' => now()->format('Y-m'), 'exclude_grace' => true, 'employees_per_sheet' => '1',
             ]);
+        } elseif ($screen === 'holidays') {
+            $this->holidayYear = now()->year;
+            $this->form->fill(['holiday_year' => $this->holidayYear]);
         } elseif ($screen === 'working-hours') {
             $this->form->fill();
         } elseif (! in_array($screen, self::TABLE_SCREENS, true)) {
@@ -247,6 +253,18 @@ class Edtr extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
+        if ($this->screen === 'holidays') {
+            return $schema->components([
+                Form::make([Section::make('Holiday Maintenance')->schema([EmbeddedSchema::make('form')])])
+                    ->id('edtr-holiday-form')
+                    ->livewireSubmitHandler('saveHolidayRange')
+                    ->footer([Actions::make([
+                        Action::make('saveHolidayRange')->label('Save Holiday')->submit('saveHolidayRange')->formId('edtr-holiday-form'),
+                    ])]),
+                EmbeddedTable::make(),
+            ]);
+        }
+
         if ($this->screen === 'print-dtr') {
             return $schema->components([
                 Form::make([Section::make('DTR Operations')->schema([EmbeddedSchema::make('form')])])
@@ -310,6 +328,23 @@ class Edtr extends Page implements HasTable
                 DatePicker::make('through')->required()->afterOrEqual('from'),
             ],
             'print-dtr' => $this->dtrFields(),
+            'holidays' => [
+                TextInput::make('holiday_year')->label('View holidays for')->integer()->minValue(1900)->maxValue(9999)->required()
+                    ->live(onBlur: true)->afterStateUpdated(function (mixed $state): void {
+                        $year = filter_var($state, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1900, 'max_range' => 9999]]);
+                        if ($year !== false) {
+                            $this->holidayYear = $year;
+                            $this->resetPage();
+                        }
+                    }),
+                TextInput::make('name')->label('Name of holiday')->trim()->required()->maxLength(255),
+                DatePicker::make('holiday_date')->label('From')->rule('date_format:Y-m-d')->minDate('1900-01-01')->maxDate('9999-12-31')->required(),
+                DatePicker::make('holiday_through')->label('To')->rule('date_format:Y-m-d')->afterOrEqual('holiday_date')
+                    ->maxDate('9999-12-31')
+                    ->helperText('Leave blank for a single day.'),
+                $this->holidayTypeField(),
+                Toggle::make('restrict_dtr')->label('Restricted dates'),
+            ],
             'night-differential' => [
                 TimePicker::make('starts_at')->seconds(false)->required(),
                 TimePicker::make('ends_at')->seconds(false)->required()->different('starts_at'),
@@ -649,25 +684,65 @@ class Edtr extends Page implements HasTable
         $manage = $this->screen === 'holidays';
         $fields = [
             DatePicker::make('holiday_date')->label('Date')->required()->unique(ignoreRecord: true),
-            TextInput::make('name')->required()->maxLength(255),
-            Select::make('group_id')->label('Holiday group')->searchable()
-                ->options(fn (): array => EdtrHolidayGroup::query()->orderBy('name')->pluck('name', 'id')->all()),
+            TextInput::make('name')->label('Name of holiday')->trim()->required()->maxLength(255),
+            $this->holidayTypeField(),
             Toggle::make('restrict_dtr')->label('Restricted date'),
         ];
 
-        return $table->query(EdtrHoliday::query()->with('group')->when($manage, fn ($query) => $query->withoutGlobalScope(SoftDeletingScope::class)))
-            ->defaultSort('holiday_date', 'desc')
+        return $table->query(fn () => EdtrHoliday::query()->with('group')->when($manage,
+            fn ($query) => $query->withoutGlobalScope(SoftDeletingScope::class)->forYear($this->holidayYear)
+        ))
+            ->heading($manage ? 'List of Holidays' : null)
+            ->defaultSort('holiday_date', $manage ? 'asc' : 'desc')
             ->columns([
-                TextColumn::make('holiday_date')->label('Date')->date()->sortable(),
                 TextColumn::make('name')->label('Holiday')->searchable(),
-                TextColumn::make('group.name')->label('Group')->placeholder('Ungrouped'),
+                TextColumn::make('holiday_date')->label('Date')->date()->sortable(),
+                TextColumn::make('group.name')->label($manage ? 'Type of holiday' : 'Group')->placeholder('—'),
                 IconColumn::make('restrict_dtr')->label('Restricted date')->boolean(),
             ])
-            ->headerActions($manage ? [CreateAction::make()->label('Add Holiday')->schema($fields)] : [])
+            ->headerActions($manage ? [
+                Action::make('printHolidays')->label('Print Holidays')->icon(Heroicon::OutlinedPrinter)
+                    ->url(fn (): string => route('documents.holidays', ['year' => $this->holidayYear]))->openUrlInNewTab(),
+            ] : [])
             ->recordActions($manage
                 ? [EditAction::make()->schema($fields), DeleteAction::make(), RestoreAction::make()]
                 : [EditAction::make()->label('Set Restriction')->schema([Toggle::make('restrict_dtr')->label('Restricted date')])])
             ->filters($manage ? [TrashedFilter::make()] : []);
+    }
+
+    private function holidayTypeField(): Select
+    {
+        return Select::make('group_id')->label('Type of holiday')->searchable()->exists(EdtrHolidayGroup::class, 'id')
+            ->options(fn (): array => EdtrHolidayGroup::query()->orderBy('name')->pluck('name', 'id')->all())
+            ->createOptionForm($this->groupFields())
+            ->createOptionUsing(fn (array $data): int => EdtrHolidayGroup::query()->create($data)->id)
+            ->createOptionModalHeading('Add Holiday Type')
+            ->createOptionAction(fn (Action $action): Action => $action->label('Add holiday type'));
+    }
+
+    public function saveHolidayRange(): void
+    {
+        abort_unless($this->screen === 'holidays' && self::canAccessScreen('holidays'), 403);
+        $data = $this->form->getState();
+        $from = Carbon::parse($data['holiday_date']);
+        $through = Carbon::parse($data['holiday_through'] ?? $data['holiday_date']);
+
+        try {
+            $count = app(EdtrService::class)->addHolidayRange($from, $through, [
+                'name' => $data['name'],
+                'group_id' => isset($data['group_id']) ? (int) $data['group_id'] : null,
+                'restrict_dtr' => (bool) ($data['restrict_dtr'] ?? false),
+            ]);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['data.holiday_date' => $exception->errors()['holiday_date']]);
+        }
+
+        $year = (int) $data['holiday_year'];
+        $this->holidayYear = $year >= $from->year && $year <= $through->year ? $year : $from->year;
+        $this->form->fill(['holiday_year' => $this->holidayYear]);
+        $this->resetPage();
+
+        Notification::make()->success()->title(trans_choice('{1} :count holiday date saved|[2,*] :count holiday dates saved', $count))->send();
     }
 
     private function attendanceTable(Table $table): Table
