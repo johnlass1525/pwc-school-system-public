@@ -2,6 +2,8 @@
 
 namespace App\Modules\Faculty\Enums;
 
+use Filament\Support\Icons\Heroicon;
+
 enum FacultyPage: string
 {
     case Syllabus = 'syllabus';
@@ -49,6 +51,25 @@ enum FacultyPage: string
             self::Syllabus, self::LessonPlan, self::Assignments, self::Attendance, self::Grades, self::FinalGrades => self::CLASS_MANAGEMENT,
             self::EncodeReferral, self::Referrals => self::STUDENT_REFERRAL,
             default => self::STUDENT_PERFORMANCE,
+        };
+    }
+
+    public function icon(): Heroicon
+    {
+        return match ($this) {
+            self::Syllabus => Heroicon::OutlinedBookOpen,
+            self::LessonPlan => Heroicon::OutlinedCalendarDays,
+            self::Assignments => Heroicon::OutlinedPencilSquare,
+            self::Attendance => Heroicon::OutlinedCheckCircle,
+            self::Grades => Heroicon::OutlinedDocumentChartBar,
+            self::FinalGrades => Heroicon::OutlinedPresentationChartLine,
+            self::Transcript => Heroicon::OutlinedDocumentText,
+            self::Checklist => Heroicon::OutlinedClipboardDocumentList,
+            self::AcademicAchievements => Heroicon::OutlinedAcademicCap,
+            self::Fieldwork => Heroicon::OutlinedBriefcase,
+            self::NonAcademicAchievements => Heroicon::OutlinedTrophy,
+            self::EncodeReferral => Heroicon::OutlinedChatBubbleLeftRight,
+            self::Referrals => Heroicon::OutlinedQueueList,
         };
     }
 

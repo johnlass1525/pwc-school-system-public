@@ -25,8 +25,9 @@ Every widget shows only to users who can open the pages it is about (PageAccess)
 
 ## Sign-in page
 - The sign-in screen uses the configured system name, logo, and theme colors. The footer uses the school address (`SCHOOL_ADDRESS`).
+- The shared sign-in card links to **Student/Parent**, **Faculty**, and **Administration**. Each option opens its own account sign-in. Student/Parent uses the existing Student Portal credentials.
 - Mobile: full-width card, larger tap targets, 16px inputs so phones don't zoom in on focus.
-- Files: `resources/views/filament/auth/login-brand.blade.php` and `login-footer.blade.php`, added to the Login page only through scoped render hooks in `AdminPanelProvider`.
+- The panels share their branding, compact sidebar, and top bar through `SchoolPanelProvider`. Each panel registers its own navigation. The Faculty and Administration sign-ins use scoped render hooks for the shared login card, and the Student Portal uses the same card for sign-in and setup.
 - The system logo is also the browser tab icon and appears on printed documents such as report cards, transcripts, and certificates.
 
 ## School theme (whole system)

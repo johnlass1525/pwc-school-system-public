@@ -74,7 +74,7 @@ class FacultyWorkspace extends Page implements HasTable
     {
         return array_map(
             fn (FacultyPage $page, int $index): NavigationItem => NavigationItem::make($page->label())
-                ->group($page->group())->sort($index)
+                ->group($page->group())->sort($index)->icon($page->icon())
                 ->url(static::getUrl($page === FacultyPage::Syllabus ? [] : ['screen' => $page->value], panel: 'faculty'))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteName())
                     && original_request()->query('screen', FacultyPage::Syllabus->value) === $page->value),

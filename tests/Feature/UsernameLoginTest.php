@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Models\User;
+use App\Support\SchoolTheme;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -43,7 +44,7 @@ class UsernameLoginTest extends TestCase
             ->assertSee('images/school-logo.png', false)
             ->assertSee(config('school.name'))
             ->assertSee('Welcome back')
-            ->assertSee('--primary-600:'.\App\Support\SchoolTheme::maroon()[600], false) // maroon theme
+            ->assertSee('--school-primary-600: '.app(SchoolTheme::class)->primary()[600], false)
             ->assertSee('name="viewport"', false);             // phones scale correctly
     }
 

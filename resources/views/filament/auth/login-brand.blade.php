@@ -1,4 +1,3 @@
-{{-- School branding for the sign-in page (rendered only on Login via a scoped render hook). --}}
 @php($theme = app(\App\Support\SchoolTheme::class))
 
 <style>
@@ -43,6 +42,35 @@
     .dark .pwc-login-brand__system { color: var(--school-primary-200); }
     .pwc-login-brand__rule { width: 3rem; height: 2px; background: var(--school-accent); border-radius: 2px; margin-top: 0.75rem; }
 
+    .pwc-login-options {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .25rem;
+        margin: 1rem 0 1.25rem;
+        padding: .25rem;
+        border: 1px solid var(--school-primary-100);
+        border-radius: .625rem;
+        background: var(--school-primary-50);
+    }
+    .pwc-login-options a {
+        display: grid;
+        min-height: 2.5rem;
+        place-items: center;
+        padding: .375rem .25rem;
+        border-radius: .375rem;
+        color: var(--school-primary-800);
+        font-size: .75rem;
+        font-weight: 600;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+    .pwc-login-options a:hover { background: var(--school-primary-100); }
+    .pwc-login-options a[aria-current="page"] { background: var(--school-primary-700); color: #fff; }
+    .pwc-login-options a:focus-visible { outline: 2px solid var(--school-primary-500); outline-offset: 2px; }
+    .dark .pwc-login-options { background: var(--school-primary-950); border-color: var(--school-primary-800); }
+    .dark .pwc-login-options a { color: var(--school-primary-100); }
+    .dark .pwc-login-options a:hover, .dark .pwc-login-options a[aria-current="page"] { background: var(--school-primary-700); }
+
     .fi-simple-header { margin-top: 0.25rem; }
     .fi-simple-header-heading { font-size: 1.25rem !important; }
     .fi-simple-page .fi-btn { padding-block: 0.625rem; font-weight: 600; }
@@ -59,6 +87,11 @@
         .fi-simple-page input { font-size: 16px !important; }
         .fi-simple-page .fi-btn { padding-block: 0.75rem; }
     }
+
+    @media (max-height: 840px) {
+        .fi-simple-main { margin-block: .5rem; padding-block: 1.5rem !important; }
+        .pwc-login-brand__seal { width: 4.75rem; height: 4.75rem; }
+    }
 </style>
 
 <div class="pwc-login-brand">
@@ -67,3 +100,14 @@
     <div class="pwc-login-brand__system">{{ $theme->name() }}</div>
     <div class="pwc-login-brand__rule"></div>
 </div>
+
+@php($portalOptions = [
+    'student' => ['Student/Parent', route('student-portal.login')],
+    'faculty' => ['Faculty', route('filament.faculty.auth.login')],
+    'admin' => ['Administration', route('filament.admin.auth.login')],
+])
+<nav class="pwc-login-options" aria-label="Choose where to sign in">
+    @foreach ($portalOptions as $portal => [$label, $url])
+        <a href="{{ $url }}" aria-current="{{ filament()->getId() === $portal ? 'page' : 'false' }}">{{ $label }}</a>
+    @endforeach
+</nav>

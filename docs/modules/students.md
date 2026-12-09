@@ -46,6 +46,7 @@ Roles (see `RolesAndPermissionsSeeder`): registrar = all; cashier, accountant = 
 ## Student Portal
 
 - Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields at `/student/login` and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
+- **Student/Parent** on the shared sign-in card opens this portal. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
 - Students may use any characters in an available username. Sign-in is case-insensitive and Student Password displays the username as chosen. Personal passwords require at least six characters and are stored as hashes.
 - Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, issue a six-digit temporary password, or clear the retry count. The temporary password is stored encrypted for staff to view after reloading the page. It stays valid until the student sets new credentials or staff reset it and locks after five failed attempts. Student sign-in is separate from staff sign-in.
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.

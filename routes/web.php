@@ -38,7 +38,7 @@ Route::prefix('student/evaluation')->name('student-evaluation.')
     });
 
 Route::prefix('student')->name('student-portal.')
-    ->middleware('cache.headers:private;no_store')->controller(StudentPortalController::class)->group(function () {
+    ->middleware(['panel:student', 'cache.headers:private;no_store'])->controller(StudentPortalController::class)->group(function () {
         Route::get('login', 'login')->name('login');
         Route::post('login', 'authenticate')->middleware('throttle:10,1,student-portal-login')->name('authenticate');
         Route::get('setup', 'setup')->name('setup');
