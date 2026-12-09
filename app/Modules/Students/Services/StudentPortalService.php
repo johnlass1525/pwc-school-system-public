@@ -8,6 +8,7 @@ use App\Modules\Faculty\Enums\FacultyPage;
 use App\Modules\Faculty\Models\FacultyAttendance;
 use App\Modules\Faculty\Models\FacultyRecord;
 use App\Modules\HR\Models\BiometricPunch;
+use App\Modules\Registrar\Enums\ClassComponent;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\ClassSchedule;
@@ -20,7 +21,9 @@ use App\Modules\Registrar\Services\ReportCardService;
 use App\Modules\Students\Enums\StudentPortalPage;
 use App\Modules\Students\Models\Student;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class StudentPortalService
@@ -139,13 +142,38 @@ class StudentPortalService
 
     private function classAttendance(Enrollment $enrollment): LengthAwarePaginator
     {
-        return FacultyAttendance::query()
+        $attendance = FacultyAttendance::query()
             ->join('enrollment_subjects', 'enrollment_subjects.id', '=', 'faculty_attendance.enrollment_subject_id')
+            ->where('enrollment_subjects.enrollment_id', $enrollment->id);
+        $attendanceDate = 'date(faculty_attendance.attendance_date)';
+        $days = (clone $attendance)
+            ->selectRaw("{$attendanceDate} as attendance_day")
+            ->groupByRaw($attendanceDate)
+            ->orderByDesc('attendance_day')
+            ->paginate(25)
+            ->withQueryString();
+
+        if ($days->isEmpty()) {
+            return $days;
+        }
+
+        $marks = $attendance
             ->join('subjects', 'subjects.id', '=', 'enrollment_subjects.subject_id')
-            ->where('enrollment_subjects.enrollment_id', $enrollment->id)
-            ->select('faculty_attendance.*', 'subjects.code', 'subjects.name')
-            ->withCasts(['attendance_date' => 'date'])
-            ->latest('attendance_date')->orderBy('subjects.code')->latest('faculty_attendance.id')->paginate(25)->withQueryString();
+            ->join('class_schedules', 'class_schedules.id', '=', 'faculty_attendance.class_schedule_id')
+            ->whereIn(DB::raw($attendanceDate), $days->getCollection()->pluck('attendance_day'))
+            ->select('faculty_attendance.status', 'subjects.code', 'subjects.name', 'class_schedules.component', 'class_schedules.time_from', 'class_schedules.time_to')
+            ->selectRaw("{$attendanceDate} as attendance_day")
+            ->withCasts(['component' => ClassComponent::class])
+            ->orderBy('subjects.code')
+            ->orderBy('class_schedules.time_from')
+            ->orderBy('faculty_attendance.id')
+            ->get()
+            ->groupBy('attendance_day');
+
+        return $days->through(fn (FacultyAttendance $day): array => [
+            'date' => Carbon::parse($day->attendance_day),
+            'marks' => $marks->get($day->attendance_day, collect()),
+        ]);
     }
 
     /**

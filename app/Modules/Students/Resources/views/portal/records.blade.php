@@ -1,4 +1,5 @@
 @use(App\Modules\Faculty\Models\FacultyAttendance)
+@use(App\Modules\Registrar\Models\ClassSchedule)
 @use(App\Modules\Students\Enums\StudentPortalPage)
 
 @php($peso = fn ($value) => '₱'.number_format((float) $value, 2))
@@ -90,16 +91,35 @@
         @break
 
     @case(StudentPortalPage::ClassAttendance)
-        <div class="portal-table"><table>
-            <thead><tr><th scope="col">Date</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
-            <tbody>
-                @forelse ($attendance as $mark)
-                    <tr><td>{{ $mark->attendance_date->format('M j, Y') }}</td><td>{{ $mark->code }} · {{ $mark->name }}</td><td>{{ FacultyAttendance::STATUSES[$mark->status] ?? $mark->status }}</td></tr>
-                @empty
-                    <tr><td colspan="3">There is no recorded class attendance for this enrollment.</td></tr>
-                @endforelse
-            </tbody>
-        </table></div>
+        @if ($attendance->isEmpty())
+            <p class="portal-meta">There is no recorded class attendance for this enrollment.</p>
+        @else
+            <div class="portal-table"><table aria-label="Daily subject attendance">
+                <thead><tr><th scope="col">Subject</th><th scope="col">Attendance</th></tr></thead>
+                @foreach ($attendance as ['date' => $date, 'marks' => $marks])
+                    <tbody>
+                        <tr>
+                            <th scope="rowgroup" colspan="2">
+                                <time datetime="{{ $date->toDateString() }}">{{ $date->format('l, M j, Y') }}</time>
+                            </th>
+                        </tr>
+                        @forelse ($marks as $mark)
+                            <tr>
+                                <td>
+                                    {{ $mark->code }} · {{ $mark->name }}<br>
+                                    <span class="portal-meta">
+                                        {{ $mark->component->getLabel() }} · {{ ClassSchedule::formatTime($mark->time_from) }}–{{ ClassSchedule::formatTime($mark->time_to) }}
+                                    </span>
+                                </td>
+                                <td>{{ FacultyAttendance::STATUSES[$mark->status] ?? $mark->status }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="2">No attendance recorded for this date.</td></tr>
+                        @endforelse
+                    </tbody>
+                @endforeach
+            </table></div>
+        @endif
         @include('students::portal.pagination', ['recordsPage' => $attendance])
         @break
 
