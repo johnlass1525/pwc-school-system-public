@@ -1,4 +1,12 @@
 <style>
+    .faculty-attendance-roster { overflow-x: auto; border: 1px solid var(--gray-200); border-radius: .625rem; }
+    .faculty-attendance-roster thead { background: var(--school-primary-50); }
+    .faculty-attendance-roster :is(th, td) { padding: .5rem .75rem; }
+    .faculty-attendance-roster tbody th { text-align: start; font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; }
+    .faculty-attendance-roster .faculty-attendance-status { width: clamp(8rem, 35%, 16rem); }
+    .dark .faculty-attendance-roster { border-color: var(--gray-700); }
+    .dark .faculty-attendance-roster thead { background: var(--gray-800); }
+
     .faculty-grade-filters > .fi-section-header,
     .faculty-grade-roster .fi-ta-header { padding-block: .75rem; }
 

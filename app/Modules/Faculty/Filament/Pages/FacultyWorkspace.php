@@ -412,14 +412,29 @@ class FacultyWorkspace extends Page implements HasTable
     private function attendanceFields(): Section
     {
         return Section::make('Class attendance')->visible(fn (): bool => $this->selectedClass !== null)
-            ->columns(['default' => 1, 'md' => 2])
             ->schema(fn (): array => [
-                DatePicker::make('attendance_date')->label('Attendance date')->required()->maxDate(today())->live()->columnSpanFull()
+                DatePicker::make('attendance_date')->label('Attendance date')->required()->maxDate(today())->live()
                     ->afterStateUpdated(fn () => $this->loadAttendance()),
-                Text::make('No enrolled students in this class.')->columnSpanFull()->visible(fn (): bool => $this->roster->isEmpty()),
-                ...$this->roster->map(fn (EnrollmentSubject $subject): Select => Select::make("attendance.{$subject->id}")
-                    ->label($this->studentLabel($subject))->options(FacultyAttendance::STATUSES)->placeholder('Choose status'))->all(),
+                $this->attendanceRoster(),
             ]);
+    }
+
+    private function attendanceRoster(): View
+    {
+        $table = View::make('faculty::attendance-roster');
+        $students = [];
+
+        foreach ($this->roster as $subject) {
+            $name = $this->studentLabel($subject);
+            $students[$subject->id] = $name;
+            $table->childComponents([
+                Select::make("attendance.{$subject->id}")
+                    ->label("Attendance status for {$name}")->hiddenLabel()
+                    ->options(FacultyAttendance::STATUSES)->placeholder('Choose status'),
+            ], key: "student-{$subject->id}");
+        }
+
+        return $table->viewData(['students' => $students]);
     }
 
     private function loadAttendance(): void
