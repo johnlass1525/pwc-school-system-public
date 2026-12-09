@@ -40,4 +40,5 @@ docs/modules/<module>.md         # spec for the module; read before editing it
 - Every table has `created_at`, `updated_at`; important records use soft deletes.
 - Sensitive actions (grade changes, payroll posting, payments) are written to an audit log.
 - Write a feature test for each new workflow.
+- Commit all changes made for each Codex task before reporting completion. Include the branch and commit hash in the handoff.
 - Never commit `.env`.
