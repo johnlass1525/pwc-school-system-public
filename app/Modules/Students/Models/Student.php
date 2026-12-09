@@ -30,9 +30,9 @@ class Student extends Authenticatable implements AuditableContract
 {
     use Auditable, HasFactory, SoftDeletes;
 
-    protected $hidden = ['portal_password', 'portal_setup_code_hash'];
+    protected $hidden = ['portal_password', 'portal_setup_code_hash', 'portal_temporary_password'];
 
-    protected array $auditExclude = ['portal_password', 'portal_setup_code_hash'];
+    protected array $auditExclude = ['portal_password', 'portal_setup_code_hash', 'portal_temporary_password'];
 
     protected $authPasswordName = 'portal_password';
 
@@ -64,7 +64,7 @@ class Student extends Authenticatable implements AuditableContract
             'portal_password' => 'hashed',
             'portal_requires_setup' => 'boolean',
             'portal_setup_paused' => 'boolean',
-            'portal_temporary_password_expires_at' => 'datetime',
+            'portal_temporary_password' => 'encrypted',
             'portal_failed_attempts' => 'integer',
             'last_school_completed_on' => 'date',
         ];

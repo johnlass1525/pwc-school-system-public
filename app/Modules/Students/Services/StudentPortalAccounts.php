@@ -14,8 +14,6 @@ use SensitiveParameter;
 
 class StudentPortalAccounts
 {
-    private const TEMPORARY_PASSWORD_LIFETIME_MINUTES = 60;
-
     private const TEMPORARY_PASSWORD_MAX_ATTEMPTS = 5;
 
     public static function newSetupToken(): string
@@ -79,6 +77,7 @@ class StudentPortalAccounts
                 $token = self::newSetupToken();
                 $account->forceFill([
                     'portal_password' => null,
+                    'portal_temporary_password' => null,
                     'portal_requires_setup' => true,
                     'portal_setup_code_hash' => hash('sha256', $token),
                 ])->save();
@@ -104,10 +103,10 @@ class StudentPortalAccounts
 
             $account->forceFill([
                 'portal_password' => Hash::make($temporaryPassword),
+                'portal_temporary_password' => $temporaryPassword,
                 'portal_requires_setup' => true,
                 'portal_setup_paused' => false,
                 'portal_setup_code_hash' => null,
-                'portal_temporary_password_expires_at' => now()->addMinutes(self::TEMPORARY_PASSWORD_LIFETIME_MINUTES),
                 'portal_failed_attempts' => 0,
             ])->saveQuietly();
 
@@ -126,7 +125,7 @@ class StudentPortalAccounts
         return DB::transaction(function () use ($student, $password): ?Student {
             $account = Student::query()->active()->where('portal_requires_setup', true)
                 ->where('portal_username', $student->portal_username)->lockForUpdate()->find($student->id);
-            if ($account === null || $this->temporaryPasswordIsExpired($account) || $this->temporaryPasswordIsLocked($account)) {
+            if ($account === null || $this->temporaryPasswordIsLocked($account)) {
                 return null;
             }
 
@@ -146,23 +145,15 @@ class StudentPortalAccounts
         });
     }
 
-    public function temporaryPasswordIsExpired(Student $student): bool
-    {
-        return $student->portal_temporary_password_expires_at?->lte(now()) ?? false;
-    }
-
     public function temporaryPasswordIsLocked(Student $student): bool
     {
-        return $student->portal_temporary_password_expires_at !== null
+        return $student->portal_requires_setup && $student->portal_setup_code_hash === null
+            && $student->getAuthPassword() !== null
             && $student->portal_failed_attempts >= self::TEMPORARY_PASSWORD_MAX_ATTEMPTS;
     }
 
     public function setupProof(Student $student): ?string
     {
-        if ($this->temporaryPasswordIsExpired($student)) {
-            return null;
-        }
-
         $passwordHash = $student->getAuthPassword();
 
         return $student->portal_setup_code_hash ?? ($passwordHash === null ? null : hash('sha256', $passwordHash));
@@ -211,9 +202,9 @@ class StudentPortalAccounts
                     'portal_username' => $loginId,
                     'portal_username_display' => $username,
                     'portal_password' => Hash::make($password),
+                    'portal_temporary_password' => null,
                     'portal_requires_setup' => false,
                     'portal_setup_code_hash' => null,
-                    'portal_temporary_password_expires_at' => null,
                     'portal_failed_attempts' => 0,
                 ])->save();
 

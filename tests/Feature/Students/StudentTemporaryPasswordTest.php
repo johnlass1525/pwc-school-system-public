@@ -6,46 +6,48 @@ use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\StudentPortalAccounts;
 use Filament\Actions\Testing\TestAction;
-use Filament\Notifications\NotificationMailbox;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\Feature\Registrar\RegistrarTestCase;
 
 class StudentTemporaryPasswordTest extends RegistrarTestCase
 {
-    public function test_staff_issues_a_six_digit_password_that_expires_for_sign_in_and_open_setup_forms(): void
+    public function test_staff_can_see_the_same_six_digit_password_after_reloading_and_it_remains_valid_until_used(): void
     {
-        $this->freezeSecond();
         $student = Student::factory()->create();
         $student->forceFill(['portal_username' => 'current.login', 'portal_password' => 'personal-password'])->save();
-        $this->actingAs($this->userWithRole('registrar'), 'web');
+        $registrar = $this->userWithRole('registrar');
+        $this->actingAs($registrar, 'web');
 
-        Livewire::test(StudentPassword::class)->set('data.student_id', $student->id)
+        $page = Livewire::test(StudentPassword::class)->set('data.student_id', $student->id)
+            ->assertSet('studentId', $student->id)
             ->callAction(TestAction::make('resetPassword')->schemaComponent('passwordActions', schema: 'content'))
+            ->assertNotified('Student password reset')
             ->assertSee('Temporary password · New credentials required');
 
-        $mailbox = app(NotificationMailbox::class);
-        $mailbox->flush();
-        $notification = collect($mailbox->pull())->firstWhere('title', 'Student password reset');
-        $this->assertSame(1, preg_match('/Temporary password ([0-9]{6})\./', (string) ($notification['body'] ?? ''), $matches));
-        $password = $matches[1];
         $student->refresh();
+        $password = $student->portal_temporary_password;
+        $this->assertMatchesRegularExpression('/\A[0-9]{6}\z/', $password);
         $this->assertTrue(Hash::check($password, $student->getAuthPassword()));
-        $this->assertTrue($student->portal_temporary_password_expires_at->equalTo(now()->addHour()));
+        $this->assertNotSame($password, $student->getRawOriginal('portal_temporary_password'));
+        $this->assertArrayNotHasKey('portal_temporary_password', $student->toArray());
+        $page->assertSee("Temporary password {$password}");
 
-        $login = route('student-portal.login');
-        $authenticate = route('student-portal.authenticate');
+        $url = StudentPassword::getUrl(['student' => $student->id], panel: 'admin');
+        $this->get($url)->assertOk()->assertSee([$student->full_name, "Temporary password {$password}"]);
+        $this->actingAs($this->userWithRole('teacher'), 'web')->get($url)->assertForbidden()->assertDontSee("Temporary password {$password}");
+
+        $this->travel(2)->days();
+        $this->actingAs($registrar, 'web')->get($url)->assertOk()->assertSee("Temporary password {$password}");
         $setup = route('student-portal.setup');
-        $credentials = ['username' => 'current.login', 'password' => $password];
-        $this->post($authenticate, $credentials)->assertRedirect($setup);
+        $this->get(route('student-portal.login'))->assertDontSee("Temporary password {$password}");
+        $this->post(route('student-portal.authenticate'), ['username' => 'current.login', 'password' => $password])->assertRedirect($setup);
         $this->get($setup)->assertSee('New username');
 
-        $this->travel(1)->hours();
-        $this->post(route('student-portal.complete-setup'), ['username' => 'new.login', 'password' => 'new-password'])->assertRedirect($setup);
-        $this->get($setup)->assertDontSee('New username');
-        $this->from($login)->post($authenticate, $credentials)->assertSessionHasErrors('username');
-        $this->assertGuest('student');
-        Livewire::test(StudentPassword::class)->set('data.student_id', $student->id)->assertSee('Temporary password expired');
+        $this->post(route('student-portal.complete-setup'), ['username' => 'new.login', 'password' => 'new-password'])
+            ->assertRedirect(route('student-portal.home'));
+        $this->assertNull($student->fresh()->getRawOriginal('portal_temporary_password'));
+        $this->get($url)->assertOk()->assertSee('Personal password set')->assertDontSee("Temporary password {$password}");
     }
 
     public function test_six_digit_password_locks_after_five_failed_attempts_on_the_account(): void
@@ -71,7 +73,7 @@ class StudentTemporaryPasswordTest extends RegistrarTestCase
         $this->post($authenticate, $credentials)->assertRedirect(route('student-portal.setup'));
         $this->post(route('student-portal.complete-setup'), ['username' => 'chosen.login', 'password' => 'chosen-password'])
             ->assertRedirect(route('student-portal.home'));
-        $this->assertNull($student->fresh()->portal_temporary_password_expires_at);
+        $this->assertNull($student->fresh()->portal_temporary_password);
     }
 
     public function test_previously_issued_temporary_password_still_allows_setup(): void
