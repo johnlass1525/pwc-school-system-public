@@ -42,6 +42,7 @@ class DtrDocumentController
 
         return response()->view('hr::documents.dtr', [
             ...$reports->viewData($filters, $request->user()?->name),
+            'selectedEmployeeId' => $request->integer('detail_employee') ?: null,
             'autoPrint' => true,
         ])->header('Cache-Control', 'private, no-store');
     }

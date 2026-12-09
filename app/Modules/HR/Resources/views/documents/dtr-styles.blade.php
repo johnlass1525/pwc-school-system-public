@@ -27,6 +27,9 @@
         gap: .25rem 1rem;
     }
     .edtr-dtr-report :is(h2, h3, p, dl, dd) { margin: 0; }
+    .dtr-heading-content { display: flex; align-items: center; gap: .5rem; }
+    .dtr-logo { width: 44px; height: 44px; flex: none; object-fit: contain; }
+    .dtr-school-name { font-weight: 700; }
     .dtr-result-header { border-block-end: 2px solid var(--dtr-accent); padding-block-end: .625rem; }
     .dtr-result-header h2 { color: var(--dtr-accent); font-size: 1.2rem; font-weight: 700; }
     .dtr-result-meta, .dtr-empty, .dtr-pagination { margin-block: .65rem; }
@@ -48,7 +51,6 @@
     .dtr-exception-summary, .dtr-exception-summary div { display: flex; flex-wrap: wrap; gap: .2rem .75rem; }
     .dtr-exception-summary { margin-block-start: .45rem; }
     .dtr-exception-summary dt { font-weight: 650; }
-    .dtr-print-brand { display: none; }
 
     @media print {
         @page { size: {{ (int) ($employeesPerSheet ?? 1) === 2 ? 'A3' : 'A4' }} landscape; margin: 8mm; }
@@ -73,12 +75,14 @@
             print-color-adjust: exact;
         }
         .edtr-dtr-report:not(.dtr-summary-report) > :is(.dtr-result-header, .dtr-result-meta) { display: none; }
-        .dtr-print-brand { display: block; font-weight: 700; }
+        .dtr-logo { width: 10mm; height: 10mm; }
         .dtr-sheet { break-before: page; }
         .dtr-sheet:first-of-type { break-before: auto; }
         .dtr-sheet-paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6mm; }
         .dtr-employee { margin: 0; }
+        .dtr-summary-report .dtr-employee { margin-block-start: 4mm; }
         .dtr-table-wrap { overflow: visible; }
+        .dtr-employee-header { break-after: avoid; }
         .dtr-employee-header h3 { font-size: 10pt; }
         .dtr-table { min-width: 0; font-size: 7.5pt; line-height: 1.2; }
         .dtr-table :is(th, td) { padding: .34mm .8mm; }

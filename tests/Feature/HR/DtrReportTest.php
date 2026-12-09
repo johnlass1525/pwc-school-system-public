@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\HR;
 
+use App\Modules\Accounts\Models\SystemBranding;
 use App\Modules\HR\Filament\Pages\Edtr;
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\Department;
@@ -10,6 +11,7 @@ use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Services\AttendanceService;
 use DOMDocument;
 use DOMXPath;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 class DtrReportTest extends HrTestCase
@@ -37,8 +39,17 @@ class DtrReportTest extends HrTestCase
         $this->assertCount(1, $markup->query('//form[@id="edtr-dtr-filters" and @*[name()="wire:submit" and .="generateDtr"]]'));
         $this->assertCount(1, $markup->query('//button[@type="submit" and @form="edtr-dtr-filters"]'));
         $this->assertCount(1, $markup->query('//button[@*[name()="wire:click" and .="toggleDtrEmployee('.$employee->id.')"]]'));
+        $closedPrintUrl = $this->printUrl($page->html());
+        $this->get($closedPrintUrl)->assertOk()->assertDontSee('Inline attendance detail');
+
         $page->call('toggleDtrEmployee', $employee->id)->assertNoRedirect()->assertSee(['DTR Summary', 'Inline attendance detail']);
+        $summaryPrint = $this->get($this->printUrl($page->html()))->assertOk()
+            ->assertSeeInOrder(['DTR Summary', 'Required hours', 'Hours worked', 'Daily time entries', '9:00 AM', '5:00 PM', 'Inline attendance detail'])
+            ->assertDontSee('OtherOffice');
+        $this->assertCount(1, $this->markup($summaryPrint->getContent())->query('//img[@class="dtr-logo" and contains(@src, "/images/school-logo.png")]'));
+
         $page->call('toggleDtrEmployee', $employee->id)->assertNoRedirect()->assertDontSee('Inline attendance detail');
+        $this->assertSame($closedPrintUrl, $this->printUrl($page->html()));
         $page->set('data.employee_id', $employee->id)->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()
             ->assertSee(['DTR Summary', 'Inline attendance detail']);
 
@@ -49,6 +60,9 @@ class DtrReportTest extends HrTestCase
     public function test_other_format_prints_the_whole_month_with_punch_intervals_and_recorded_awol(): void
     {
         $this->actingAs($this->userWithRole('hr_officer'));
+        $logoPath = 'system-branding/dtr-school-logo.png';
+        Storage::fake('public')->put($logoPath, 'Test logo');
+        SystemBranding::query()->create(['id' => 1, 'system_name' => 'DTR Test School', 'logo_path' => $logoPath]);
         $employee = $this->hire();
         $attendance = app(AttendanceService::class);
         $attendance->record($employee, '2026-11-02', '08:00', '16:00', 'biometric', 'From kiosk');
@@ -80,19 +94,29 @@ class DtrReportTest extends HrTestCase
             ->call('generateDtr')->assertHasNoErrors()->assertSee([$employee->employee_no, $secondEmployee->employee_no])
             ->assertSee('class="dtr-sheet dtr-sheet-paired"', escape: false)->assertSee('A3 landscape', escape: false);
 
-        $links = $this->markup($page->html())->query('//a[@target="_blank" and contains(@href, "/admin/documents/dtr-print")]');
-        $this->assertCount(1, $links);
-        $printUrl = $links->item(0)->getAttribute('href');
+        $printUrl = $this->printUrl($page->html());
         $print = $this->get($printUrl)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('class="dtr-print-document"', escape: false)
             ->assertSee([$employee->employee_no, $secondEmployee->employee_no, 'Mon, Nov 30', 'Bonifacio Day'])
             ->assertSee("window.addEventListener('load', () => window.print()", escape: false)
             ->assertDontSee('edtr-dtr-filters')->assertDontSee('December entry');
-        $this->assertCount(60, $this->markup($print->getContent())->query('//time[starts-with(@datetime, "2026-11-")]'));
+        $printMarkup = $this->markup($print->getContent());
+        $this->assertCount(60, $printMarkup->query('//time[starts-with(@datetime, "2026-11-")]'));
+        $this->assertCount(2, $printMarkup->query('//article//img[@class="dtr-logo" and contains(@src, "/storage/'.$logoPath.'")]'));
         $this->get($printUrl.'&dtrPage=99')->assertForbidden();
 
         $page->set('data.monthly', false)->call('generateDtr')->assertHasNoErrors()->assertNoRedirect()->assertSee('DTR Summary');
         $this->actingAs($this->userWithRole('cashier'))->get($printUrl)->assertForbidden();
+    }
+
+    private function printUrl(string $html): string
+    {
+        $links = $this->markup($html)->query('//a[@target="_blank" and contains(@href, "/admin/documents/dtr-print")]');
+        $this->assertCount(1, $links);
+        $link = $links->item(0);
+        $this->assertStringContainsString('popup,width=960,height=700', $link->getAttribute('onclick'));
+
+        return $link->getAttribute('href');
     }
 
     private function markup(string $html): DOMXPath

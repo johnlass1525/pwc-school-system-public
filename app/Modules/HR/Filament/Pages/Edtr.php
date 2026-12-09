@@ -434,13 +434,15 @@ class Edtr extends Page implements HasTable
     private function dtrReport(): array
     {
         $report = app(DtrReportService::class)->viewData($this->dtrFilters, auth()->user()?->name);
+        $selectedEmployeeId = $report['reports']->contains('employee.id', $this->dtrEmployeeId) ? $this->dtrEmployeeId : null;
 
         return [
             ...$report,
-            'selectedEmployeeId' => $this->dtrEmployeeId,
+            'selectedEmployeeId' => $selectedEmployeeId,
             'printUrl' => URL::signedRoute('documents.dtr-print', [
                 'filters' => $this->dtrFilters,
                 'dtrPage' => $report['pagination']?->currentPage(),
+                'detail_employee' => $selectedEmployeeId,
             ]),
         ];
     }

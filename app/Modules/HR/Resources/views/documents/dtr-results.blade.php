@@ -2,6 +2,10 @@
     $monthly = $filters['monthly'];
     $summary = ! $monthly && $filters['view_type'] === 'summary';
     $standalone ??= false;
+    $selectedEmployeeId ??= null;
+    $printDetail = $standalone && $summary && $selectedEmployeeId !== null
+        ? $reports->firstWhere('employee.id', $selectedEmployeeId)
+        : null;
     $employeesPerSheet = (int) ($filters['employees_per_sheet'] ?? 1);
     $theme = app(\App\Support\SchoolTheme::class);
     $period = $from->format('M j, Y').' – '.$through->format('M j, Y');
@@ -13,17 +17,32 @@
 <section @class(['edtr-dtr-report', 'dtr-summary-report' => $summary]) aria-labelledby="dtr-report-title">
     @include('hr::documents.dtr-styles')
     <header class="dtr-result-header">
-        <div>
-            <p class="dtr-print-brand">{{ $theme->name() }}</p>
-            <h2 id="dtr-report-title">{{ $monthly ? 'Monthly Daily Time Record' : ($summary ? 'DTR Summary' : 'Daily Time Record') }}</h2>
-            <p>{{ $period }}</p>
+        <div class="dtr-heading-content">
+            @if ($standalone && $summary)
+                <img class="dtr-logo" src="{{ $theme->logoUrl() }}" alt="" width="44" height="44">
+            @endif
+            <div>
+                @if ($standalone && $summary)
+                    <p class="dtr-school-name">{{ $theme->name() }}</p>
+                @endif
+                <h2 id="dtr-report-title">{{ $monthly ? 'Monthly Daily Time Record' : ($summary ? 'DTR Summary' : 'Daily Time Record') }}</h2>
+                <p>{{ $period }}</p>
+            </div>
         </div>
         @if ($reports->isNotEmpty())
             <div class="dtr-screen-only">
                 @if ($standalone)
                     <x-filament::button type="button" onclick="window.print()" icon="heroicon-o-printer">Print DTR</x-filament::button>
                 @else
-                    <x-filament::button tag="a" :href="$printUrl" target="_blank" rel="noopener" icon="heroicon-o-printer">Print DTR</x-filament::button>
+                    <x-filament::button tag="a" :href="$printUrl" target="_blank" rel="noopener" icon="heroicon-o-printer"
+                        onclick="
+                            const printWindow = window.open(this.href, '_blank', 'popup,width=960,height=700');
+                            if (printWindow) {
+                                event.preventDefault();
+                                printWindow.opener = null;
+                                printWindow.focus();
+                            }
+                        ">Print DTR</x-filament::button>
                 @endif
             </div>
         @endif
@@ -92,6 +111,9 @@
                 </tbody>
             </table>
         </div>
+        @if ($printDetail)
+            @include('hr::documents.dtr-detail', ['report' => $printDetail])
+        @endif
     @else
         @foreach ($reports->chunk($employeesPerSheet) as $sheet)
             <div @class(['dtr-sheet', 'dtr-sheet-paired' => $employeesPerSheet === 2])>

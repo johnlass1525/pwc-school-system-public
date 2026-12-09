@@ -6,10 +6,17 @@
 
 <article class="dtr-employee" aria-label="DTR for {{ $employee->full_name }}">
     <header class="dtr-employee-header">
-        <div>
-            <p class="dtr-print-brand">{{ $theme->name() }} · Daily Time Record</p>
-            <h3>{{ $employee->full_name }}</h3>
-            <p>{{ $employee->employee_no }}{{ $report['college_office'] ? ' · '.$report['college_office'] : '' }}{{ $employee->position?->title ? ' · '.$employee->position->title : '' }}</p>
+        <div class="dtr-heading-content">
+            @if ($standalone && ! $summary)
+                <img class="dtr-logo" src="{{ $theme->logoUrl() }}" alt="" width="44" height="44">
+            @endif
+            <div>
+                @if ($standalone && ! $summary)
+                    <p class="dtr-school-name">{{ $theme->name() }} · Daily Time Record</p>
+                @endif
+                <h3>{{ $employee->full_name }}</h3>
+                <p>{{ $employee->employee_no }}{{ $report['college_office'] ? ' · '.$report['college_office'] : '' }}{{ $employee->position?->title ? ' · '.$employee->position->title : '' }}</p>
+            </div>
         </div>
         <p>{{ $period }}</p>
     </header>
