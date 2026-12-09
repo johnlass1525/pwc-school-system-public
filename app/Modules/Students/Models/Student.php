@@ -64,6 +64,7 @@ class Student extends Authenticatable implements AuditableContract
             'portal_password' => 'hashed',
             'portal_requires_setup' => 'boolean',
             'portal_setup_paused' => 'boolean',
+            'portal_temporary_password_expires_at' => 'datetime',
             'portal_failed_attempts' => 'integer',
             'last_school_completed_on' => 'date',
         ];

@@ -21,6 +21,6 @@
             <button type="submit">Sign in</button>
         </form>
         <p class="portal-meta">For your first sign-in, open your private setup link and use your student ID in both fields.</p>
-        <p class="portal-meta">After a password reset, use your current username and the temporary password from the school.</p>
+        <p class="portal-meta">After a password reset, use your current username and the temporary password from the school. Six-digit temporary passwords expire in one hour.</p>
     </main>
 @endsection

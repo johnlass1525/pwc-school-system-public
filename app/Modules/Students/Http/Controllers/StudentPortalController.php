@@ -41,31 +41,35 @@ class StudentPortalController
         $request->session()->forget(self::SETUP_SESSION);
         $student = $this->accounts->findForLogin($credentials['username']);
         $guard = Auth::guard('student');
-        if ($student?->portal_requires_setup && $this->accounts->acceptsSetupPassword($student, $credentials['password'])) {
+        $requiresSetup = $student?->portal_requires_setup === true;
+        $setupAccount = $requiresSetup ? $this->accounts->attemptSetup($student, $credentials['password']) : null;
+        if ($setupAccount !== null) {
             $guard->logout();
             $request->session()->forget('password_hash_student');
             $request->session()->regenerate(destroy: true);
-            $request->session()->put(self::SETUP_SESSION, $student->id);
-            if ($student->portal_setup_code_hash === null) {
-                $request->session()->put(self::VERIFIED_SETUP, ['student' => $student->id, 'hash' => $this->accounts->setupProof($student)]);
+            $request->session()->put(self::SETUP_SESSION, $setupAccount->id);
+            if ($setupAccount->portal_setup_code_hash === null) {
+                $request->session()->put(self::VERIFIED_SETUP, ['student' => $setupAccount->id, 'hash' => $this->accounts->setupProof($setupAccount)]);
             }
 
             return redirect()->route('student-portal.setup');
         }
 
         if ($student && hash_equals($student->student_no, $credentials['password'])
-            && ($student->portal_requires_setup ? $this->accounts->setupProof($student) === null : $this->accounts->hasDefaultCredentials($student))) {
+            && ($requiresSetup ? $this->accounts->setupProof($student) === null : $this->accounts->hasDefaultCredentials($student))) {
             throw ValidationException::withMessages(['password' => 'Ask the school to issue a temporary password.']);
         }
 
-        if (! $guard->attempt([
+        if ($requiresSetup || ! $guard->attempt([
             'id' => $student?->id ?? 0,
             'portal_username' => $student?->portal_username,
             'portal_requires_setup' => false,
             'status' => StudentStatus::Active->value,
             'password' => $credentials['password'],
         ])) {
-            $this->accounts->recordFailure($student);
+            if (! $requiresSetup) {
+                $this->accounts->recordFailure($student);
+            }
             throw ValidationException::withMessages(['username' => 'The username or password is incorrect.']);
         }
 

@@ -76,16 +76,16 @@ class StudentPassword extends Page
             Section::make('Find a student')->schema([EmbeddedSchema::make('form')]),
             Section::make('Student account')->visible(fn (): bool => $this->student !== null)->columns(2)->schema([
                 TextEntry::make('student_name')->label('Student Name')->state(fn (): ?string => $this->student?->full_name)->columnSpanFull(),
-                TextEntry::make('password_status')->label('Password status')->state(fn (): string => $this->passwordStatus())
+                TextEntry::make('password_status')->label('Password status')->state(fn (StudentPortalAccounts $accounts): string => $this->passwordStatus($accounts))
                     ->helperText(fn (): ?string => $this->student?->portal_setup_code_hash !== null ? "Initial password {$this->student->student_no}" : null),
                 Actions::make([
                     Action::make('resetPassword')->label('Reset password')->requiresConfirmation()
-                        ->modalDescription('Issue a one-time password for the student. They will choose new credentials after signing in.')
+                        ->modalDescription('Issue a six-digit temporary password. The student has one hour to sign in and choose new credentials.')
                         ->action(function (StudentPortalAccounts $accounts): void {
                             $temporaryPassword = $accounts->resetPassword($this->selectedStudent());
                             $this->refreshSelectedStudent();
                             Notification::make()->success()->title('Student password reset')->persistent()
-                                ->body("Temporary password {$temporaryPassword}. Share it directly with the student.")->send();
+                                ->body("Temporary password {$temporaryPassword}. It expires in one hour. Share it directly with the student.")->send();
                         }),
                 ])->key('passwordActions'),
                 Toggle::make('allowCredentialSetup')->label('Allow username and password setup')->live()->columnSpanFull()
@@ -149,15 +149,17 @@ class StudentPassword extends Page
         return $this->student;
     }
 
-    private function passwordStatus(): string
+    private function passwordStatus(StudentPortalAccounts $accounts): string
     {
         $student = $this->student;
-        if ($student && app(StudentPortalAccounts::class)->hasDefaultCredentials($student)) {
+        if ($student && $accounts->hasDefaultCredentials($student)) {
             return 'Default account · New credentials required';
         }
         if ($student?->portal_requires_setup) {
             return match (true) {
                 $student->portal_setup_code_hash !== null => 'Default password · New credentials required',
+                $accounts->temporaryPasswordIsExpired($student) => 'Temporary password expired · Reset required',
+                $accounts->temporaryPasswordIsLocked($student) => 'Temporary password locked · Retry limit reached',
                 $student->getAuthPassword() !== null => 'Temporary password · New credentials required',
                 default => 'Password reset required',
             };

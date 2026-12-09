@@ -14,6 +14,10 @@ use SensitiveParameter;
 
 class StudentPortalAccounts
 {
+    private const TEMPORARY_PASSWORD_LIFETIME_MINUTES = 60;
+
+    private const TEMPORARY_PASSWORD_MAX_ATTEMPTS = 5;
+
     public static function newSetupToken(): string
     {
         return Str::random(32);
@@ -90,16 +94,20 @@ class StudentPortalAccounts
 
     public function resetPassword(Student $student): string
     {
-        $temporaryPassword = Str::random(16);
-        $passwordHash = Hash::make($temporaryPassword);
-
-        DB::transaction(function () use ($student, $passwordHash): void {
+        return DB::transaction(function () use ($student): string {
             $account = Student::query()->lockForUpdate()->findOrFail($student->id);
+            $previousPasswordHash = $account->getAuthPassword();
+            do {
+                $temporaryPassword = (string) random_int(100000, 999999);
+            } while ($temporaryPassword === $account->student_no
+                || ($previousPasswordHash !== null && password_verify($temporaryPassword, $previousPasswordHash)));
+
             $account->forceFill([
-                'portal_password' => $passwordHash,
+                'portal_password' => Hash::make($temporaryPassword),
                 'portal_requires_setup' => true,
                 'portal_setup_paused' => false,
                 'portal_setup_code_hash' => null,
+                'portal_temporary_password_expires_at' => now()->addMinutes(self::TEMPORARY_PASSWORD_LIFETIME_MINUTES),
                 'portal_failed_attempts' => 0,
             ])->saveQuietly();
 
@@ -108,22 +116,53 @@ class StudentPortalAccounts
             $account->auditCustomOld = [];
             $account->auditCustomNew = ['portal_password' => 'reset'];
             event(new AuditCustom($account));
-        });
 
-        return $temporaryPassword;
+            return $temporaryPassword;
+        });
     }
 
-    public function acceptsSetupPassword(Student $student, #[SensitiveParameter] string $password): bool
+    public function attemptSetup(Student $student, #[SensitiveParameter] string $password): ?Student
     {
-        if ($student->portal_setup_code_hash !== null) {
-            return hash_equals($student->student_no, $password);
-        }
+        return DB::transaction(function () use ($student, $password): ?Student {
+            $account = Student::query()->active()->where('portal_requires_setup', true)
+                ->where('portal_username', $student->portal_username)->lockForUpdate()->find($student->id);
+            if ($account === null || $this->temporaryPasswordIsExpired($account) || $this->temporaryPasswordIsLocked($account)) {
+                return null;
+            }
 
-        return $student->getAuthPassword() !== null && Hash::check($password, $student->getAuthPassword());
+            $hasSetupLink = $account->portal_setup_code_hash !== null;
+            $passwordHash = $account->getAuthPassword();
+            $matches = $hasSetupLink ? hash_equals($account->student_no, $password)
+                : $passwordHash !== null && Hash::check($password, $passwordHash);
+            if ($matches) {
+                return $account;
+            }
+
+            if ($hasSetupLink || $passwordHash !== null) {
+                $this->recordFailure($account);
+            }
+
+            return null;
+        });
+    }
+
+    public function temporaryPasswordIsExpired(Student $student): bool
+    {
+        return $student->portal_temporary_password_expires_at?->lte(now()) ?? false;
+    }
+
+    public function temporaryPasswordIsLocked(Student $student): bool
+    {
+        return $student->portal_temporary_password_expires_at !== null
+            && $student->portal_failed_attempts >= self::TEMPORARY_PASSWORD_MAX_ATTEMPTS;
     }
 
     public function setupProof(Student $student): ?string
     {
+        if ($this->temporaryPasswordIsExpired($student)) {
+            return null;
+        }
+
         $passwordHash = $student->getAuthPassword();
 
         return $student->portal_setup_code_hash ?? ($passwordHash === null ? null : hash('sha256', $passwordHash));
@@ -174,6 +213,7 @@ class StudentPortalAccounts
                     'portal_password' => Hash::make($password),
                     'portal_requires_setup' => false,
                     'portal_setup_code_hash' => null,
+                    'portal_temporary_password_expires_at' => null,
                     'portal_failed_attempts' => 0,
                 ])->save();
 
