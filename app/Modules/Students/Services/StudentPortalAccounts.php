@@ -61,6 +61,33 @@ class StudentPortalAccounts
             : $student->getAuthPassword() !== null && Hash::check($student->student_no, $student->getAuthPassword());
     }
 
+    /** Return a private setup link when an older default account needs one. */
+    public function setCredentialSetupAllowed(Student $student, bool $allowed): ?string
+    {
+        return DB::transaction(function () use ($student, $allowed): ?string {
+            $account = Student::query()->active()->lockForUpdate()->find($student->id);
+            if ($account === null || ! $this->hasDefaultCredentials($account)) {
+                throw ValidationException::withMessages(['allowCredentialSetup' => 'This student no longer has an active default account.']);
+            }
+
+            $account->portal_setup_paused = ! $allowed;
+            if ($allowed && ! $account->portal_requires_setup) {
+                $token = self::newSetupToken();
+                $account->forceFill([
+                    'portal_password' => null,
+                    'portal_requires_setup' => true,
+                    'portal_setup_code_hash' => hash('sha256', $token),
+                ])->save();
+
+                return self::setupLink($account, $token);
+            }
+
+            $account->save();
+
+            return null;
+        });
+    }
+
     public function resetPassword(Student $student): string
     {
         $temporaryPassword = Str::random(16);
@@ -71,6 +98,7 @@ class StudentPortalAccounts
             $account->forceFill([
                 'portal_password' => $passwordHash,
                 'portal_requires_setup' => true,
+                'portal_setup_paused' => false,
                 'portal_setup_code_hash' => null,
                 'portal_failed_attempts' => 0,
             ])->saveQuietly();
@@ -117,7 +145,8 @@ class StudentPortalAccounts
 
         try {
             return DB::transaction(function () use ($student, $setupHash, $username, $loginId, $password): ?Student {
-                $account = Student::query()->active()->where('portal_requires_setup', true)->lockForUpdate()->find($student->id);
+                $account = Student::query()->active()->where('portal_requires_setup', true)
+                    ->where('portal_setup_paused', false)->lockForUpdate()->find($student->id);
                 $currentProof = $account ? $this->setupProof($account) : null;
                 if ($currentProof === null || ! hash_equals($currentProof, $setupHash)) {
                     return null;

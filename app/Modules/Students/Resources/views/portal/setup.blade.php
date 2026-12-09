@@ -5,7 +5,9 @@
 @section('content')
     <main class="portal-card portal-login">
         <h1>Set up your account</h1>
-        @if ($verified)
+        @if ($paused)
+            <p class="portal-meta">The school has paused username and password setup for this account.</p>
+        @elseif ($verified)
             @if ($errors->any())
                 <p class="portal-error" role="alert">{{ $errors->first() }}</p>
             @endif

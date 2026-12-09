@@ -80,6 +80,7 @@ class StudentPortalController
         }
 
         return view('students::portal.setup', [
+            'paused' => $student->portal_setup_paused,
             'verified' => $this->verifiedSetupHash($request, $student) !== null,
             'needsSetupLink' => $student->portal_setup_code_hash !== null,
         ]);
@@ -106,7 +107,7 @@ class StudentPortalController
         }
 
         $setupHash = $this->verifiedSetupHash($request, $student);
-        if ($setupHash === null) {
+        if ($student->portal_setup_paused || $setupHash === null) {
             return redirect()->route('student-portal.setup');
         }
 

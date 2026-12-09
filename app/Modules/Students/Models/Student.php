@@ -63,6 +63,7 @@ class Student extends Authenticatable implements AuditableContract
             'last_school_average' => 'decimal:2',
             'portal_password' => 'hashed',
             'portal_requires_setup' => 'boolean',
+            'portal_setup_paused' => 'boolean',
             'portal_failed_attempts' => 'integer',
             'last_school_completed_on' => 'date',
         ];

@@ -3,10 +3,12 @@
 namespace App\Modules\Accounts\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\StudentPortalAccounts;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -28,6 +30,8 @@ class StudentPassword extends Page
     /** @var array<string, mixed> */
     public array $data = [];
 
+    public bool $allowCredentialSetup = false;
+
     public static function canAccess(): bool
     {
         return PageAccess::allows(static::class);
@@ -36,6 +40,7 @@ class StudentPassword extends Page
     public function mount(): void
     {
         $this->form->fill(['student_id' => request()->integer('student') ?: null]);
+        $this->refreshSelectedStudent();
     }
 
     public function hydrate(): void
@@ -47,6 +52,7 @@ class StudentPassword extends Page
     {
         return $schema->statePath('data')->components([
             Select::make('student_id')->label('Student ID')->placeholder('Search by student ID or name')->searchable()->live()
+                ->afterStateUpdated(fn () => $this->refreshSelectedStudent())
                 ->getSearchResultsUsing(function (string $search): array {
                     $pattern = '%'.addcslashes(trim($search), '\\%_').'%';
 
@@ -77,11 +83,27 @@ class StudentPassword extends Page
                         ->modalDescription('Issue a one-time password for the student. They will choose new credentials after signing in.')
                         ->action(function (StudentPortalAccounts $accounts): void {
                             $temporaryPassword = $accounts->resetPassword($this->selectedStudent());
-                            unset($this->student);
+                            $this->refreshSelectedStudent();
                             Notification::make()->success()->title('Student password reset')->persistent()
                                 ->body("Temporary password {$temporaryPassword}. Share it directly with the student.")->send();
                         }),
                 ])->key('passwordActions'),
+                Toggle::make('allowCredentialSetup')->label('Allow username and password setup')->live()->columnSpanFull()
+                    ->helperText('Students use a private setup link from the school.')
+                    ->visible(fn (StudentPortalAccounts $accounts): bool => $this->student?->status === StudentStatus::Active
+                        && $accounts->hasDefaultCredentials($this->student))
+                    ->afterStateUpdated(function (bool $state, StudentPortalAccounts $accounts): void {
+                        $link = $accounts->setCredentialSetupAllowed($this->selectedStudent(), $state);
+                        $this->refreshSelectedStudent();
+
+                        $notification = Notification::make()->success()
+                            ->title($state ? 'Credential setup allowed' : 'Credential setup paused');
+                        if ($link !== null) {
+                            $notification->persistent()->body('Share the private setup link directly with the student.')
+                                ->actions([Action::make('setupLink')->label('Student Portal setup link')->url($link, shouldOpenInNewTab: true)]);
+                        }
+                        $notification->send();
+                    }),
                 TextEntry::make('retry_count')->label('Number of retries')->state(fn (): int => $this->student?->portal_failed_attempts ?? 0),
                 Actions::make([
                     Action::make('resetRetries')->label('Reset number of retries')->requiresConfirmation()
@@ -97,7 +119,7 @@ class StudentPassword extends Page
                         ->modalDescription('The student will sign in with their student ID and current password.')
                         ->action(function (StudentPortalAccounts $accounts): void {
                             $accounts->resetLoginId($this->selectedStudent());
-                            unset($this->student);
+                            $this->refreshSelectedStudent();
                             Notification::make()->success()->title('Login ID reset')->send();
                         }),
                 ])->key('loginIdActions'),
@@ -111,6 +133,12 @@ class StudentPassword extends Page
         $id = filter_var($this->data['student_id'] ?? null, FILTER_VALIDATE_INT);
 
         return $id ? Student::query()->find($id) : null;
+    }
+
+    private function refreshSelectedStudent(): void
+    {
+        unset($this->student);
+        $this->allowCredentialSetup = $this->student?->portal_requires_setup && ! $this->student->portal_setup_paused;
     }
 
     private function selectedStudent(): Student
