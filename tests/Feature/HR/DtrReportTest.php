@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature\HR;
+
+use App\Modules\HR\Filament\Pages\Edtr;
+use App\Modules\HR\Models\BiometricEnrollment;
+use App\Modules\HR\Models\Department;
+use App\Modules\HR\Models\EdtrHoliday;
+use App\Modules\HR\Models\EdtrSetting;
+use App\Modules\HR\Services\AttendanceService;
+use Livewire\Livewire;
+
+class DtrReportTest extends HrTestCase
+{
+    public function test_cutoff_summary_filters_employees_and_can_show_a_custom_period(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $office = Department::query()->create(['code' => 'DTR-ADM', 'name' => 'DTR Administration']);
+        $employee = $this->hire(['department_id' => $office->id, 'employment_type' => 'full_time', 'first_name' => 'CutoffResult']);
+        $this->hire(['first_name' => 'OtherOffice']);
+        $this->hire(['department_id' => $office->id, 'employment_type' => 'full_time', 'first_name' => 'WithoutEntry']);
+        EdtrSetting::query()->create(['section' => 'cut-off', 'values' => ['from' => '2026-11-26', 'through' => '2026-12-10']]);
+        app(AttendanceService::class)->record($employee, '2026-11-26', '09:00', '17:00');
+
+        $page = Livewire::withQueryParams(['screen' => 'print-dtr'])->test(Edtr::class)
+            ->set('data.employment_type', 'full_time')
+            ->set('data.office_prefix', 'DTR Admin')
+            ->set('data.with_dtr', true)
+            ->set('data.hour_format', true)
+            ->call('generateDtr')->assertHasNoErrors()
+            ->assertSee(['DTR Summary', 'Nov 26, 2026 – Dec 10, 2026', 'CutoffResult', '08:00', 'Required hours', 'Hours worked'])
+            ->assertDontSee('OtherOffice')->assertDontSee('WithoutEntry');
+
+        $page->set('data.date_mode', 'custom')->set('data.from', '2026-11-27')->set('data.through', '2026-11-27')
+            ->call('generateDtr')->assertHasNoErrors()->assertSee('No employees match the report filters.');
+    }
+
+    public function test_other_format_prints_the_whole_month_with_punch_intervals_and_recorded_awol(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $employee = $this->hire();
+        $attendance = app(AttendanceService::class);
+        $attendance->record($employee, '2026-11-02', '08:00', '16:00', 'biometric', 'From kiosk');
+        $attendance->record($employee, '2026-12-01', '08:00', '17:00', remarks: 'December entry');
+        $employee->attendanceLogs()->create(['work_date' => '2026-11-03', 'source' => 'manual', 'exception_status' => 'awol']);
+        EdtrHoliday::query()->create(['holiday_date' => '2026-11-30', 'name' => 'Bonifacio Day']);
+        EdtrSetting::query()->create(['section' => 'rest-days', 'values' => ['days' => [6, 7]]]);
+        $identity = BiometricEnrollment::query()->create(['employee_id' => $employee->id]);
+        foreach (['08:00:00' => 'in', '12:00:00' => 'out', '13:00:00' => 'in', '16:00:00' => 'out'] as $time => $direction) {
+            $identity->punches()->create(['work_date' => '2026-11-02', 'punched_at' => "2026-11-02 {$time}", 'direction' => $direction]);
+        }
+
+        $page = Livewire::withQueryParams(['screen' => 'print-dtr'])->test(Edtr::class)
+            ->set('data.monthly', true)->set('data.month', '2026-11')->set('data.employee_id', $employee->id)
+            ->set('data.show_exception_summary', true)->set('data.show_weekday', true)
+            ->call('generateDtr')->assertHasNoErrors()
+            ->assertSet('dtrFilters.from', '2026-11-01')->assertSet('dtrFilters.through', '2026-11-30')
+            ->assertSee(['Monthly Daily Time Record', 'Nov 1, 2026 – Nov 30, 2026', 'Sun, Nov 1', 'Mon, Nov 30',
+                'Bonifacio Day', 'Rest day', 'AWOL hours', '1:00 PM', '7.00', 'Print DTR', 'Prepared by'])
+            ->assertDontSee('December entry');
+
+        preg_match_all('/<time datetime="2026-11-\d{2}">/', $page->html(), $days);
+        $this->assertCount(30, $days[0]);
+        $page->set('data.month', '2028-02')->call('generateDtr')->assertHasNoErrors()
+            ->assertSet('dtrFilters.through', '2028-02-29')->assertSee('Tue, Feb 29');
+
+        $secondEmployee = $this->hire(['first_name' => 'Maria']);
+        $page->set('data.month', '2026-11')->set('data.employee_id', null)->set('data.employees_per_sheet', '2')
+            ->call('generateDtr')->assertHasNoErrors()->assertSee([$employee->employee_no, $secondEmployee->employee_no])
+            ->assertSee('class="dtr-sheet dtr-sheet-paired"', escape: false)->assertSee('A3 landscape', escape: false);
+    }
+}

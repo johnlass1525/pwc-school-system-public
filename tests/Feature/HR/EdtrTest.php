@@ -243,7 +243,7 @@ class EdtrTest extends HrTestCase
         $url = route('documents.dtr', ['employee' => $employee, 'from' => '2026-11-16', 'through' => '2026-11-30']);
         Livewire::withQueryParams(['screen' => 'print-dtr'])->test(Edtr::class)
             ->assertSet('data.from', '2026-11-16')->set('data.employee_id', $employee->id)
-            ->callAction('apply')->assertRedirect($url);
+            ->call('generateDtr')->assertHasNoErrors()->assertSee('DTR Summary')->assertSee($employee->employee_no);
         $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee($employee->employee_no)->assertSee('Reclassified AWOL')->assertSee('Verified early departure');
 

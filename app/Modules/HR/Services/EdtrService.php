@@ -8,7 +8,9 @@ use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\EdtrWorkSchedule;
 use App\Modules\HR\Models\Employee;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,35 +19,80 @@ class EdtrService
     /** @return array{time_in: string, time_out: string, grace_minutes: int, rest_day: bool, non_dtr: bool, required_minutes: ?int, break_starts_at: ?string, break_ends_at: ?string} */
     public function scheduleFor(Employee $employee, string $date): array
     {
-        $defaults = config('hr.schedule');
         $weekday = Carbon::parse($date)->dayOfWeekIso;
-        $schedules = EdtrWorkSchedule::query()
+        $schedules = $this->orderedSchedules()
             ->where(fn ($query) => $query->where('employee_id', $employee->id)->orWhereNull('employee_id'))
             ->where('starts_on', '<=', $date)
             ->where(fn ($query) => $query->whereNull('ends_on')->orWhere('ends_on', '>=', $date))
-            ->where(fn ($query) => $query->whereNull('weekday')->orWhere('weekday', $weekday))
+            ->where(fn ($query) => $query->whereNull('weekday')->orWhere('weekday', $weekday));
+        $assignment = $schedules->first();
+        $schoolHours = $assignment?->schedule_type === EdtrScheduleType::Regular
+            ? (clone $schedules)->whereNull('employee_id')->first()
+            : null;
+
+        return $this->resolveHours($employee->id, $weekday, $assignment, $schoolHours, $this->scheduleSettings());
+    }
+
+    /** @param  Collection<int, Employee>  $employees
+     * @param  Collection<int, Carbon>  $dates
+     */
+    public function schedulesForReport(Collection $employees, Collection $dates): array
+    {
+        if ($employees->isEmpty() || $dates->isEmpty()) {
+            return [];
+        }
+
+        $settings = $this->scheduleSettings();
+        $schedules = $this->orderedSchedules()
+            ->where(fn (Builder $query): Builder => $query->whereIn('employee_id', $employees->pluck('id'))->orWhereNull('employee_id'))
+            ->where('starts_on', '<=', $dates->last()->toDateString())
+            ->where(fn (Builder $query): Builder => $query->whereNull('ends_on')->orWhere('ends_on', '>=', $dates->first()->toDateString()))
+            ->get()->groupBy('employee_id');
+        $schoolSchedules = $schedules->get('', collect());
+        $resolveForDate = fn (Collection $candidates, Carbon $date): ?EdtrWorkSchedule => $candidates->first(
+            fn (EdtrWorkSchedule $schedule): bool => ($schedule->weekday === null || $schedule->weekday === $date->dayOfWeekIso)
+                && $schedule->starts_on->lte($date) && ($schedule->ends_on === null || $schedule->ends_on->gte($date))
+        );
+
+        $report = [];
+        foreach ($dates as $date) {
+            $schoolHours = $resolveForDate($schoolSchedules, $date);
+            foreach ($employees as $employee) {
+                $assignment = $resolveForDate($schedules->get($employee->id, collect()), $date) ?? $schoolHours;
+                $report[$employee->id][$date->toDateString()] = $this->resolveHours($employee->id, $date->dayOfWeekIso, $assignment, $schoolHours, $settings);
+            }
+        }
+
+        return $report;
+    }
+
+    private function orderedSchedules(): Builder
+    {
+        return EdtrWorkSchedule::query()
             ->orderByRaw('CASE WHEN employee_id IS NULL THEN 1 ELSE 0 END')
             ->orderByRaw('CASE WHEN employee_id IS NOT NULL AND weekday IS NULL AND starts_on = ends_on THEN 0 ELSE 1 END')
             ->latest('starts_on')->latest('id');
-        $assignment = $schedules->first();
-        $hours = $assignment?->schedule_type === EdtrScheduleType::Regular
-            ? (clone $schedules)->whereNull('employee_id')->first()
-            : $assignment;
-        $settings = EdtrSetting::valuesFor('dtr-settings');
-        $withoutGrace = EdtrSetting::valuesFor('without-grace')['employee_ids'] ?? [];
-        $restDays = EdtrSetting::valuesFor('rest-days')['days'] ?? [];
+    }
+
+    private function scheduleSettings(): array
+    {
+        return [
+            'grace_minutes' => (int) (EdtrSetting::valuesFor('dtr-settings')['grace_minutes'] ?? config('hr.schedule.grace_minutes')),
+            'without_grace' => array_map('strval', EdtrSetting::valuesFor('without-grace')['employee_ids'] ?? []),
+            'rest_days' => array_map('strval', EdtrSetting::valuesFor('rest-days')['days'] ?? []),
+        ];
+    }
+
+    private function resolveHours(int $employeeId, int $weekday, ?EdtrWorkSchedule $assignment, ?EdtrWorkSchedule $schoolHours, array $settings): array
+    {
+        $defaults = config('hr.schedule');
+        $hours = $assignment?->schedule_type === EdtrScheduleType::Regular ? $schoolHours : $assignment;
 
         return [
             'time_in' => $hours?->time_in ?? $defaults['time_in'],
             'time_out' => $hours?->time_out ?? $defaults['time_out'],
-            'grace_minutes' => in_array((string) $employee->id, array_map('strval', $withoutGrace), true)
-                ? 0
-                : (int) ($settings['grace_minutes'] ?? $defaults['grace_minutes']),
-            'rest_day' => ! $assignment?->employee_id && in_array(
-                (string) $weekday,
-                array_map('strval', $restDays),
-                true,
-            ),
+            'grace_minutes' => in_array((string) $employeeId, $settings['without_grace'], true) ? 0 : $settings['grace_minutes'],
+            'rest_day' => ! $assignment?->employee_id && in_array((string) $weekday, $settings['rest_days'], true),
             'non_dtr' => $assignment?->schedule_type === EdtrScheduleType::NonDtr,
             'required_minutes' => $assignment?->schedule_type === EdtrScheduleType::Flexible ? $assignment->required_minutes : null,
             'break_starts_at' => $assignment?->break_starts_at,

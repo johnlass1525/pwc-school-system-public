@@ -8,17 +8,21 @@ use App\Modules\HR\Enums\EdtrScheduleType;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\AttendanceLog;
+use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\EdtrHolidayGroup;
 use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\EdtrWorkSchedule;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Services\DtrReportService;
 use App\Modules\HR\Services\EdtrService;
+use App\Modules\HR\Services\EmployeeDropdownOptions;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
@@ -30,11 +34,14 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -47,6 +54,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 use function Filament\Support\original_request;
@@ -109,6 +117,10 @@ class Edtr extends Page implements HasTable
 
     /** @var array<string, mixed> */
     public array $data = [];
+
+    /** @var array<string, mixed> */
+    #[Locked]
+    public array $dtrFilters = [];
 
     public static function canAccess(): bool
     {
@@ -181,9 +193,9 @@ class Edtr extends Page implements HasTable
         }
 
         if ($screen === 'print-dtr') {
-            $this->form->fill(EdtrSetting::valuesFor('cut-off') + [
-                'from' => now()->startOfMonth()->toDateString(),
-                'through' => now()->toDateString(),
+            $this->form->fill($this->dtrCutoff() + [
+                'monthly' => false, 'date_mode' => 'cutoff', 'view_type' => 'summary',
+                'month' => now()->format('Y-m'), 'exclude_grace' => true, 'employees_per_sheet' => '1',
             ]);
         } elseif ($screen === 'working-hours') {
             $this->form->fill();
@@ -231,6 +243,17 @@ class Edtr extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
+        if ($this->screen === 'print-dtr') {
+            return $schema->components([
+                Form::make([Section::make('DTR Operations')->schema([EmbeddedSchema::make('form')])])
+                    ->extraAttributes(['class' => 'edtr-report-filters'])
+                    ->livewireSubmitHandler('generateDtr')
+                    ->footer([Actions::make([Action::make('generateDtr')->label('Proceed')->submit('generateDtr')])]),
+                View::make('hr::documents.dtr-results')->viewData(fn (): array => $this->dtrReport())
+                    ->visible(fn (): bool => $this->dtrFilters !== []),
+            ]);
+        }
+
         if ($this->screen === 'working-hours') {
             return $schema->components([
                 Section::make()->schema([EmbeddedSchema::make('form')]),
@@ -247,14 +270,13 @@ class Edtr extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        if (in_array($this->screen, self::TABLE_SCREENS, true) || $this->screen === 'adjust-punches') {
+        if (in_array($this->screen, self::TABLE_SCREENS, true) || in_array($this->screen, ['adjust-punches', 'print-dtr'], true)) {
             return [];
         }
 
         return [
             Action::make('apply')->label(match ($this->screen) {
                 'copy-holidays' => 'Copy Holidays',
-                'print-dtr' => 'View Printable DTR',
                 default => 'Save Settings',
             })->action(fn () => $this->applyForm()),
         ];
@@ -277,11 +299,11 @@ class Edtr extends Page implements HasTable
                     5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday',
                 ]),
             ],
-            'cut-off', 'print-dtr' => [
-                ...($this->screen === 'print-dtr' ? [$this->employeePicker('employee_id', true)->required()->columnSpanFull()] : []),
+            'cut-off' => [
                 DatePicker::make('from')->required(),
                 DatePicker::make('through')->required()->afterOrEqual('from'),
             ],
+            'print-dtr' => $this->dtrFields(),
             'night-differential' => [
                 TimePicker::make('starts_at')->seconds(false)->required(),
                 TimePicker::make('ends_at')->seconds(false)->required()->different('starts_at'),
@@ -319,6 +341,101 @@ class Edtr extends Page implements HasTable
         });
     }
 
+    private function dtrFields(): array
+    {
+        $standard = fn (Get $get): bool => ! $get('monthly');
+        $monthly = fn (Get $get): bool => (bool) $get('monthly');
+        $custom = fn (Get $get): bool => ! $get('monthly') && $get('date_mode') === 'custom';
+        $letters = array_combine(range('A', 'Z'), range('A', 'Z'));
+        $cutoff = $this->dtrCutoff();
+
+        return [
+            Checkbox::make('monthly')->label('Go to other report format')->live()->columnSpanFull()
+                ->afterStateUpdated(function (): void {
+                    $this->dtrFilters = [];
+                }),
+            Select::make('view_type')->label('View / Print Type')->options(['summary' => 'Summary', 'detail' => 'Detailed'])
+                ->required()->visible($standard),
+            Select::make('date_mode')->label('Date')->options(['cutoff' => 'Default cut-off date', 'custom' => 'Custom date range'])
+                ->required()->live()->visible($standard)->helperText($cutoff['from'].' to '.$cutoff['through']),
+            DatePicker::make('from')->required()->visible($custom),
+            DatePicker::make('through')->required()->afterOrEqual('from')->visible($custom),
+            TextInput::make('month')->label('Report month')->type('month')->rule('date_format:Y-m')->required()->visible($monthly)
+                ->helperText('The report includes every day of the selected month.'),
+            Select::make('employees_per_sheet')->label('Employees per printed page')->options(['1' => 'One', '2' => 'Two'])
+                ->required()->visible($monthly),
+            $this->employeePicker('employee_id', true)->label('Employee ID or name')->placeholder('All employees'),
+            Select::make('employment_type')->label('Employment type')->placeholder('All employment types')->searchable()
+                ->options(fn (): array => EmployeeDropdownOptions::choices('employment_type')),
+            Select::make('college')->placeholder('All colleges')->searchable()
+                ->options(fn (): array => EmployeeDropdownOptions::choices('college')),
+            Select::make('department_id')->label('Office / department')->placeholder('All offices')->searchable()
+                ->options(fn (): array => Department::withTrashed()->orderBy('name')->pluck('name', 'id')->all()),
+            TextInput::make('office_prefix')->label('Office / department starts with')->trim()->maxLength(100)->visible($standard),
+            Select::make('team')->placeholder('All teams')->searchable()->options(fn (): array => EmployeeDropdownOptions::choices('team')),
+            Select::make('last_from')->label('Last name initial from')->options($letters)->placeholder('Any initial'),
+            Select::make('last_through')->label('Last name initial through')->options($letters)->placeholder('Any initial'),
+            Group::make([
+                Checkbox::make('all_on_one_page')->label('Show all employees on a single screen')->visible($standard),
+                Checkbox::make('with_dtr')->label('Show only employees with DTR entries'),
+                Checkbox::make('exceptions_only')->label('Show only tardiness and undertime')->visible($standard),
+                Checkbox::make('hour_format')->label('Show hours in HH:mm format')->visible($standard),
+                Checkbox::make('show_updated')->label('Mark manually updated entries (*)')->visible($standard),
+                Checkbox::make('show_weekday')->label('Show weekday'),
+                Checkbox::make('exclude_grace')->label('Exclude the grace period from late totals')->visible($monthly),
+                Checkbox::make('show_exception_summary')->label('Show late / undertime / AWOL summary')->visible($monthly),
+            ])->columns(2)->columnSpanFull(),
+        ];
+    }
+
+    public function generateDtr(): void
+    {
+        abort_unless($this->screen === 'print-dtr' && self::canAccessScreen('print-dtr'), 403);
+        $filters = $this->form->getState();
+        if (filled($filters['last_from'] ?? null) && filled($filters['last_through'] ?? null) && $filters['last_from'] > $filters['last_through']) {
+            throw ValidationException::withMessages(['data.last_through' => 'Choose an initial at or after the starting initial.']);
+        }
+
+        if ($filters['monthly']) {
+            $month = Carbon::createFromFormat('!Y-m', $filters['month']);
+            $period = ['from' => $month->toDateString(), 'through' => $month->endOfMonth()->toDateString()];
+        } else {
+            $period = $filters['date_mode'] === 'cutoff' ? $this->dtrCutoff() : [];
+        }
+
+        $this->dtrFilters = $period + $filters;
+        $this->resetPage('dtrPage');
+    }
+
+    private function dtrCutoff(): array
+    {
+        return EdtrSetting::valuesFor('cut-off') + [
+            'from' => now()->startOfMonth()->toDateString(),
+            'through' => now()->toDateString(),
+        ];
+    }
+
+    private function dtrReport(): array
+    {
+        $filters = $this->dtrFilters;
+        $from = Carbon::parse($filters['from']);
+        $through = Carbon::parse($filters['through']);
+        $service = app(DtrReportService::class);
+        $query = $service->employees($filters, $from, $through);
+        $pagination = ($filters['monthly'] || ($filters['all_on_one_page'] ?? false)) ? null : $query->paginate(25, pageName: 'dtrPage');
+        $employees = $pagination?->getCollection() ?? $query->get();
+        $settings = EdtrSetting::valuesFor('dtr-settings');
+
+        return [
+            'from' => $from, 'through' => $through, 'filters' => $filters, 'pagination' => $pagination,
+            'reports' => $service->build($employees, $from, $through, $filters),
+            'clockFormat' => ($settings['time_format'] ?? '12') === '24' ? 'H:i' : 'g:i A',
+            'showRemarks' => $settings['show_remarks'] ?? true,
+            'graceMinutes' => (int) ($settings['grace_minutes'] ?? config('hr.schedule.grace_minutes')),
+            'printedBy' => auth()->user()?->name,
+        ];
+    }
+
     private function applyForm(): void
     {
         abort_unless(self::canAccess(), 403);
@@ -330,10 +447,6 @@ class Edtr extends Page implements HasTable
                 $count = app(EdtrService::class)->copyHolidays((int) $data['from_year'], (int) $data['to_year']);
                 $message = "{$count} holiday(s) copied";
                 break;
-            case 'print-dtr':
-                $this->redirect(route('documents.dtr', ['employee' => $data['employee_id'], 'from' => $data['from'], 'through' => $data['through']]));
-
-                return;
             default:
                 EdtrSetting::query()->updateOrCreate(['section' => $this->screen], ['values' => $data]);
         }
