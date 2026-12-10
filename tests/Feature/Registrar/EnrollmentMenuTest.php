@@ -88,13 +88,13 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         $registrar = $groups['Registrar'];
         $start = array_search('Registrar setup', $registrar, true);
-        $this->assertSame(['School Years', 'Grade/Year levels', 'Rooms'], array_slice($registrar, $start + 1, 3));
+        $this->assertSame(['School Years', 'Rooms'], array_slice($registrar, $start + 1, 2));
 
         // Curriculum dropdown, like the old system's CURRICULUM menu.
         $this->assertArrayNotHasKey('Curriculum', $groups);
         $start = array_search('Curriculum', $registrar, true);
-        $this->assertSame(['Courses & Strands', 'Subject Maintenance', 'Subjects Without Credit Unit', 'Courses Curriculum', 'Copy/Delete Curriculum',
-            'List of Course Offering Subject'], array_slice($registrar, $start + 1, 6));
+        $this->assertSame(['Courses & Strands', 'Grade/Year levels', 'Subject Maintenance', 'Subjects Without Credit Unit', 'Courses Curriculum',
+            'Copy/Delete Curriculum', 'List of Course Offering Subject'], array_slice($registrar, $start + 1, 7));
 
         // All are Edtr-style dropdowns (closed here) without tree dots.
         foreach (['fee-maintenance', 'registrar-setup', 'curriculum'] as $marker) {

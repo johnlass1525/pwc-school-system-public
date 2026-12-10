@@ -35,10 +35,10 @@ class GradeLevelResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
-    protected static ?string $navigationParentItem = 'Registrar setup';
+    /** In the Curriculum dropdown of the Registrar menu (SidebarSection), right below Courses & Strands. */
+    protected static ?string $navigationParentItem = 'Curriculum';
 
-    protected static ?int $navigationSort = 20;
+    protected static ?int $navigationSort = 15;
 
     protected static ?string $recordTitleAttribute = 'name';
 

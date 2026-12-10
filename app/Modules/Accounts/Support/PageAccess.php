@@ -194,7 +194,7 @@ final class PageAccess
         'registrar.graduate_records' => ['Search Records', 'Registrar - Graduates', SearchGraduateRecords::class, ['registrar.view']],
 
         'registrar.school_years' => ['School years', 'Registrar setup', SchoolYearResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.grade_levels' => ['Grade/Year levels', 'Registrar setup', GradeLevelResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.grade_levels' => ['Grade/Year levels', 'Curriculum', GradeLevelResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.programs' => ['Courses & Strands', 'Curriculum', ProgramResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.curricula' => ['Courses Curriculum', 'Curriculum', CurriculumResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.subjects_without_credit_unit' => ['Subjects Without Credit Unit', 'Curriculum', SubjectsWithoutCreditUnit::class, ['registrar.view']],
