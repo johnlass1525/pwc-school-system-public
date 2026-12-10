@@ -155,7 +155,7 @@ class EmployeeResource extends Resource
                             self::employeeDropdown('employment_type', 'Employment status'),
                         ]),
                         self::employeeDropdown('college', 'College'),
-                        ...($basicProfile ? [] : [self::employeeDropdown('team', 'Team')]),
+                        ...($basicProfile ? [] : [self::employeeDropdown('team', 'Team'), self::supervisorPicker($schema)]),
                         Select::make('department_id')->label('Office / department')->searchable()
                             ->options(fn (?Employee $record) => Department::withTrashed()
                                 ->where(fn (Builder $query) => $query->whereNull('deleted_at')
@@ -379,6 +379,18 @@ class EmployeeResource extends Resource
             });
     }
 
+    private static function supervisorPicker(Schema $schema): Select
+    {
+        return self::employeePicker('supervisor_id', includeArchived: true, modifyQueryUsing: function (Builder $query) use ($schema): Builder {
+            $record = $schema->getRecord();
+            $employee = $record instanceof Employee ? $record : null;
+
+            return $query->where(fn (Builder $options): Builder => $options->whereNull('deleted_at')->active()
+                ->when($employee?->supervisor_id, fn (Builder $options, int $id): Builder => $options->orWhereKey($id)))
+                ->when($employee?->id, fn (Builder $options, int $id): Builder => $options->whereKeyNot($id));
+        }, forEditing: false)->label('Direct supervisor');
+    }
+
     private static function findSelectableEmployee(int|string $value, bool $includeArchived = false, ?Closure $modifyQueryUsing = null, bool $forEditing = true): ?Employee
     {
         $employee = Employee::withTrashed($includeArchived)->when($modifyQueryUsing !== null, $modifyQueryUsing)->find($value);
@@ -423,6 +435,7 @@ class EmployeeResource extends Resource
                             ->formatStateUsing(self::dropdownLabel('employment_type')),
                         TextEntry::make('college')->placeholder('-'),
                         TextEntry::make('team')->placeholder('-'),
+                        TextEntry::make('supervisor.full_name')->label('Direct supervisor')->placeholder('-'),
                         TextEntry::make('department.name')->label('Office / department')->placeholder('-'),
                         TextEntry::make('position.title')->label('Position')->placeholder('-'),
                         TextEntry::make('biometric_id')->label('Time clock ID')->placeholder('-'),

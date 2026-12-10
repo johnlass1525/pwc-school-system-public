@@ -4,6 +4,7 @@ namespace App\Modules\HR\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\EmploymentStatus;
+use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\PayBasis;
 use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
@@ -164,6 +165,11 @@ class PersonnelMaintenance extends EmployeeHistoryPage implements HasTable
 
     protected function getHeaderActions(): array
     {
+        if ($this->screen === PersonnelScreen::Relations && HrReports::canAccessReport(HrReport::EmployeeRelations)) {
+            return [Action::make('openReport')->label('Employee Relations report')
+                ->url(HrReports::getUrl(['report' => HrReport::EmployeeRelations->value]))];
+        }
+
         if ($this->screen !== PersonnelScreen::Rehire) {
             return [];
         }
@@ -246,6 +252,7 @@ class PersonnelMaintenance extends EmployeeHistoryPage implements HasTable
             PersonnelScreen::Exams => 'Exam',
             PersonnelScreen::Affiliations => 'Organization',
             PersonnelScreen::Offenses => 'Incident',
+            PersonnelScreen::Relations => 'Case title',
             default => 'Title',
         };
     }
@@ -258,6 +265,7 @@ class PersonnelMaintenance extends EmployeeHistoryPage implements HasTable
             PersonnelScreen::Trainings => 'Start date',
             PersonnelScreen::Affiliations => 'Date joined',
             PersonnelScreen::Offenses => 'Incident date',
+            PersonnelScreen::Relations => 'Date opened',
             default => 'Date',
         };
     }
@@ -268,6 +276,9 @@ class PersonnelMaintenance extends EmployeeHistoryPage implements HasTable
         $end = fn (string $label): DatePicker => DatePicker::make('details.ended_on')->label($label)->afterOrEqual('recorded_on');
         $hours = fn (): TextInput => TextInput::make('details.hours')->label('Hours')->numeric()->minValue(0);
         $date = DatePicker::make('recorded_on')->label($this->dateLabel());
+        if ($this->screen === PersonnelScreen::Relations) {
+            $date->required();
+        }
 
         return [
             TextInput::make('title')->label($this->titleLabel())->trim()->required()->maxLength(255),
@@ -288,6 +299,15 @@ class PersonnelMaintenance extends EmployeeHistoryPage implements HasTable
                 PersonnelScreen::Affiliations => [$text('role', 'Membership role'), $end('Date ended')],
                 PersonnelScreen::Activities => [$text('organization', 'Organization'), $text('role', 'Role'), $hours(), $end('End date')],
                 PersonnelScreen::Offenses => [$text('status', 'Case status'), $text('action', 'Action taken'), $end('Resolution date')],
+                PersonnelScreen::Relations => [
+                    Select::make('details.category')->label('Case type')->required()->options([
+                        'Grievance' => 'Grievance', 'Workplace concern' => 'Workplace concern', 'Mediation' => 'Mediation', 'Other' => 'Other',
+                    ]),
+                    Select::make('details.status')->label('Case status')->default('Open')->required()->options([
+                        'Open' => 'Open', 'In progress' => 'In progress', 'Resolved' => 'Resolved', 'Closed' => 'Closed',
+                    ]),
+                    $end('Resolution date'),
+                ],
                 default => [],
             },
             Textarea::make('details.notes')->label('Notes')->maxLength(3000)->columnSpanFull(),

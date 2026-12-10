@@ -2,17 +2,23 @@
 
 namespace Tests\Feature\HR;
 
+use App\Models\User;
 use App\Modules\HR\Enums\CivilStatus;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\LeaveStatus;
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Pages\HrReports;
+use App\Modules\HR\Filament\Pages\PersonnelMaintenance;
+use App\Modules\HR\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Modules\HR\Models\Department;
+use App\Modules\HR\Services\EmployeeService;
 use App\Modules\HR\Services\HrReportService;
 use App\Modules\Students\Enums\Sex;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 class HrReportsTest extends HrTestCase
@@ -39,9 +45,9 @@ class HrReportsTest extends HrTestCase
             'Research', 'Offenses', 'Leave Summary', 'Leave Applications', 'Skills / Language', 'SSS / TIN / PAG-IBIG / PERAA',
             'Official Business', 'Supervisory Listing', 'Employee Relations', 'Group Affiliations', 'Demographic Reports', 'Manpower Stats',
         ], $items);
-        $this->assertCount(9, $sidebar->query('./ul/li/a', $menu));
-        $this->assertCount(8, $sidebar->query('./ul/li/*[@aria-disabled="true"]', $menu));
-        $this->get(HrReports::getUrl(['report' => HrReport::Children->value]))->assertNotFound();
+        $this->assertCount(17, $sidebar->query('./ul/li/a', $menu));
+        $this->assertCount(0, $sidebar->query('./ul/li/*[@aria-disabled="true"]', $menu));
+        $this->get(HrReports::getUrl(['report' => 'unknown-report']))->assertNotFound();
     }
 
     public function test_separation_reports_distinguish_todays_last_day_from_past_separations(): void
@@ -141,5 +147,101 @@ class HrReportsTest extends HrTestCase
 
         $this->get(HrReports::getUrl(['report' => HrReport::Demographics->value]))->assertOk()->assertSee('Civil status')->assertSee('Married');
         $this->get(route('documents.hr-report', HrReport::Manpower))->assertOk()->assertSee('Library Services')->assertSee('Total');
+    }
+
+    public function test_personnel_reports_list_the_matching_records_on_screen_and_in_print(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $person = $this->hire(['personnel_details' => [
+            'skills' => [['name' => 'Records management', 'years' => '4.5']],
+            'languages' => [['name' => 'Cebuano', 'fluency' => 'Fluent', 'speak' => true, 'read' => true, 'write' => false]],
+        ]]);
+        $other = $this->hire(['last_name' => 'Other employee']);
+        $fixtures = [
+            [HrReport::Children, PersonnelScreen::Family, 'Sample child', ['relationship' => 'Child', 'occupation_or_school' => 'Sample school'], 'Sample school'],
+            [HrReport::Trainings, PersonnelScreen::Trainings, 'Records workshop', ['organizer' => 'Sample organizer', 'hours' => '7.5', 'ended_on' => '2026-04-03'], 'Sample organizer'],
+            [HrReport::Research, PersonnelScreen::Scholarships, 'Research project', ['category' => 'Research', 'sponsor' => 'Sample institute'], 'Sample institute'],
+            [HrReport::Offenses, PersonnelScreen::Offenses, 'Recorded incident', ['status' => 'Resolved', 'action' => 'Written notice'], 'Written notice'],
+            [HrReport::GroupAffiliations, PersonnelScreen::Affiliations, 'Example professional association', ['role' => 'Committee member'], 'Committee member'],
+        ];
+        foreach ($fixtures as [$report, $kind, $title, $details, $display]) {
+            $record = ['kind' => $kind, 'recorded_on' => '2026-04-01', 'details' => $details];
+            $person->personnelRecords()->create(['title' => $title, ...$record]);
+            $person->personnelRecords()->create(['title' => 'Deleted personnel entry', ...$record])->delete();
+            $other->personnelRecords()->create(['title' => 'Other employee entry', ...$record]);
+        }
+        $person->personnelRecords()->create(['kind' => PersonnelScreen::Family, 'title' => 'Spouse only', 'details' => ['relationship' => 'Spouse']]);
+        $person->personnelRecords()->create(['kind' => PersonnelScreen::Scholarships, 'title' => 'Scholarship only', 'details' => ['category' => 'Scholarship']]);
+        $person->personnelRecords()->create(['kind' => PersonnelScreen::Trainings, 'title' => 'Earlier workshop', 'recorded_on' => '2026-03-01']);
+
+        foreach ($fixtures as [$report, , $title, , $display]) {
+            $this->get(HrReports::getUrl(['report' => $report->value]))->assertOk()->assertSee([$title, $display])
+                ->assertDontSee('Deleted personnel entry')->assertDontSee('Spouse only')->assertDontSee('Scholarship only');
+            $this->get(route('documents.hr-report', [
+                'report' => $report, 'employee_id' => $person->id, 'from' => '2026-04-01', 'through' => '2026-04-01',
+            ]))->assertOk()->assertSee([$title, $display])->assertDontSee('Other employee entry')->assertDontSee('Earlier workshop');
+        }
+
+        $this->get(HrReports::getUrl(['report' => HrReport::Skills->value]))->assertOk()->assertSee(['Records management', 'Cebuano', '4.5']);
+        $this->get(route('documents.hr-report', ['report' => HrReport::Skills, 'employee_id' => $person->id]))
+            ->assertOk()->assertSee(['Records management', 'Cebuano', 'Speak, Read']);
+
+        $page = app(HrReportService::class)->paginate(HrReport::Skills, ['employee_id' => $person->id], 2, 1);
+        $this->assertSame(2, $page->total());
+        $this->assertSame('Cebuano', $page->items()[0]['name']);
+    }
+
+    public function test_supervisory_listing_uses_the_supervisor_saved_in_personal_data(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $supervisor = $this->hire(['last_name' => 'Team supervisor']);
+        $employee = $this->hire(['last_name' => 'Direct report', 'team' => 'Library team']);
+        $inactive = $this->hire(['last_name' => 'Separated report', 'supervisor_id' => $supervisor->id]);
+        $inactive->update(['employment_status' => EmploymentStatus::Resigned]);
+
+        Livewire::test(EditEmployee::class, ['record' => $employee->getRouteKey()])->assertSee('Direct supervisor')
+            ->fillForm(['supervisor_id' => $supervisor->id])->call('save')->assertHasNoFormErrors();
+        $this->assertTrue($employee->fresh()->supervisor->is($supervisor));
+        $this->get(HrReports::getUrl(['report' => HrReport::Supervisory->value]))->assertOk()
+            ->assertSee(['Direct report, Ana', 'Team supervisor, Ana', 'Library team', 'Unassigned'])->assertDontSee('Separated report, Ana');
+        $filteredPrint = route('documents.hr-report', ['report' => HrReport::Supervisory, 'supervisor_id' => $supervisor->id]);
+        Livewire::withQueryParams(['report' => HrReport::Supervisory->value])->test(HrReports::class)
+            ->fillForm(['supervisor_id' => $supervisor->id], 'filtersForm')->call('applyReportFilters')
+            ->assertHasNoErrors()->assertSee(['Direct report, Ana', $filteredPrint])->assertDontSee('Unassigned');
+        $this->get($filteredPrint)
+            ->assertOk()->assertSee(['Direct report, Ana', 'Team supervisor, Ana'])->assertDontSee('Unassigned')->assertDontSee('Separated report, Ana');
+
+        try {
+            app(EmployeeService::class)->updatePersonalData($supervisor, ['supervisor_id' => $employee->id], $supervisor->currentContract->id);
+            $this->fail('An employee cannot report to someone already in their own reporting chain.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('supervisor_id', $exception->errors());
+        }
+        $this->assertNull($supervisor->fresh()->supervisor_id);
+    }
+
+    public function test_employee_relations_report_and_case_management_have_separate_permissions(): void
+    {
+        $report = HrReports::getUrl(['report' => HrReport::EmployeeRelations->value]);
+        $print = route('documents.hr-report', HrReport::EmployeeRelations);
+        $cases = PersonnelMaintenance::getUrl(['screen' => PersonnelScreen::Relations->value]);
+        $staff = User::factory()->create()->givePermissionTo(['hr.view', 'hr.manage', 'page.hr.reports.employee-relations']);
+
+        $this->actingAs($staff)->get($report)->assertOk()->assertDontSee('Manage employee relations cases');
+        $this->get($cases)->assertForbidden();
+        $this->get(route('documents.hr-report', HrReport::Offenses))->assertForbidden();
+
+        $this->actingAs($this->userWithRole('hr_officer'))->get($report)->assertOk()->assertSee($cases);
+        $employee = $this->hire();
+        $page = Livewire::withQueryParams(['screen' => PersonnelScreen::Relations->value, 'employee' => $employee->id])
+            ->test(PersonnelMaintenance::class);
+        $details = ['category' => 'Mediation', 'status' => 'Open', 'notes' => 'Confidential notes about the case'];
+        $page->callTableAction('create', data: [
+            'title' => 'Sample workplace case', 'recorded_on' => '2026-04-01',
+            'details' => [...$details, 'ended_on' => '2026-03-01'],
+        ])->assertHasTableActionErrors(['details.ended_on' => 'after_or_equal']);
+        $page->setTableActionData(['details' => [...$details, 'ended_on' => null]])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->actingAs($staff)->get($print)->assertOk()->assertSee(['Sample workplace case', 'Mediation', 'Open'])
+            ->assertDontSee('Confidential notes about the case')->assertHeader('Cache-Control', 'no-store, private');
     }
 }

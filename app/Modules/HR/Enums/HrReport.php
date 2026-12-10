@@ -55,14 +55,21 @@ enum HrReport: string
 
         return match ($this) {
             self::Separating, self::Separated => [...$employee, 'position' => 'Position', 'hired_on' => 'Date hired', 'separated_on' => 'Last day', 'status' => 'Separation type'],
+            self::Children => [...$employee, 'title' => 'Child name', 'recorded_on' => 'Birth date', 'school' => 'Occupation or school'],
             self::Education => [...$employee, 'level' => 'Education level', 'school' => 'School', 'degree' => 'Degree / program', 'major' => 'Major', 'graduated' => 'Year graduated'],
+            self::Trainings => [...$employee, 'title' => 'Training', 'recorded_on' => 'Start date', 'ended_on' => 'End date', 'organizer' => 'Organizer', 'venue' => 'Venue', 'hours' => 'Hours'],
+            self::Research => [...$employee, 'title' => 'Research title', 'recorded_on' => 'Date', 'sponsor' => 'Sponsor or institution', 'role' => 'Role or status'],
+            self::Offenses => [...$employee, 'title' => 'Incident', 'recorded_on' => 'Incident date', 'status' => 'Case status', 'action' => 'Action taken', 'ended_on' => 'Resolution date'],
             self::LeaveSummary => [...$employee, 'type' => 'Leave type', 'credits' => 'Credits', 'used' => 'Used', 'pending' => 'Pending', 'available' => 'Available'],
             self::LeaveApplications => [...$employee, 'type' => 'Leave type', 'dates' => 'Leave dates', 'days' => 'Days', 'filed_on' => 'Date filed', 'status' => 'Status'],
+            self::Skills => [...$employee, 'type' => 'Type', 'name' => 'Skill or language', 'level' => 'Level or fluency', 'years' => 'Years of use', 'abilities' => 'Language abilities'],
             self::GovernmentIds => [...$employee, 'sss' => 'SSS', 'tin' => 'TIN', 'pagibig' => 'Pag-IBIG', 'peraa' => 'PERAA'],
             self::OfficialBusiness => [...$employee, 'dates' => 'OB dates and times', 'duration' => 'Duration', 'purpose' => 'Purpose', 'destination' => 'Destination', 'comments' => 'Comments', 'logout_verified' => 'Logout verified'],
+            self::Supervisory => [...$employee, 'team' => 'Team', 'position' => 'Position', 'supervisor' => 'Direct supervisor', 'supervisor_no' => 'Supervisor ID'],
+            self::EmployeeRelations => [...$employee, 'title' => 'Case', 'type' => 'Case type', 'recorded_on' => 'Date opened', 'status' => 'Case status', 'ended_on' => 'Resolution date'],
+            self::GroupAffiliations => [...$employee, 'title' => 'Organization', 'role' => 'Membership role', 'recorded_on' => 'Date joined', 'ended_on' => 'Date ended'],
             self::Demographics => ['category' => 'Category', 'group' => 'Group', 'count' => 'Employees', 'share' => 'Share'],
             self::Manpower => ['department' => 'Office / department', 'regular' => 'Regular', 'probationary' => 'Probationary', 'contractual' => 'Contractual', 'part_time' => 'Part-time', 'total' => 'Total'],
-            default => [],
         };
     }
 
@@ -73,7 +80,10 @@ enum HrReport: string
 
     public function usesDateRange(): bool
     {
-        return in_array($this, [self::Separating, self::Separated, self::LeaveApplications, self::OfficialBusiness], true);
+        return in_array($this, [
+            self::Separating, self::Separated, self::Children, self::Trainings, self::Research, self::Offenses,
+            self::LeaveApplications, self::OfficialBusiness, self::EmployeeRelations, self::GroupAffiliations,
+        ], true);
     }
 
     public function usesEmployeeFilter(): bool
@@ -106,6 +116,7 @@ enum HrReport: string
             ...match ($this) {
                 self::LeaveSummary => ['year' => ['required', 'integer', 'between:2000,2100']],
                 self::LeaveApplications => ['status' => ['nullable', Rule::enum(LeaveStatus::class)]],
+                self::Supervisory => ['supervisor_id' => ['nullable', 'integer', 'exists:employees,id']],
                 default => [],
             },
         ];

@@ -16,6 +16,7 @@ enum PersonnelScreen: string
     case Affiliations = 'group-affiliations';
     case Activities = 'extra-activities';
     case Offenses = 'offenses';
+    case Relations = 'employee-relations';
     case Rehire = 'rehire';
 
     public function label(): string
@@ -33,6 +34,7 @@ enum PersonnelScreen: string
             self::Affiliations => 'Group Affiliations',
             self::Activities => 'Extra Activities / Services',
             self::Offenses => 'Offenses',
+            self::Relations => 'Employee Relations Cases',
             self::Rehire => 'Re-Hire Employee',
         };
     }

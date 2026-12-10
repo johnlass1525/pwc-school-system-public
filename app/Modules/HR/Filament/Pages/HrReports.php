@@ -5,6 +5,7 @@ namespace App\Modules\HR\Filament\Pages;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\LeaveStatus;
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\LeaveType;
@@ -50,24 +51,24 @@ class HrReports extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return PageAccess::allows(static::class) && EmployeeResource::canSeeSensitive();
+        return auth()->user()?->can('hr.view') && PageAccess::allows(static::class) && EmployeeResource::canSeeSensitive();
     }
 
     public static function canAccessReport(HrReport $report): bool
     {
-        return PageAccess::allowsPage('hr.reports.'.$report->value) && EmployeeResource::canSeeSensitive();
+        return auth()->user()?->can('hr.view') && PageAccess::allowsPage('hr.reports.'.$report->value) && EmployeeResource::canSeeSensitive();
     }
 
     public static function getNavigationItems(): array
     {
         $links = [];
         foreach (HrReport::cases() as $report) {
-            if ($report->isAvailable() && ! self::canAccessReport($report)) {
+            if (! self::canAccessReport($report)) {
                 continue;
             }
 
             $links[] = NavigationItem::make($report->label())
-                ->url($report->isAvailable() ? self::getUrl(['report' => $report->value]) : null)
+                ->url(self::getUrl(['report' => $report->value]))
                 ->activeWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
                     && original_request()->query('report', HrReport::Manpower->value) === $report->value);
         }
@@ -84,7 +85,7 @@ class HrReports extends Page implements HasTable
     {
         $value = request()->query('report', HrReport::Manpower->value);
         $report = is_string($value) ? HrReport::tryFrom($value) : null;
-        abort_unless($report?->isAvailable(), 404);
+        abort_if($report === null, 404);
 
         $this->report = $report;
         $this->hydrate();
@@ -110,6 +111,8 @@ class HrReports extends Page implements HasTable
             HrReport::Demographics, HrReport::Manpower => 'Based on active employee records.',
             HrReport::LeaveSummary => 'Balances for eligible employees. The leave year runs from June 1 through May 31.',
             HrReport::GovernmentIds => 'Government and retirement numbers on file for active employees.',
+            HrReport::Trainings => 'The date filters use the training start date.',
+            HrReport::Supervisory => 'Active employees and their direct supervisors from Manage Team.',
             default => null,
         };
     }
@@ -135,6 +138,11 @@ class HrReports extends Page implements HasTable
 
         if ($this->report->usesEmployeeFilter()) {
             $fields[] = EmployeeResource::employeePicker('employee_id', includeArchived: true, forEditing: false);
+        }
+
+        if ($this->report === HrReport::Supervisory) {
+            $fields[] = EmployeeResource::employeePicker('supervisor_id', includeArchived: true, forEditing: false)
+                ->label('Direct supervisor');
         }
 
         if ($this->report->usesDateRange()) {
@@ -163,14 +171,14 @@ class HrReports extends Page implements HasTable
 
     public function applyReportFilters(): void
     {
-        abort_unless(static::canAccess(), 403);
+        $this->hydrate();
         $this->appliedFilters = Validator::validate($this->filtersForm->getState(), $this->report->filterRules());
         $this->resetResults();
     }
 
     private function clearReportFilters(): void
     {
-        abort_unless(static::canAccess(), 403);
+        $this->hydrate();
         $this->appliedFilters = $this->report->defaults();
         $this->filtersForm->fill($this->appliedFilters);
         $this->resetValidation();
@@ -186,6 +194,12 @@ class HrReports extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            ...($this->report === HrReport::EmployeeRelations && PersonnelMaintenance::canAccessScreen(PersonnelScreen::Relations) ? [
+                Action::make('manageCases')->label('Manage employee relations cases')->icon(Heroicon::OutlinedClipboardDocumentList)
+                    ->url(fn (): string => PersonnelMaintenance::getUrl([
+                        'screen' => PersonnelScreen::Relations->value, 'employee' => $this->appliedFilters['employee_id'] ?? null,
+                    ])),
+            ] : []),
             Action::make('printReport')->label('Print report')->icon(Heroicon::OutlinedPrinter)
                 ->url(fn (): string => route('documents.hr-report', ['report' => $this->report->value, ...$this->appliedFilters]), shouldOpenInNewTab: true),
         ];
@@ -195,7 +209,7 @@ class HrReports extends Page implements HasTable
     {
         return $table
             ->records(function (int|string $page, int|string $recordsPerPage): LengthAwarePaginator {
-                abort_unless(static::canAccess(), 403);
+                $this->hydrate();
 
                 return app(HrReportService::class)->paginate($this->report, $this->appliedFilters, (int) $page, max(1, (int) $recordsPerPage));
             })

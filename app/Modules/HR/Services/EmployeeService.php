@@ -49,6 +49,7 @@ class EmployeeService
             ], ['employee_no' => 'employee ID']);
 
             $employee = new Employee([...EmployeeDropdownOptions::resolveLabels($data), 'employee_no' => $employeeNumber]);
+            $this->validateSupervisor($employee);
             $employee->employment_status = $contract['employment_status'] ?? $employee->employment_status ?? EmploymentStatus::Probationary;
             $employee->position_id = $contract['position_id'] ?? $employee->position_id;
             $employee->save();
@@ -107,6 +108,7 @@ class EmployeeService
             }
 
             $employee->fill(EmployeeDropdownOptions::resolveLabels($data, $employee));
+            $this->validateSupervisor($employee);
             $contractChanges = Arr::only($employee->getDirty(), ['position_id', 'employment_status']);
             $contract = $employee->currentContract;
 
@@ -128,6 +130,29 @@ class EmployeeService
 
             return $employee;
         }, attempts: 3);
+    }
+
+    private function validateSupervisor(Employee $employee): void
+    {
+        if (! $employee->isDirty('supervisor_id') || $employee->supervisor_id === null) {
+            return;
+        }
+
+        $seen = [$employee->getKey() => true];
+        $direct = true;
+        for ($id = $employee->supervisor_id; $id !== null; $id = $supervisor->supervisor_id) {
+            if (isset($seen[$id])) {
+                throw ValidationException::withMessages(['supervisor_id' => 'Choose a supervisor outside this employee’s reporting chain.']);
+            }
+
+            $supervisor = Employee::withTrashed()->lockForUpdate()->find($id);
+            if ($supervisor === null || ($direct && ($supervisor->trashed() || ! $supervisor->employment_status->isActive()))) {
+                throw ValidationException::withMessages(['supervisor_id' => 'Choose an active employee as direct supervisor.']);
+            }
+
+            $seen[$id] = true;
+            $direct = false;
+        }
     }
 
     private function validateContractEnd(EmploymentContract $contract, ?CarbonInterface $endsOn): void

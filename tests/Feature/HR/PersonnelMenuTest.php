@@ -46,6 +46,10 @@ class PersonnelMenuTest extends HrTestCase
         $this->assertCount(0, $sidebar->query('.//*[contains(@class, "fi-sidebar-item-grouped-border")]', $menu));
         $this->assertCount(0, $sidebar->query('./ul/li/*[@aria-disabled="true"]', $menu));
         foreach (PersonnelScreen::cases() as $screen) {
+            if ($screen === PersonnelScreen::Relations) {
+                continue;
+            }
+
             $url = $screen === PersonnelScreen::BatchPrint ? PersonnelBatchPrint::getUrl() : PersonnelMaintenance::getUrl(['screen' => $screen->value]);
             $this->assertCount(1, $sidebar->query('.//a[@href="'.$url.'"]', $menu));
         }

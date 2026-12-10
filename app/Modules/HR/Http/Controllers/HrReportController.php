@@ -42,8 +42,6 @@ class HrReportController
 
     public function show(Request $request, HrReport $report, HrReportService $reports): Response
     {
-        abort_unless(HrReports::canAccess(), 403);
-        abort_unless($report->isAvailable(), 404);
         abort_unless(HrReports::canAccessReport($report), 403);
         $filters = Validator::validate(array_replace($report->defaults(), $request->query()), $report->filterRules());
 
@@ -61,6 +59,7 @@ class HrReportController
         return array_filter([
             'Office / department' => isset($filters['department_id']) ? Department::withTrashed()->find($filters['department_id'])?->name : null,
             'Employee' => isset($filters['employee_id']) ? Employee::withTrashed()->find($filters['employee_id'])?->full_name : null,
+            'Direct supervisor' => isset($filters['supervisor_id']) ? Employee::withTrashed()->find($filters['supervisor_id'])?->full_name : null,
             'From' => $filters['from'] ?? null,
             'Through' => $filters['through'] ?? null,
             'Leave year' => isset($filters['year']) ? LeaveInterval::label((int) $filters['year']) : null,

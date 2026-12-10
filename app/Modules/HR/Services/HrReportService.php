@@ -4,16 +4,19 @@ namespace App\Modules\HR\Services;
 
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\HrReport;
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\EmployeeEducationRecord;
 use App\Modules\HR\Models\EmployeeOfficialBusiness;
+use App\Modules\HR\Models\EmployeePersonnelRecord;
 use App\Modules\HR\Models\LeaveInterval;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Models\LeaveType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 
@@ -26,9 +29,17 @@ class HrReportService
                 ->through(fn (Model $record): array => $this->listingRow($report, $record));
         }
 
-        $rows = $this->summary($report, $filters);
+        $firstRow = ($page - 1) * $perPage;
+        $total = 0;
+        $currentPage = [];
+        foreach ($this->computedRows($report, $filters) as $row) {
+            if ($total >= $firstRow && count($currentPage) < $perPage) {
+                $currentPage[] = $row;
+            }
+            $total++;
+        }
 
-        return new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page);
+        return new LengthAwarePaginator($currentPage, $total, $perPage, $page);
     }
 
     /** @return iterable<array<string, int|string|null>> */
@@ -38,7 +49,7 @@ class HrReportService
             return $query->lazy(200)->map(fn (Model $record): array => $this->listingRow($report, $record));
         }
 
-        return $this->summary($report, $filters);
+        return $this->computedRows($report, $filters);
     }
 
     private function listing(HrReport $report, array $filters): ?Builder
@@ -53,7 +64,15 @@ class HrReportService
             ),
             HrReport::Education => $this->history(EmployeeEducationRecord::query(), $filters)
                 ->orderByDesc('year_graduated')->orderBy('employee_id')->orderBy('id'),
+            HrReport::Trainings => $this->personnelHistory(PersonnelScreen::Trainings, $filters),
+            HrReport::Offenses => $this->personnelHistory(PersonnelScreen::Offenses, $filters),
+            HrReport::EmployeeRelations => $this->personnelHistory(PersonnelScreen::Relations, $filters),
+            HrReport::GroupAffiliations => $this->personnelHistory(PersonnelScreen::Affiliations, $filters),
             HrReport::GovernmentIds => $this->employeeRecords($filters)->active()
+                ->orderBy('last_name')->orderBy('first_name')->orderBy('id'),
+            HrReport::Supervisory => $this->employeeRecords($filters)->active()
+                ->with(['position' => fn ($query) => $query->withTrashed(), 'supervisor'])
+                ->when($filters['supervisor_id'] ?? null, fn (Builder $query, int|string $id) => $query->where('supervisor_id', $id))
                 ->orderBy('last_name')->orderBy('first_name')->orderBy('id'),
             HrReport::LeaveApplications => $this->dateRange(
                 $this->history(LeaveRequest::query()->with('leaveType'), $filters)
@@ -74,6 +93,15 @@ class HrReportService
     {
         return $query->with(['employee' => fn ($query) => $query->withTrashed(), 'employee.department' => fn ($query) => $query->withTrashed()])
             ->whereHas('employee', fn (Builder $query) => $this->filterEmployees($query->withTrashed(), $filters));
+    }
+
+    private function personnelHistory(PersonnelScreen $kind, array $filters): Builder
+    {
+        return $this->dateRange(
+            $this->history(EmployeePersonnelRecord::query()->where('kind', $kind), $filters)
+                ->orderByDesc('recorded_on')->orderBy('employee_id')->orderBy('id'),
+            $filters, 'recorded_on',
+        );
     }
 
     private function employeeRecords(array $filters, bool $includeArchived = false): Builder
@@ -103,6 +131,10 @@ class HrReportService
         $employee = $record instanceof Employee ? $record : $record->employee;
         $header = $this->employeeRow($employee);
 
+        if ($record instanceof EmployeePersonnelRecord) {
+            return $header + $this->personnelRow($report, $record);
+        }
+
         return $header + match ($report) {
             HrReport::GovernmentIds => [
                 'sss' => $record->sss_no, 'tin' => $record->tin, 'pagibig' => $record->pagibig_no, 'peraa' => $record->peraa_no,
@@ -126,6 +158,32 @@ class HrReportService
                 'duration' => $record->durationLabel(), 'purpose' => $record->purpose, 'destination' => $record->destination,
                 'comments' => $record->comments, 'logout_verified' => $record->logout_verified ? 'Yes' : 'No',
             ],
+            HrReport::Supervisory => [
+                'team' => $record->team, 'position' => $record->position?->title,
+                'supervisor' => $record->supervisor?->full_name ?? 'Unassigned', 'supervisor_no' => $record->supervisor?->employee_no,
+            ],
+        };
+    }
+
+    /** @return array<string, int|string|null> */
+    private function personnelRow(HrReport $report, EmployeePersonnelRecord $record): array
+    {
+        $details = $record->details ?? [];
+        $row = ['title' => $record->title, 'recorded_on' => $record->recorded_on?->format('M j, Y')];
+        if (filled($details['ended_on'] ?? null)) {
+            $row['ended_on'] = Carbon::parse($details['ended_on'])->format('M j, Y');
+        }
+
+        return $row + match ($report) {
+            HrReport::Children => ['school' => $details['occupation_or_school'] ?? null],
+            HrReport::Trainings => [
+                'organizer' => $details['organizer'] ?? null, 'venue' => $details['venue'] ?? null,
+                'hours' => isset($details['hours']) ? (string) $details['hours'] : null,
+            ],
+            HrReport::Research => ['sponsor' => $details['sponsor'] ?? null, 'role' => $details['role'] ?? null],
+            HrReport::Offenses => ['status' => $details['status'] ?? null, 'action' => $details['action'] ?? null],
+            HrReport::EmployeeRelations => ['type' => $details['category'] ?? null, 'status' => $details['status'] ?? null],
+            HrReport::GroupAffiliations => ['role' => $details['role'] ?? null],
         };
     }
 
@@ -135,20 +193,50 @@ class HrReportService
         return ['employee_no' => $employee->employee_no, 'employee' => $employee->full_name, 'department' => $employee->department?->name];
     }
 
-    /** @return Collection<int, array<string, int|string|null>> */
-    private function summary(HrReport $report, array $filters): Collection
+    /** @return iterable<array<string, int|string|null>> */
+    private function computedRows(HrReport $report, array $filters): iterable
     {
-        if ($report === HrReport::LeaveSummary) {
-            return $this->leaveSummary($filters)->collect();
-        }
-
-        $employees = $this->employeeRecords($filters)->active()->get();
-
         return match ($report) {
-            HrReport::Demographics => $this->demographics($employees),
-            HrReport::Manpower => $this->manpower($employees),
-            default => collect(),
+            HrReport::Children => $this->classifiedPersonnelRows($report, $filters, PersonnelScreen::Family, 'relationship', 'Child'),
+            HrReport::Research => $this->classifiedPersonnelRows($report, $filters, PersonnelScreen::Scholarships, 'category', 'Research'),
+            HrReport::Skills => $this->competencies($filters),
+            HrReport::LeaveSummary => $this->leaveSummary($filters),
+            HrReport::Demographics => $this->demographics($this->employeeRecords($filters)->active()->get()),
+            HrReport::Manpower => $this->manpower($this->employeeRecords($filters)->active()->get()),
         };
+    }
+
+    /** @return LazyCollection<int, array<string, int|string|null>> */
+    private function classifiedPersonnelRows(HrReport $report, array $filters, PersonnelScreen $kind, string $field, string $value): LazyCollection
+    {
+        return $this->personnelHistory($kind, $filters)->lazy(200)
+            ->filter(fn (EmployeePersonnelRecord $record): bool => ($record->details[$field] ?? null) === $value)
+            ->map(fn (EmployeePersonnelRecord $record): array => $this->listingRow($report, $record));
+    }
+
+    /** @return iterable<array<string, int|string|null>> */
+    private function competencies(array $filters): iterable
+    {
+        $employees = $this->employeeRecords($filters, includeArchived: true)->whereNotNull('personnel_details')
+            ->orderBy('last_name')->orderBy('first_name')->orderBy('id');
+
+        foreach ($employees->lazy(200) as $employee) {
+            $details = $employee->personnel_details;
+            $header = $this->employeeRow($employee);
+            foreach (($details['skills'] ?? []) as $skill) {
+                yield $header + [
+                    'type' => 'Skill', 'name' => $skill['name'], 'level' => $skill['level'] ?? null,
+                    'years' => isset($skill['years']) ? (string) $skill['years'] : null,
+                ];
+            }
+            foreach (($details['languages'] ?? []) as $language) {
+                $abilities = array_filter(['speak', 'read', 'write'], fn (string $ability): bool => (bool) ($language[$ability] ?? false));
+                yield $header + [
+                    'type' => 'Language', 'name' => $language['name'], 'level' => $language['fluency'] ?? null,
+                    'abilities' => $abilities === [] ? null : implode(', ', array_map(ucfirst(...), $abilities)),
+                ];
+            }
+        }
     }
 
     /** @return LazyCollection<int, array<string, int|string|null>> */
