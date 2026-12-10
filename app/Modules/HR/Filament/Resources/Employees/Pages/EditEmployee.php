@@ -19,12 +19,17 @@ class EditEmployee extends EditRecord
     #[Locked]
     public ?int $contractId = null;
 
+    /** @var array<string, string> */
+    #[Locked]
+    public array $competencyRevisions = [];
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         /** @var Employee $employee */
         $employee = $this->getRecord();
         $contract = $employee->currentContract;
         $this->contractId = $contract?->id;
+        $this->competencyRevisions = $employee->competencyRevisions();
 
         return [
             ...EmployeeDropdownOptions::fillLabels($employee, $data),
@@ -37,7 +42,7 @@ class EditEmployee extends EditRecord
     {
         /** @var Employee $record */
         try {
-            return app(EmployeeService::class)->updatePersonalData($record, $data, $this->contractId);
+            return app(EmployeeService::class)->updatePersonalData($record, $data, $this->contractId, $this->competencyRevisions);
         } catch (ValidationException $exception) {
             throw ValidationException::withMessages(
                 collect($exception->errors())->mapWithKeys(fn (array $messages, string $field): array => ["data.{$field}" => $messages])->all()

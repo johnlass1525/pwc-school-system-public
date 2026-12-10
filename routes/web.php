@@ -66,6 +66,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
     Route::get('enrollment-report/{token}', [EnrollmentReportController::class, 'show'])->whereUuid('token')->name('enrollment-report');
     Route::get('employee-201/{employee}', [EmployeeDocumentController::class, 'show'])->withTrashed()->name('employee-201');
+    Route::get('employee-201-batch', [EmployeeDocumentController::class, 'batch'])->name('employee-201-batch');
     Route::get('dtr/{employee}', [DtrDocumentController::class, 'show'])->withTrashed()->name('dtr');
     Route::get('dtr-print', [DtrDocumentController::class, 'print'])->middleware('signed')->name('dtr-print');
     Route::get('holidays/{year}', [HrReportController::class, 'holidays'])->where('year', '[0-9]{4}')->name('holidays');

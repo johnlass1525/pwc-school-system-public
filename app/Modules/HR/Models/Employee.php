@@ -8,6 +8,7 @@ use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Policies\EmployeePolicy;
 use App\Modules\Students\Enums\Sex;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Database\Factories\HR\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -111,6 +112,36 @@ class Employee extends Model implements AuditableContract
     public function educationRecords(): HasMany
     {
         return $this->hasMany(EmployeeEducationRecord::class);
+    }
+
+    public function personnelRecords(): HasMany
+    {
+        return $this->hasMany(EmployeePersonnelRecord::class);
+    }
+
+    public function rehires(): HasMany
+    {
+        return $this->hasMany(EmployeeRehire::class);
+    }
+
+    /** @return array{skills: string, languages: string} */
+    public function competencyRevisions(): array
+    {
+        $details = $this->personnel_details;
+
+        return [
+            'skills' => hash('sha256', serialize($details['skills'] ?? [])),
+            'languages' => hash('sha256', serialize($details['languages'] ?? [])),
+        ];
+    }
+
+    public function employedOn(CarbonInterface $date): bool
+    {
+        $date = $date->copy()->startOfDay();
+
+        return (bool) $this->date_hired?->lte($date)
+            && ($this->date_separated === null || $this->date_separated->gte($date))
+            && ! $this->rehires->contains(fn (EmployeeRehire $rehire): bool => $date->gt($rehire->separated_on) && $date->lt($rehire->rehired_on));
     }
 
     public function officialBusinessEntries(): HasMany

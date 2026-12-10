@@ -6,6 +6,7 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Page;
@@ -46,10 +47,7 @@ abstract class EmployeeHistoryPage extends Page
     {
         return $schema->components([
             Section::make()->schema([
-                EmployeeResource::employeePicker('employeeId', includeArchived: true)
-                    ->afterStateUpdated(function (): void {
-                        unset($this->employee);
-                    }),
+                $this->employeePicker()->afterStateUpdated(fn () => $this->employeeChanged()),
             ]),
             Section::make('Employee profile')->visible(fn (): bool => $this->employee !== null)
                 ->headerActions([
@@ -74,6 +72,16 @@ abstract class EmployeeHistoryPage extends Page
 
     /** @return list<Component> */
     abstract protected function records(): array;
+
+    protected function employeePicker(): Select
+    {
+        return EmployeeResource::employeePicker('employeeId', includeArchived: true);
+    }
+
+    protected function employeeChanged(): void
+    {
+        unset($this->employee);
+    }
 
     /** @param class-string<RelationManager> $manager */
     protected function recordsTable(string $manager): Livewire

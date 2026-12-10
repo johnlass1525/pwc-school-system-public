@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\HR;
 
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\OfficialBusiness;
 use App\Modules\HR\Filament\Pages\Personnel;
+use App\Modules\HR\Filament\Pages\PersonnelBatchPrint;
+use App\Modules\HR\Filament\Pages\PersonnelMaintenance;
 use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
 use App\Modules\HR\Filament\Pages\ServiceRecordAndEducation;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
@@ -15,7 +18,7 @@ use Livewire\Livewire;
 
 class PersonnelMenuTest extends HrTestCase
 {
-    public function test_hr_personnel_menu_follows_the_reference_order_and_keeps_unavailable_items_unlinked(): void
+    public function test_hr_personnel_menu_follows_the_reference_order_and_links_every_page(): void
     {
         $staff = $this->userWithRole('hr_officer');
         $staff->givePermissionTo(['page.registrar.faculty_subjects', 'registrar.view']);
@@ -41,7 +44,11 @@ class PersonnelMenuTest extends HrTestCase
         ], $labels);
         $this->assertSame('Personal Data', trim($sidebar->query('.//a[@aria-current="page"]', $menu)->item(0)->textContent));
         $this->assertCount(0, $sidebar->query('.//*[contains(@class, "fi-sidebar-item-grouped-border")]', $menu));
-        $this->assertSame('201 File (Batch Print)', trim($sidebar->query('./ul/li/*[@aria-disabled="true"]', $menu)->item(0)->textContent));
+        $this->assertCount(0, $sidebar->query('./ul/li/*[@aria-disabled="true"]', $menu));
+        foreach (PersonnelScreen::cases() as $screen) {
+            $url = $screen === PersonnelScreen::BatchPrint ? PersonnelBatchPrint::getUrl() : PersonnelMaintenance::getUrl(['screen' => $screen->value]);
+            $this->assertCount(1, $sidebar->query('.//a[@href="'.$url.'"]', $menu));
+        }
         $this->assertCount(0, $sidebar->query($hrMenu.'/li/a[@href="'.EmployeeResource::getUrl().'"]'));
         $this->assertCount(1, $sidebar->query('.//a[@href="'.OfficialBusiness::getUrl().'"]', $menu));
         $this->assertCount(1, $sidebar->query('.//a[@href="'.BiometricEnrollmentPage::getUrl(['screen' => 'rfid']).'"]', $menu));

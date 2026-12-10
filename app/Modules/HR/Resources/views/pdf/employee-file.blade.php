@@ -14,6 +14,16 @@
 @endpush
 
 @section('content')
-    <div class="footer">Confidential &middot; Employee {{ $employee->employee_no }}</div>
-    @include('hr::documents.employee-file', ['printed' => true])
+    @isset($files)
+        <div class="footer">Confidential &middot; Employee 201 Files</div>
+        @foreach ($files as $file)
+            @include('hr::documents.employee-file', [...$file, 'printed' => true])
+            @unless ($loop->last)
+                <div class="page-break"></div>
+            @endunless
+        @endforeach
+    @else
+        <div class="footer">Confidential &middot; Employee {{ $employee->employee_no }}</div>
+        @include('hr::documents.employee-file', ['printed' => true])
+    @endisset
 @endsection

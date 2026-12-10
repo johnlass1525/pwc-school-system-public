@@ -6,6 +6,7 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Services\DocumentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 
 class EmployeeDocumentService
@@ -26,7 +27,23 @@ class EmployeeDocumentService
 
     public function employeeFilePdf(Employee $employee): DomPdf
     {
-        $pdf = Pdf::loadView('hr::pdf.employee-file', $this->employeeFileData($employee, fullFile: true))
+        return $this->pdf('hr::pdf.employee-file', $this->employeeFileData($employee, fullFile: true));
+    }
+
+    /** @param  Collection<int, Employee>  $employees */
+    public function employeeFilesPdf(Collection $employees): DomPdf
+    {
+        $employees->loadMissing(['department', 'position', 'previousEmployments', 'educationRecords']);
+
+        return $this->pdf('hr::pdf.employee-file', [
+            'school' => $this->documents->school(),
+            'files' => $employees->map(fn (Employee $employee): array => $this->employeeFileData($employee, fullFile: true)),
+        ]);
+    }
+
+    private function pdf(string $view, array $data): DomPdf
+    {
+        $pdf = Pdf::loadView($view, $data)
             ->setOption('isFontSubsettingEnabled', true)
             ->setOption('isRemoteEnabled', false)
             ->setPaper(config('school.paper', 'letter'));

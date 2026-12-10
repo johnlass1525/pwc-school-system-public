@@ -39,7 +39,7 @@ class DtrReportService
     public function employees(array $filters, Carbon $from, Carbon $through): Builder
     {
         $employeeId = $filters['employee_id'] ?? null;
-        $employees = Employee::withTrashed(filled($employeeId))->with(['department' => fn ($query) => $query->withTrashed(), 'position' => fn ($query) => $query->withTrashed()])
+        $employees = Employee::withTrashed(filled($employeeId))->with(['department' => fn ($query) => $query->withTrashed(), 'position' => fn ($query) => $query->withTrashed(), 'rehires'])
             ->orderBy('last_name')->orderBy('first_name')->orderBy('id');
 
         if (filled($employeeId)) {
@@ -152,7 +152,7 @@ class DtrReportService
 
     private function day(Employee $employee, Carbon $date, array $schedule, ?AttendanceLog $log, Collection $punches, ?EdtrHoliday $holiday, bool $excludeGrace): array
     {
-        $employed = $employee->date_hired?->lte($date) && ($employee->date_separated === null || $employee->date_separated->gte($date));
+        $employed = $employee->employedOn($date);
         $scheduled = $employed && ! $schedule['non_dtr'] && ! $schedule['rest_day'] && $holiday === null;
         $required = $scheduled ? ($schedule['required_minutes'] ?? $this->workMinutes($schedule['time_in'], $schedule['time_out'], $schedule)) : 0;
         $pairs = $this->punchPairs($log, $punches);

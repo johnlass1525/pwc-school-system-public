@@ -21,12 +21,15 @@ use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use App\Modules\HR\Enums\HrReport;
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
 use App\Modules\HR\Filament\Pages\Edtr;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Filament\Pages\LeaveWorkflows;
 use App\Modules\HR\Filament\Pages\OfficialBusiness;
+use App\Modules\HR\Filament\Pages\PersonnelBatchPrint;
+use App\Modules\HR\Filament\Pages\PersonnelMaintenance;
 use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
 use App\Modules\HR\Filament\Pages\ServiceRecordAndEducation;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
@@ -217,6 +220,11 @@ final class PageAccess
     public static function pages(): array
     {
         $pages = self::PAGES;
+
+        foreach (PersonnelScreen::cases() as $screen) {
+            $class = $screen === PersonnelScreen::BatchPrint ? PersonnelBatchPrint::class : PersonnelMaintenance::class;
+            $pages[$screen->permissionKey()] = [$screen->label(), 'HR - Personnel', $class, ['hr.view', 'hr.manage']];
+        }
 
         foreach (HrReport::cases() as $report) {
             if ($report->isAvailable()) {

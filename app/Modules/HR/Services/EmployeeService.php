@@ -73,11 +73,21 @@ class EmployeeService
         return ($schoolYear?->starts_on ?? $hired)->format('y').'-'.$birthdate->format('dmy');
     }
 
-    /** @param  array<string, mixed>  $data */
-    public function updatePersonalData(Employee $employee, array $data, ?int $contractId): Employee
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $competencyRevisions
+     */
+    public function updatePersonalData(Employee $employee, array $data, ?int $contractId, array $competencyRevisions = []): Employee
     {
-        return DB::transaction(function () use ($employee, $data, $contractId): Employee {
+        return DB::transaction(function () use ($employee, $data, $contractId, $competencyRevisions): Employee {
             $this->lockEmployee($employee);
+            foreach ($employee->competencyRevisions() as $key => $revision) {
+                if (array_key_exists($key, $data['personnel_details'] ?? []) && isset($competencyRevisions[$key])
+                    && $revision !== $competencyRevisions[$key]) {
+                    throw ValidationException::withMessages(["personnel_details.{$key}" => 'These records changed. Reopen the employee record before saving.']);
+                }
+            }
+
             if (array_key_exists('planned_contract_end', $data)) {
                 if ($employee->contracts()->exists()) {
                     throw ValidationException::withMessages(['planned_contract_end' => 'A contract already exists. Reopen the employee profile to review its end date.']);
@@ -219,5 +229,41 @@ class EmployeeService
 
             return $employee;
         });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function rehire(Employee $employee, array $data): EmploymentContract
+    {
+        $starts = Carbon::parse($data['starts_on'])->startOfDay();
+
+        return DB::transaction(function () use ($employee, $data, $starts): EmploymentContract {
+            $this->lockEmployee($employee);
+            if ($employee->trashed() || $employee->employment_status->isActive() || $employee->date_separated === null) {
+                throw ValidationException::withMessages(['starts_on' => 'Select a separated employee with a recorded last day.']);
+            }
+            if ($starts->lte($employee->date_separated) || $starts->gt(today())) {
+                throw ValidationException::withMessages(['starts_on' => 'Use an effective date after the last day and on or before today.']);
+            }
+            $status = $data['employment_status'] instanceof EmploymentStatus
+                ? $data['employment_status']
+                : EmploymentStatus::tryFrom((string) $data['employment_status']);
+            if (! $status?->isActive()) {
+                throw ValidationException::withMessages(['employment_status' => 'Choose an active employment tenure.']);
+            }
+            if (filled($data['ends_on'] ?? null) && Carbon::parse($data['ends_on'])->lt(today())) {
+                throw ValidationException::withMessages(['ends_on' => 'The new contract must still be in effect today.']);
+            }
+
+            $separatedOn = $employee->date_separated;
+            $separationStatus = $employee->employment_status;
+            $contract = $this->addContract($employee, $data);
+            $employee->rehires()->create([
+                'employment_contract_id' => $contract->id, 'separated_on' => $separatedOn,
+                'rehired_on' => $starts, 'separation_status' => $separationStatus,
+            ]);
+            $employee->update(['date_separated' => null]);
+
+            return $contract;
+        }, attempts: 3);
     }
 }

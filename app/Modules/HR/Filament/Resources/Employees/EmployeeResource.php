@@ -271,22 +271,32 @@ class EmployeeResource extends Resource
                 ->columnSpanFull()
                 ->columns(2)
                 ->schema([
-                    Repeater::make('personnel_details.skills')->label('Skills')->defaultItems(0)->addActionLabel('Add skill')->columns(2)
-                        ->schema([
-                            TextInput::make('name')->label('Skill')->trim()->required()->maxLength(120)->columnSpanFull(),
-                            TextInput::make('years')->label('Years of use')->numeric()->minValue(0)->step(0.01)->rule('decimal:0,2'),
-                            TextInput::make('level')->trim()->maxLength(80),
-                        ]),
-                    Repeater::make('personnel_details.languages')->label('Languages')->defaultItems(0)->addActionLabel('Add language')->columns(3)
-                        ->schema([
-                            TextInput::make('name')->label('Language')->trim()->required()->maxLength(120)->columnSpanFull(),
-                            TextInput::make('fluency')->trim()->maxLength(80)->columnSpanFull(),
-                            Toggle::make('speak'),
-                            Toggle::make('read'),
-                            Toggle::make('write'),
-                        ]),
+                    self::skillsInput('personnel_details.skills'),
+                    self::languagesInput('personnel_details.languages'),
                 ]),
         ];
+    }
+
+    public static function skillsInput(string $field): Repeater
+    {
+        return Repeater::make($field)->label('Skills')->defaultItems(0)->addActionLabel('Add skill')->columns(2)
+            ->schema([
+                TextInput::make('name')->label('Skill')->trim()->required()->maxLength(120)->columnSpanFull(),
+                TextInput::make('years')->label('Years of use')->numeric()->minValue(0)->step(0.01)->rule('decimal:0,2'),
+                TextInput::make('level')->trim()->maxLength(80),
+            ]);
+    }
+
+    public static function languagesInput(string $field): Repeater
+    {
+        return Repeater::make($field)->label('Languages')->defaultItems(0)->addActionLabel('Add language')->columns(3)
+            ->schema([
+                TextInput::make('name')->label('Language')->trim()->required()->maxLength(120)->columnSpanFull(),
+                TextInput::make('fluency')->trim()->maxLength(80)->columnSpanFull(),
+                Toggle::make('speak'),
+                Toggle::make('read'),
+                Toggle::make('write'),
+            ]);
     }
 
     private static function employeeDropdown(string $field, string $label, int $maxLength = 150, array $defaults = []): Select

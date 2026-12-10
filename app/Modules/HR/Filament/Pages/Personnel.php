@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Pages;
 
+use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Services\EmployeeDocumentService;
@@ -68,6 +69,7 @@ class Personnel extends Page
     {
         return EmployeeResource::canAccess() || PreviousEmploymentRecord::canAccess()
             || ServiceRecordAndEducation::canAccess() || OfficialBusiness::canAccess()
+            || PersonnelMaintenance::canAccess() || PersonnelBatchPrint::canAccess()
             || BiometricEnrollmentPage::canAccessScreen('rfid') || BiometricEnrollmentPage::canAccessScreen('fingerprint');
     }
 
@@ -95,6 +97,15 @@ class Personnel extends Page
 
     private static function menuUrl(string $screen): ?string
     {
+        $maintenance = PersonnelScreen::tryFrom($screen);
+        if ($maintenance !== null) {
+            if (! PersonnelMaintenance::canAccessScreen($maintenance)) {
+                return null;
+            }
+
+            return $maintenance === PersonnelScreen::BatchPrint ? PersonnelBatchPrint::getUrl() : PersonnelMaintenance::getUrl(['screen' => $screen]);
+        }
+
         return match ($screen) {
             '201-file', 'contact-info' => EmployeeResource::canAccess() ? self::getUrl(['screen' => $screen]) : null,
             'manage-team', 'separation', 'employee-picture', 'salary-benefits' => EmployeeResource::canAccess() && EmployeeResource::canSeeSensitive()
@@ -114,6 +125,12 @@ class Personnel extends Page
     private static function isMenuPage(string $screen): bool
     {
         $request = original_request();
+        $maintenance = PersonnelScreen::tryFrom($screen);
+        if ($maintenance !== null) {
+            return $maintenance === PersonnelScreen::BatchPrint
+                ? $request->routeIs(PersonnelBatchPrint::getRouteName())
+                : $request->routeIs(PersonnelMaintenance::getRouteName()) && $request->query('screen') === $screen;
+        }
 
         return match ($screen) {
             'personal-data' => $request->routeIs(EmployeeResource::getRouteBaseName().'.*'),
