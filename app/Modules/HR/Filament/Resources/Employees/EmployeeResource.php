@@ -19,9 +19,11 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -126,12 +128,21 @@ class EmployeeResource extends Resource
                     ->columns(4)
                     ->schema([
                         TextInput::make('contact_no')->label('Contact numbers')->tel()->maxLength(30),
+                        Textarea::make('address')->label($basicProfile ? 'Address' : 'Street address')->maxLength(255)->rows(2)->columnSpanFull(),
                         ...($basicProfile ? [] : [
                             TextInput::make('email')->label('Email address')->email()->maxLength(255),
+                            TextInput::make('personnel_details.address.barangay')->label('Barangay')->maxLength(100),
+                            TextInput::make('personnel_details.address.city')->label('City / municipality')->maxLength(100),
+                            TextInput::make('personnel_details.address.province')->label('State / province')->maxLength(100),
+                            TextInput::make('personnel_details.address.country')->label('Country')->maxLength(100),
+                            TextInput::make('personnel_details.address.postal_code')->label('Postal code')->maxLength(20),
                             TextInput::make('emergency_contact_name')->label('Emergency contact')->maxLength(255),
-                            TextInput::make('emergency_contact_no')->label('Emergency contact no.')->tel()->maxLength(30),
+                            TextInput::make('personnel_details.emergency.relationship')->label('Emergency contact relationship')->maxLength(100),
+                            TextInput::make('emergency_contact_no')->label('Emergency contact mobile / primary phone')->tel()->maxLength(30),
+                            TextInput::make('personnel_details.emergency.home_phone')->label('Emergency contact home phone')->tel()->maxLength(30),
+                            TextInput::make('personnel_details.emergency.office_phone')->label('Emergency contact office phone')->tel()->maxLength(30),
+                            Textarea::make('personnel_details.emergency.address')->label('Emergency contact address')->maxLength(255)->rows(2)->columnSpanFull(),
                         ]),
-                        Textarea::make('address')->maxLength(255)->rows(2)->columnSpanFull(),
                     ]),
 
                 Section::make('Current employment record')
@@ -254,6 +265,26 @@ class EmployeeResource extends Resource
                     self::employeeDropdown('blood_type', 'Blood type')->placeholder('Unknown'),
                     Textarea::make('distinguishing_marks')->rows(2)->maxLength(2000)->columnSpanFull(),
                     Textarea::make('remarks')->rows(3)->maxLength(2000)->columnSpanFull(),
+                ]),
+
+            Section::make('Skills and languages')
+                ->columnSpanFull()
+                ->columns(2)
+                ->schema([
+                    Repeater::make('personnel_details.skills')->label('Skills')->defaultItems(0)->addActionLabel('Add skill')->columns(2)
+                        ->schema([
+                            TextInput::make('name')->label('Skill')->trim()->required()->maxLength(120)->columnSpanFull(),
+                            TextInput::make('years')->label('Years of use')->numeric()->minValue(0)->step(0.01)->rule('decimal:0,2'),
+                            TextInput::make('level')->trim()->maxLength(80),
+                        ]),
+                    Repeater::make('personnel_details.languages')->label('Languages')->defaultItems(0)->addActionLabel('Add language')->columns(3)
+                        ->schema([
+                            TextInput::make('name')->label('Language')->trim()->required()->maxLength(120)->columnSpanFull(),
+                            TextInput::make('fluency')->trim()->maxLength(80)->columnSpanFull(),
+                            Toggle::make('speak'),
+                            Toggle::make('read'),
+                            Toggle::make('write'),
+                        ]),
                 ]),
         ];
     }

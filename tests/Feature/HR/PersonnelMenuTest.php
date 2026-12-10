@@ -100,7 +100,7 @@ class PersonnelMenuTest extends HrTestCase
         $this->actingAs($this->userWithRole('school_head'));
 
         $this->get(Personnel::getUrl(['employee' => $employee->id]))->assertOk()
-            ->assertSee('Open 201 File')->assertDontSee('Print 201 File')->assertDontSee('Manage Team');
+            ->assertSee('Open employee profile')->assertDontSee('Print 201 File')->assertDontSee('Manage Team');
         $this->get(Personnel::getUrl(['screen' => 'contact-info', 'employee' => $employee->id]))->assertOk()
             ->assertSee('View contact info');
         $this->get(Personnel::getUrl(['screen' => 'employee-picture']))->assertForbidden();

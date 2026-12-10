@@ -12,15 +12,22 @@ class EmployeeDocumentService
 {
     public function __construct(private DocumentService $documents) {}
 
-    public function employeeFilePdf(Employee $employee): DomPdf
+    public function employeeFileData(Employee $employee, bool $fullFile): array
     {
-        $employee->loadMissing(['department', 'position', 'currentContract', 'contracts.position']);
+        $employee->loadMissing(['department', 'position', ...($fullFile ? ['previousEmployments', 'educationRecords'] : [])]);
 
-        $pdf = Pdf::loadView('hr::pdf.employee-file', [
+        return [
             'employee' => $employee,
             'school' => $this->documents->school(),
             'photo' => $this->photo($employee),
-        ])->setOption('isFontSubsettingEnabled', true)
+            'fullFile' => $fullFile,
+        ];
+    }
+
+    public function employeeFilePdf(Employee $employee): DomPdf
+    {
+        $pdf = Pdf::loadView('hr::pdf.employee-file', $this->employeeFileData($employee, fullFile: true))
+            ->setOption('isFontSubsettingEnabled', true)
             ->setOption('isRemoteEnabled', false)
             ->setPaper(config('school.paper', 'letter'));
 
@@ -47,7 +54,7 @@ class EmployeeDocumentService
             return null;
         }
 
-        $scale = min(96 / $size[0], 108 / $size[1]);
+        $scale = min(108 / $size[0], 112 / $size[1]);
 
         return [
             'src' => 'data:'.$size['mime'].';base64,'.base64_encode($contents),

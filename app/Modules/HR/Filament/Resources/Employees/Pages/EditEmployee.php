@@ -26,7 +26,11 @@ class EditEmployee extends EditRecord
         $contract = $employee->currentContract;
         $this->contractId = $contract?->id;
 
-        return [...EmployeeDropdownOptions::fillLabels($employee, $data), 'current_contract_end' => $contract?->ends_on?->toDateString()];
+        return [
+            ...EmployeeDropdownOptions::fillLabels($employee, $data),
+            'current_contract_end' => $contract?->ends_on?->toDateString(),
+            'personnel_details' => $employee->personnel_details,
+        ];
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Model

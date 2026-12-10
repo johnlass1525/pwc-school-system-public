@@ -4,12 +4,14 @@ namespace App\Modules\HR\Filament\Pages;
 
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Services\EmployeeDocumentService;
 use App\Modules\Registrar\Filament\Pages\FacultySubjects;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Computed;
@@ -171,6 +173,20 @@ class Personnel extends Page
 
     public function content(Schema $schema): Schema
     {
+        $employeeFields = $this->screen === '201-file'
+            ? [View::make('hr::documents.employee-file-preview')->columnSpanFull()->viewData(function (): array {
+                $employee = $this->employee;
+
+                return $employee ? app(EmployeeDocumentService::class)->employeeFileData(
+                    $employee,
+                    fullFile: (bool) auth()->user()?->can('viewSensitive', $employee),
+                ) : [];
+            })]
+            : [
+                TextEntry::make('name')->state(fn (): ?string => $this->employee?->full_name),
+                TextEntry::make('number')->label('Employee ID')->state(fn (): ?string => $this->employee?->employee_no),
+            ];
+
         return $schema->components([
             Section::make()->schema([
                 EmployeeResource::employeePicker(
@@ -183,10 +199,7 @@ class Personnel extends Page
                 }),
             ]),
             Section::make('Employee')->visible(fn (): bool => $this->employee !== null)
-                ->columns(2)->schema([
-                    TextEntry::make('name')->state(fn (): ?string => $this->employee?->full_name),
-                    TextEntry::make('number')->label('Employee ID')->state(fn (): ?string => $this->employee?->employee_no),
-                ])
+                ->columns(2)->schema($employeeFields)
                 ->headerActions([
                     Action::make('openEmployee')->label(fn (): string => $this->employeeActionLabel())
                         ->url(fn (): ?string => $this->employeeUrl()),
@@ -201,7 +214,7 @@ class Personnel extends Page
     private function employeeActionLabel(): string
     {
         return match ($this->screen) {
-            '201-file' => 'Open 201 File',
+            '201-file' => 'Open employee profile',
             'manage-team' => 'Edit team',
             'contact-info' => EmployeeResource::canSeeSensitive() ? 'Edit contact info' : 'View contact info',
             'employee-picture' => 'Upload employee picture',

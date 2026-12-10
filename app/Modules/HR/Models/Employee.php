@@ -35,14 +35,16 @@ class Employee extends Model implements AuditableContract
         'salutation', 'employment_category', 'employment_type', 'college', 'team', 'place_of_birth',
         'nationality', 'religion', 'peraa_no', 'father_name', 'father_occupation', 'father_is_living',
         'mother_name', 'mother_occupation', 'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type',
-        'distinguishing_marks', 'remarks', 'dropdown_labels',
+        'distinguishing_marks', 'remarks', 'dropdown_labels', 'personnel_details',
     ];
+
+    protected $hidden = ['personnel_details'];
 
     /** Keep encrypted identifiers and private personal details out of the audit log. */
     protected $auditExclude = [
         'tin', 'sss_no', 'philhealth_no', 'pagibig_no', 'peraa_no', 'bank_account_no',
         'religion', 'father_name', 'father_occupation', 'father_is_living', 'mother_name', 'mother_occupation',
-        'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type', 'distinguishing_marks', 'remarks', 'dropdown_labels',
+        'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type', 'distinguishing_marks', 'remarks', 'dropdown_labels', 'personnel_details',
     ];
 
     protected function casts(): array
@@ -67,6 +69,7 @@ class Employee extends Model implements AuditableContract
             'height_cm' => 'decimal:2',
             'weight_lbs' => 'decimal:2',
             'dropdown_labels' => 'array',
+            'personnel_details' => 'encrypted:array',
         ];
     }
 

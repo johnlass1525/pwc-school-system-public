@@ -5,7 +5,9 @@ namespace Tests\Feature\HR;
 use App\Models\User;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\PayBasis;
+use App\Modules\HR\Filament\Pages\Personnel;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
+use App\Modules\HR\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\Position;
@@ -13,6 +15,7 @@ use App\Modules\HR\Services\EmployeeDropdownOptions;
 use App\Modules\HR\Services\EmployeeService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use OwenIt\Auditing\Models\Audit;
 
 class EmployeeDocumentTest extends HrTestCase
@@ -51,6 +54,34 @@ class EmployeeDocumentTest extends HrTestCase
 
         $officer = $this->userWithRole('hr_officer');
         $this->actingAs($officer);
+        $employee->previousEmployments()->create([
+            'company_name' => 'Harbor View Hotel', 'address' => '58 Port Road', 'phone_number' => '09170008910',
+            'position' => 'Guest Services Manager', 'office_department' => 'Front Office',
+            'started_on' => '2019-07-15', 'ended_on' => '2024-05-24',
+        ]);
+        $employee->educationRecords()->create([
+            'school_name' => 'Sample College of Davao', 'school_address' => '7 University Avenue',
+            'education_level' => 'College', 'degree_program' => 'BS Hospitality Management', 'honors_awards' => 'Cum laude',
+            'graduated_on' => '2012-03-30',
+        ]);
+        $this->assertSame(2012, $employee->educationRecords()->sole()->year_graduated);
+
+        Livewire::test(EditEmployee::class, ['record' => $employee->getRouteKey()])
+            ->fillForm(['personnel_details' => [
+                'address' => ['barangay' => 'Sample Barangay', 'city' => 'Sample City', 'province' => 'Sample Province', 'country' => 'Philippines', 'postal_code' => '8000'],
+                'emergency' => ['relationship' => 'Spouse', 'address' => '15 Sample Lane', 'home_phone' => '082-555-0123', 'office_phone' => '082-555-0456'],
+                'skills' => [['name' => 'Hospitality Management', 'years' => '4.5', 'level' => 'Expert']],
+                'languages' => [['name' => 'Filipino', 'fluency' => 'Fluent', 'speak' => true, 'read' => true, 'write' => true]],
+            ]])->call('save')->assertHasNoFormErrors();
+        $employee->refresh();
+        $this->assertSame('Hospitality Management', $employee->personnel_details['skills'][0]['name']);
+        $this->assertStringNotContainsString('Hospitality Management', $employee->getRawOriginal('personnel_details'));
+        $this->get(Personnel::getUrl(['employee' => $employee->id]))->assertOk()
+            ->assertSeeInOrder(['Personnel Data 201 File', 'Personal Data', 'Contact Information', 'Emergency Contact Information',
+                'Previous Employers', 'Educational Record', 'Skills', 'Languages'])
+            ->assertSee(['000-000-201', 'Sample Barangay', 'Spouse', '082-555-0456', 'Harbor View Hotel', 'Front Office',
+                'Sample College of Davao', '7 University Avenue', 'Mar 30, 2012', 'Hospitality Management', 'Expert', 'Fluent'])
+            ->assertSee('data:image/jpeg;base64,', escape: false);
         $this->get(EmployeeResource::getUrl('view', ['record' => $employee]))->assertOk()->assertSee('Print 201 File');
         $response = $this->get(route('documents.employee-201', $employee))->assertOk()
             ->assertHeader('content-type', 'application/pdf');
@@ -70,13 +101,20 @@ class EmployeeDocumentTest extends HrTestCase
 
     public function test_the_201_file_requires_profile_access_and_permission_to_view_sensitive_details(): void
     {
-        $employee = $this->hire();
+        $employee = $this->hire([
+            'tin' => '000-555-888', 'father_name' => 'Restricted Family Name', 'nationality' => 'Restricted Nationality',
+            'personnel_details' => ['skills' => [['name' => 'Restricted skill']], 'address' => ['barangay' => 'Restricted barangay']],
+        ]);
         $url = route('documents.employee-201', $employee);
 
         $this->get($url)->assertRedirect('/admin/login');
 
         $this->actingAs($this->userWithRole('school_head'));
         $this->get(EmployeeResource::getUrl('view', ['record' => $employee]))->assertOk()->assertDontSee('Print 201 File');
+        $this->get(Personnel::getUrl(['employee' => $employee->id]))->assertOk()
+            ->assertSee(['Personnel Data 201 File', $employee->employee_no])
+            ->assertDontSee('Print 201 File')->assertDontSee('000-555-888')->assertDontSee('Restricted Family Name')
+            ->assertDontSee('Restricted Nationality')->assertDontSee('Restricted skill')->assertDontSee('Restricted barangay');
         $this->get($url)->assertForbidden();
 
         $staff = User::factory()->create();
