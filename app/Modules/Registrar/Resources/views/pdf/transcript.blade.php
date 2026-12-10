@@ -76,6 +76,10 @@
         <p class="muted">Grading system: 1.00 highest &middot; 3.00 lowest passing &middot; 5.00 failed &middot; INC incomplete &middot; DRP dropped &middot; W withdrawn.</p>
     @endif
 
+    @if ($torRemarks = $student->transcriptRemark?->remarks)
+        <p style="margin-top: 12px;"><strong>Remarks:</strong><br>{!! nl2br(e($torRemarks)) !!}</p>
+    @endif
+
     <p style="margin-top: 14px;">
         @if ($issuance->purpose) Issued for: <strong>{{ $issuance->purpose }}</strong>. @endif
         Nothing follows.

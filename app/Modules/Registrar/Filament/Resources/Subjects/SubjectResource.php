@@ -4,9 +4,12 @@ namespace App\Modules\Registrar\Filament\Resources\Subjects;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\ShsSubjectType;
 use App\Modules\Registrar\Filament\Resources\Subjects\Pages\ManageSubjects;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\SubjectEquivalenceService;
+use App\Modules\Students\Enums\Sex;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -16,6 +19,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -23,18 +27,24 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
+/**
+ * Registrar setup > Subject Maintenance, like the old system's SUBJECTS MAINTENANCE PAGE: the entry form on top
+ * (subject code and title, department, category and group, minimum / maximum students, gender specific) and the list
+ * of existing subjects (code, name, category, group, encoded by, min / max students, gender, Edit, Delete), filtered by
+ * department and by the first letter of the code, searchable, 15 a page, printable.
+ */
 class SubjectResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = Subject::class;
 
@@ -42,10 +52,12 @@ class SubjectResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
-    protected static ?string $navigationParentItem = 'Registrar setup';
+    /** In the Curriculum dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Curriculum';
 
-    protected static ?int $navigationSort = 40;
+    protected static ?int $navigationSort = 20;
+
+    protected static ?string $navigationLabel = 'Subject Maintenance';
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -60,7 +72,7 @@ class SubjectResource extends Resource
      * Subject fields, also used to add a new subject from the curriculum builder.
      * Pass a department to fix it (builder); otherwise it is chosen in the form.
      *
-     * @return array<int, \Filament\Schemas\Components\Component>
+     * @return array<int, Component>
      */
     public static function subjectFields(?Department $department = null): array
     {
@@ -83,7 +95,7 @@ class SubjectResource extends Resource
                 ->visible($hasUnits),
             Select::make('shs_type')
                 ->label('Subject type (SF10)')
-                ->options(\App\Modules\Registrar\Enums\ShsSubjectType::class)
+                ->options(ShsSubjectType::class)
                 ->placeholder('Not set')
                 ->helperText('Senior High: Core, Applied, Specialized or Elective, printed on SF9 and SF10.')
                 ->visible(fn (Get $get) => ($department ?? Department::fromState($get('department'))) === Department::SeniorHigh),
@@ -105,6 +117,7 @@ class SubjectResource extends Resource
                 TextInput::make('min_students')->label('Min. students')->numeric()->integer()->minValue(0)->maxValue(999),
                 TextInput::make('max_students')->label('Max. students per class')->numeric()->integer()->minValue(0)->maxValue(999),
             ]),
+            Select::make('gender')->label('Gender specific (if applicable)')->options(Sex::class)->placeholder('Not applicable'),
             Toggle::make('is_active')->label('Active')->default(true)->hidden($department !== null),
         ];
     }
@@ -112,29 +125,58 @@ class SubjectResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->heading('List of existing subjects')
+            ->description(fn (Table $table) => 'Total subjects: '.number_format($table->getQuery()->count()))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('encoder'))
             ->defaultSort('code')
+            ->paginated([15, 30, 50, 100])->defaultPaginationPageOption(15)
+            ->searchPlaceholder('Subject code or name')
             ->columns([
-                TextColumn::make('code')->searchable()->sortable(),
-                TextColumn::make('name')->label('Title')->searchable()->sortable(),
-                TextColumn::make('subject_group')->label('Group')->placeholder('-')->toggleable(),
+                TextColumn::make('code')->label('Subject Code')->searchable()->sortable(),
+                TextColumn::make('name')->label('Subject Name')->searchable()->sortable()->wrap(),
+                TextColumn::make('category')->label('Subject Category')->placeholder('-')->wrap()->toggleable(),
+                TextColumn::make('subject_group')->label('Subject Group')->placeholder('-')->wrap()->toggleable(),
+                TextColumn::make('department')->badge()->color('gray')->toggleable(),
+                TextColumn::make('encoder.name')->label('Encoded By')->placeholder('-')->toggleable(),
+                TextColumn::make('min_students')->label('Min Stud')->alignCenter()->placeholder('-'),
+                TextColumn::make('max_students')->label('Max Stud')->alignCenter()->placeholder('-'),
+                TextColumn::make('gender')->label('Gender')->placeholder('-'),
                 TextColumn::make('shs_type')->label('SHS type')->badge()->color('gray')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('category')->label('Category')->placeholder('-')->wrap()->toggleable(),
-                TextColumn::make('class_size')->label('Min/Max')
-                    ->state(fn (Subject $record) => $record->min_students || $record->max_students ? ($record->min_students ?? '-').'/'.($record->max_students ?? '-') : null)
-                    ->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('department')->badge()->color('gray'),
-                TextColumn::make('lec_lab_hours')->label('Lec/Lab hour')
-                    ->state(fn (Subject $record) => number_format((float) $record->lec_hours, 1).'/'.number_format((float) $record->lab_hours, 1)),
-                TextColumn::make('lec_lab_units')->label('Lec/Lab unit')
+                TextColumn::make('lec_lab_units')->label('Lec/Lab unit')->toggleable(isToggledHiddenByDefault: true)
                     ->state(fn (Subject $record) => number_format((float) $record->lec_units, 1).'/'.number_format((float) $record->lab_units, 1)),
-                TextColumn::make('units')->label('Total units')->numeric(1)->sortable(),
-                IconColumn::make('is_active')->label('Active')->boolean(),
+                TextColumn::make('units')->label('Total units')->numeric(1)->sortable()->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('is_active')->label('Active')->boolean()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('department')->options(Department::class),
-                SelectFilter::make('subject_group')->label('Group')
+                // "Display subjects with subject code starts with __ to __".
+                Filter::make('code_starts')
+                    ->label('Subject code starts with')
+                    ->schema([
+                        Grid::make(2)->schema([
+                            Select::make('from')->label('Code starts with')->options(self::codeInitials()),
+                            Select::make('to')->label('to')->options(self::codeInitials()),
+                        ]),
+                    ])
+                    ->query(fn (Builder $query, array $data) => self::codeStartsBetween($query, $data['from'] ?? null, $data['to'] ?? null))
+                    ->indicateUsing(fn (array $data) => filled($data['from'] ?? null) || filled($data['to'] ?? null)
+                        ? 'Code starts with '.($data['from'] ?: $data['to']).(filled($data['to'] ?? null) && ($data['to'] !== ($data['from'] ?? null)) ? ' to '.$data['to'] : '')
+                        : null),
+                SelectFilter::make('subject_group')->label('Subject group')
                     ->options(fn () => Subject::query()->whereNotNull('subject_group')->distinct()->orderBy('subject_group')->pluck('subject_group', 'subject_group')),
                 TrashedFilter::make(),
+            ])
+            ->headerActions([
+                Action::make('print')
+                    ->label('Print list')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->color('gray')
+                    ->url(fn ($livewire) => route('documents.subject-list', array_filter([
+                        'department' => $livewire->tableFilters['department']['value'] ?? null,
+                        'from' => $livewire->tableFilters['code_starts']['from'] ?? null,
+                        'to' => $livewire->tableFilters['code_starts']['to'] ?? null,
+                        'search' => $livewire->tableSearch ?: null,
+                    ])), shouldOpenInNewTab: true),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -168,6 +210,33 @@ class SubjectResource extends Resource
                 DeleteAction::make(),
                 RestoreAction::make(),
             ]);
+    }
+
+    /** @return array<string, string> the letters and digits subject codes start with */
+    public static function codeInitials(): array
+    {
+        $initials = [...range('A', 'Z'), ...range('0', '9')];
+
+        return array_combine($initials, $initials);
+    }
+
+    /**
+     * Subjects whose code starts with a letter (or digit) from $from to $to; one of them alone is that letter only.
+     *
+     * @param  Builder<Subject>  $query
+     * @return Builder<Subject>
+     */
+    public static function codeStartsBetween(Builder $query, ?string $from, ?string $to): Builder
+    {
+        $from = filled($from) ? strtoupper($from) : null;
+        $to = filled($to) ? strtoupper($to) : $from;
+        $from ??= $to;
+        if ($from === null) {
+            return $query;
+        }
+        [$from, $to] = strcmp($from, $to) <= 0 ? [$from, $to] : [$to, $from];
+
+        return $query->whereRaw('UPPER(SUBSTR(subjects.code, 1, 1)) BETWEEN ? AND ?', [$from, $to]);
     }
 
     public static function getPages(): array

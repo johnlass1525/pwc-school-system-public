@@ -36,7 +36,8 @@
         .box { margin-bottom: 9pt; border: .6pt solid #777; padding: 5pt 7pt; }
         .box h2 { margin: 0 0 3pt; font-size: 9pt; }
         .legend td, .legend th { padding: .4pt 0; text-align: left; font-size: 8pt; }
-        .legend th { width: 47%; font-weight: normal; }
+        .legend th { width: 32%; font-weight: normal; }
+        .legend .equals { width: 14%; }
         .signatures td { text-align: center; vertical-align: bottom; font-size: 7.3pt; }
         .signatures .line { border-bottom: .6pt solid #444; height: 15pt; }
         .signatures .space { width: 7%; }
@@ -84,7 +85,7 @@
                 <h2>Grade Equivalent</h2>
                 <table class="legend">
                     @foreach ($equivalents as [$grade, $equivalent])
-                        <tr><th scope="row">{{ $grade }}</th><td>{{ $equivalent }}</td></tr>
+                        <tr><th scope="row">{{ $grade }}</th><td class="equals">=</td><td>{{ $equivalent }}</td></tr>
                     @endforeach
                 </table>
             </div>

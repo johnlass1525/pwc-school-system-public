@@ -7,7 +7,7 @@ use App\Modules\Faculty\Enums\FacultyPage;
 use App\Modules\Faculty\Models\FacultyAttendance;
 use App\Modules\Faculty\Models\FacultyRecord;
 use App\Modules\Faculty\Services\FacultyClassroom;
-use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\GradeSheetStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\EnrollmentSubject;
@@ -42,6 +42,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
@@ -66,6 +67,9 @@ class FacultyWorkspace extends Page implements HasTable
 
     /** @var array<string, mixed> */
     public array $data = [];
+
+    /** @var array<int|string, mixed> Grade Sheets: the roster's grade inputs for the chosen period, by subject line id */
+    public array $grades = [];
 
     public static function canAccess(): bool
     {
@@ -197,6 +201,7 @@ class FacultyWorkspace extends Page implements HasTable
                             ->disabled(fn (): bool => $this->selectedClass === null)
                             ->afterStateUpdated(function (): void {
                                 unset($this->selectedGradeSheet);
+                                $this->fillGrades();
                                 $this->resetTable();
                             }),
                     ] : []),
@@ -377,6 +382,7 @@ class FacultyWorkspace extends Page implements HasTable
 
         if ($this->screen === FacultyPage::Grades) {
             $this->data['period'] = array_key_first($this->gradePeriods);
+            $this->fillGrades();
         }
 
         if ($this->screen === FacultyPage::Attendance) {
@@ -567,6 +573,9 @@ class FacultyWorkspace extends Page implements HasTable
                 : EnrollmentSubject::query()->whereKey(0);
         })
             ->heading('Student grade roster')
+            ->description(fn (): ?string => $this->canEncodeGrades()
+                ? 'Type the grades and press Save. Once every period of every student is encoded, Save sends the class to the Registrar for verification.'
+                : null)
             ->emptyStateHeading('No students in this class')
             ->paginated([15, 30, 45, 100])->defaultPaginationPageOption(45)
             ->striped()
@@ -579,49 +588,152 @@ class FacultyWorkspace extends Page implements HasTable
                 TextColumn::make('credits')->label('Credit Earned')->alignEnd()->placeholder('—')
                     ->state(fn (EnrollmentSubject $record): ?string => $record->final_grade === null ? null
                         : number_format($record->remark === SubjectRemark::Passed ? $record->unitsEnrolled() : 0, 1)),
-                TextColumn::make('period_grade')->label(fn (): string => $this->gradePeriods[$this->selectedGradePeriod()] ?? 'Period Grade')
-                    ->state(fn (EnrollmentSubject $record): ?string => $record->gradeFor($this->selectedGradePeriod() ?? '')?->grade)
-                    ->alignEnd()->placeholder('—'),
+                ViewColumn::make('period_grade')->label(fn (): string => $this->gradePeriods[$this->selectedGradePeriod()] ?? 'Period Grade')
+                    ->view('registrar::grades.grade-input')
+                    ->viewData(fn (): array => ['editable' => $this->canEncodeGrades(), 'period' => $this->selectedGradePeriod() ?? '', 'step' => $this->gradeStep()])
+                    ->alignEnd(),
                 TextColumn::make('final_grade')->label('Final Grade')->alignEnd()->placeholder('—'),
                 TextColumn::make('remark')->label('Remarks')->badge()->placeholder('—'),
             ])
-            ->recordActions([$this->encodeGradeAction()]);
+            ->headerActions([$this->saveGradesAction()]);
     }
 
-    private function encodeGradeAction(): Action
+    /**
+     * Save the grades typed in the roster. A changed recorded grade asks for the reason (audit log). When the save
+     * completes every period of every student, it also submits the class for verification, so that is confirmed first.
+     */
+    private function saveGradesAction(): Action
     {
-        return Action::make('encodeGrade')
-            ->label(fn (EnrollmentSubject $record): string => $record->gradeFor($this->selectedGradePeriod() ?? '') ? 'Edit grade' : 'Enter grade')
-            ->icon(Heroicon::OutlinedPencilSquare)
-            ->visible(fn (EnrollmentSubject $record): bool => $record->enrollment->status === EnrollmentStatus::Enrolled
-                && ! $this->selectedGradeSheet?->status->isLocked())
-            ->modalHeading(fn (EnrollmentSubject $record): string => $this->studentLabel($record))
-            ->modalDescription(fn (): ?string => $this->selectedClass
-                ? app(GradingService::class)->scaleHint($this->selectedClass->section->gradeLevel->department, $this->selectedClass->term->school_year_id)
+        return Action::make('saveGrades')
+            ->label('Save')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->visible(fn (): bool => $this->canEncodeGrades())
+            ->modalHidden(fn (): bool => ! $this->changesRecordedGrades() && ! $this->completesClass())
+            ->modalHeading('Save grades')
+            ->modalDescription(fn (): ?string => $this->completesClass()
+                ? 'Every student will have grades for every period, so saving also submits the class to the Registrar for verification. You can still correct grades until the Registrar verifies them.'
                 : null)
-            ->modalSubmitActionLabel('Save grade')
-            ->fillForm(fn (EnrollmentSubject $record): array => ['grade' => $record->gradeFor($this->selectedGradePeriod() ?? '')?->grade])
-            ->schema(fn (EnrollmentSubject $record): array => [
-                TextInput::make('grade')->label($this->gradePeriods[$this->selectedGradePeriod()] ?? 'Grade')
-                    ->numeric()->step(0.01)->required(),
-                TextInput::make('change_reason')->label('Reason for changing a recorded grade')->trim()->maxLength(255)
-                    ->visible($record->gradeFor($this->selectedGradePeriod() ?? '') !== null),
-            ])
-            ->action(function (EnrollmentSubject $record, array $data, Schema $schema): void {
-                $class = $this->selectedClass;
-                $period = $this->selectedGradePeriod();
-                abort_unless($class && $period !== null, 403);
+            ->modalSubmitActionLabel('Save')
+            ->schema(fn (): array => $this->changesRecordedGrades() ? [
+                TextInput::make('change_reason')->label('Reason for changing recorded grades')->required()->trim()->maxLength(255),
+            ] : [])
+            ->action(fn (array $data) => $this->saveGrades($data['change_reason'] ?? null));
+    }
 
-                try {
-                    app(FacultyClassroom::class)->saveGrade($this->teacher(), $class->id, $record->id, $period, (string) $data['grade'], $data['change_reason'] ?? null);
-                } catch (ValidationException $exception) {
-                    throw ValidationException::withMessages(collect($exception->errors())
-                        ->mapWithKeys(fn (array $messages, string $key): array => ["{$schema->getStatePath()}.{$key}" => $messages])->all());
-                }
+    /** The grades typed for the chosen period: saved together, then the class is submitted once it is complete. */
+    public function saveGrades(?string $reason = null): void
+    {
+        $class = $this->selectedClass;
+        $period = $this->selectedGradePeriod();
+        abort_unless($class && $period !== null, 403);
+        $this->resetErrorBag();
 
-                $this->flushCachedTableRecords();
-                Notification::make()->success()->title('Grade saved')->send();
-            });
+        try {
+            app(FacultyClassroom::class)->saveGrades($this->teacher(), $class->id, $period, $this->grades, $reason);
+        } catch (ValidationException $e) {
+            $this->setErrorBag($e->validator?->errors() ?? $e->errors());
+            Notification::make()->danger()->title('Grades not saved')->body(collect($e->errors())->flatten()->first())->send();
+
+            return;
+        }
+
+        unset($this->roster, $this->selectedGradeSheet);
+        $this->fillGrades();
+        $this->flushCachedTableRecords();
+        $sheets = app(GradeSheetService::class);
+        $sheet = $this->classGradeSheet();
+        $missing = $sheet ? $sheets->missingPeriodGrades($sheet) : [];
+        if ($sheet === null || $missing !== []) {
+            Notification::make()->success()->title('Grades saved')
+                ->body($missing ? 'Still to encode: '.collect($missing)->map(fn (int $count, string $label) => "{$label} ({$count})")->implode(', ').'. The class goes to the Registrar once every period is complete.' : null)
+                ->send();
+
+            return;
+        }
+        if ($sheets->classStatus($sheet) === GradeSheetStatus::Submitted) {
+            Notification::make()->success()->title('Grades saved')->body('The class is with the Registrar for verification.')->send();
+
+            return;
+        }
+
+        try {
+            $sheets->submit($sheet, $this->teacher());
+        } catch (ValidationException $e) {
+            Notification::make()->warning()->title('Grades saved, not submitted')->body(collect($e->errors())->flatten()->first())->send();
+
+            return;
+        }
+        unset($this->selectedGradeSheet);
+        Notification::make()->success()->title('Grades saved and submitted for verification')->send();
+    }
+
+    /** Load the roster's inputs with the saved grades of the chosen period. */
+    private function fillGrades(): void
+    {
+        $period = $this->selectedGradePeriod();
+        $this->grades = $period === null ? [] : $this->roster
+            ->mapWithKeys(fn (EnrollmentSubject $line): array => [$line->id => ($g = $line->gradeFor($period)?->grade) !== null ? GradingService::number((float) $g) : ''])
+            ->all();
+        $this->resetErrorBag();
+    }
+
+    /** The class is not verified yet and a period is chosen. */
+    private function canEncodeGrades(): bool
+    {
+        $sheet = $this->classGradeSheet();
+
+        return $this->selectedClass !== null && $this->selectedGradePeriod() !== null
+            && ! ($sheet && app(GradeSheetService::class)->classStatus($sheet)->isLocked());
+    }
+
+    /** A grade sheet of the chosen class (its periods are submitted together), once a grade is encoded. */
+    private function classGradeSheet(): ?GradeSheet
+    {
+        $class = $this->selectedClass;
+
+        return $class ? GradeSheet::query()->where(['term_id' => $class->term_id, 'section_id' => $class->section_id, 'subject_id' => $class->subject_id])
+            ->orderBy('id')->first() : null;
+    }
+
+    /** A recorded grade of the period was changed in the roster (it needs a reason). */
+    private function changesRecordedGrades(): bool
+    {
+        $period = $this->selectedGradePeriod() ?? '';
+
+        return $this->roster->contains(function (EnrollmentSubject $line) use ($period): bool {
+            $old = $line->gradeFor($period)?->grade;
+            $value = trim((string) ($this->grades[$line->id] ?? ''));
+
+            return $old !== null && $value !== '' && (float) $old !== (float) $value;
+        });
+    }
+
+    /** Saving the typed grades leaves no period of any student without a grade. */
+    private function completesClass(): bool
+    {
+        $class = $this->selectedClass;
+        if ($class === null || ($period = $this->selectedGradePeriod()) === null) {
+            return false;
+        }
+        $sheet = new GradeSheet(['term_id' => $class->term_id, 'section_id' => $class->section_id, 'subject_id' => $class->subject_id, 'period' => $period]);
+        $sheets = app(GradeSheetService::class);
+
+        $current = $this->classGradeSheet();
+
+        return ! ($current && $sheets->classStatus($current) === GradeSheetStatus::Submitted)
+            && $sheets->lines($sheet)->isNotEmpty() && $sheets->missingPeriodGrades($sheet, $this->grades, $period) === [];
+    }
+
+    /** College point grades step by 0.25 when typed directly; percentages by whole numbers. */
+    private function gradeStep(): float
+    {
+        $class = $this->selectedClass;
+        if ($class === null) {
+            return 0.01;
+        }
+        $department = $class->section->gradeLevel->department;
+
+        return app(GradingService::class)->entersPoints($department, $class->term->school_year_id) ? 0.25 : ($department->usesPointScale() ? 0.01 : 1);
     }
 
     /** @return Builder<FacultyRecord> */

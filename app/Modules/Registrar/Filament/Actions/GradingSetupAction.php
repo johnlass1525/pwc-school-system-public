@@ -3,13 +3,11 @@
 namespace App\Modules\Registrar\Filament\Actions;
 
 use App\Modules\Registrar\Enums\Department;
-use App\Modules\Registrar\Models\GradingSetup;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Services\GradingSetupService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
@@ -17,14 +15,13 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Text;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * School Years > Grading: the school year's grading setup per department (GradingSetupService): grading periods and
- * their weights, passing and lowest grade, and for College how grades are entered and the conversion table.
+ * their weights, and the passing and lowest grade (percentages, 100 base). College grades are entered as 1.00-5.00.
  */
 class GradingSetupAction
 {
@@ -85,8 +82,6 @@ class GradingSetupAction
         $service = app(GradingSetupService::class);
         $locked = $service->hasGrades($year, $department);
         $college = $department->usesPointScale();
-        $converts = fn (Get $get) => $get('entry') === GradingSetup::ENTRY_PERCENTAGE;
-        $points = collect(config('grading.points_scale'))->mapWithKeys(fn ($g) => [number_format($g, 2, '.', '') => number_format($g, 2)])->all();
 
         return Tab::make($department->getLabel())->schema([
             Group::make()->statePath($department->value)->schema([
@@ -111,35 +106,14 @@ class GradingSetupAction
                     ->deletable(! $locked)
                     ->addActionLabel('Add grading period'),
                 Grid::make(3)->schema([
-                    Select::make('entry')
-                        ->label('Instructors enter')
-                        ->options([
-                            GradingSetup::ENTRY_PERCENTAGE => 'Percentage (converted to 1.00-5.00)',
-                            GradingSetup::ENTRY_POINTS => 'Grade (1.00-5.00)',
-                        ])
-                        ->selectablePlaceholder(false)
-                        ->disabled($locked)
-                        ->dehydrated()
-                        ->live()
-                        ->visible($college),
+                    Text::make('Grades are entered as 1.00-5.00: 1.00 is the highest, 3.00 passing, 5.00 failed, INC incomplete.')
+                        ->columnSpanFull()->visible($college),
                     TextInput::make('passing')->label('Passing grade')->numeric()->minValue(1)->maxValue(100)->suffix('%')
                         ->required(! $college)->visible(! $college),
                     TextInput::make('lowest')->label('Lowest grade that can be entered')->numeric()->minValue(0)->maxValue(99)->suffix('%')
                         ->helperText('DepEd floor: 60.')
-                        ->visible(fn (Get $get) => ! $college || $converts($get)),
+                        ->visible(! $college),
                 ]),
-                Repeater::make('conversion')
-                    ->label('Percentage to grade')
-                    ->helperText('The final percentage (rounded to a whole number) gets the grade of the first row it reaches; below the last row is 5.00.')
-                    ->schema([
-                        TextInput::make('min')->label('From %')->numeric()->minValue(0)->maxValue(100)->required(),
-                        Select::make('grade')->label('Grade')->options($points)->required(),
-                    ])
-                    ->columns(2)
-                    ->grid(['default' => 1, 'md' => 2])
-                    ->reorderable(false)
-                    ->addActionLabel('Add row')
-                    ->visible(fn (Get $get) => $college && $converts($get)),
             ]),
         ]);
     }

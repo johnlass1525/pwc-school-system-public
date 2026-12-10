@@ -3,9 +3,11 @@
 namespace App\Modules\Registrar\Filament\Resources\Programs;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Programs\Pages\ManagePrograms;
 use App\Modules\Registrar\Models\Program;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -24,13 +26,12 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /** Senior High strands and college degree programs. */
 class ProgramResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = Program::class;
 
@@ -42,10 +43,12 @@ class ProgramResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
-    protected static ?string $navigationParentItem = 'Registrar setup';
+    /** In the Curriculum dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Curriculum';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?int $navigationSort = 10;
+
+    protected static ?string $navigationLabel = 'Courses & Strands';
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -62,7 +65,7 @@ class ProgramResource extends Resource
                 TextInput::make('major')->maxLength(150),
                 Select::make('classification')->options(array_combine(self::CLASSIFICATIONS, self::CLASSIFICATIONS)),
                 Select::make('offering')->label('College offering')->options(array_combine(self::OFFERINGS, self::OFFERINGS)),
-                Select::make('class_schedule')->label('Class')->options(\App\Modules\Registrar\Enums\ClassSchedule::class),
+                Select::make('class_schedule')->label('Class')->options(ClassSchedule::class),
                 Select::make('department')
                     ->options([
                         Department::SeniorHigh->value => Department::SeniorHigh->getLabel().' (strand)',
@@ -92,7 +95,7 @@ class ProgramResource extends Resource
                     Department::College->value => Department::College->getLabel(),
                 ]),
                 SelectFilter::make('offering')->options(array_combine(self::OFFERINGS, self::OFFERINGS)),
-                SelectFilter::make('class_schedule')->label('Class')->options(\App\Modules\Registrar\Enums\ClassSchedule::class),
+                SelectFilter::make('class_schedule')->label('Class')->options(ClassSchedule::class),
                 SelectFilter::make('is_active')->label('Active')->options(['1' => 'Active', '0' => 'Inactive']),
                 TrashedFilter::make(),
             ])

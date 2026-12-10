@@ -14,6 +14,8 @@
             </header>
 
             <div class="fi-page-content">
+                @include('registrar::portal-messages')
+
                 <x-filament::section>
                     @if ($screen->usesSelectedEnrollment() && $enrollment)
                         @php

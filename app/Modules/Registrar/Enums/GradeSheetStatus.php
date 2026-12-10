@@ -37,9 +37,12 @@ enum GradeSheetStatus: string implements HasColor, HasLabel
         };
     }
 
-    /** Submitted and verified sheets can't be changed by encoding; the registrar returns or modifies them. */
+    /**
+     * Only verified sheets can't be changed by encoding (Grade Modification changes them); the teacher can still
+     * correct grades while the class waits for verification.
+     */
     public function isLocked(): bool
     {
-        return $this === self::Submitted || $this === self::Verified;
+        return $this === self::Verified;
     }
 }

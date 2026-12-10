@@ -2,16 +2,13 @@
 
 namespace App\Modules\Faculty\Services;
 
-use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\ClassSchedule;
-use App\Modules\Registrar\Models\GradingSetup;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Registrar\Services\GradingSetupService;
 use App\Modules\Registrar\Services\SignatoryService;
 use App\Support\SchoolTheme;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
-use Illuminate\Support\Collection;
 
 class FacultyGradeSheet
 {
@@ -50,38 +47,8 @@ class FacultyGradeSheet
             'schoolName' => $this->theme->name(),
             'periods' => $rules['periods'],
             'roster' => $this->classroom->roster($class)->with('grades')->get(),
-            'equivalents' => $this->gradeEquivalents($department, $rules),
+            'equivalents' => $this->grading->gradeEquivalents($department, $class->term->school_year_id),
             'signatories' => $this->signatories->for($department),
         ];
-    }
-
-    /**
-     * @param  array{entry: string, passing: float, lowest: float, conversion: list<array{min: float, grade: float}>}  $rules
-     * @return list<array{string, string}>
-     */
-    private function gradeEquivalents(Department $department, array $rules): array
-    {
-        if (! $department->usesPointScale()) {
-            $passing = GradingService::number($rules['passing']).'%';
-
-            return [["{$passing} and above", 'Passed'], ["Below {$passing}", 'Failed'], ['INC', 'Incomplete']];
-        }
-
-        if ($rules['entry'] === GradingSetup::ENTRY_POINTS) {
-            $scale = config('grading.points_scale');
-
-            return [
-                [number_format(min($scale), 2).'-'.number_format($rules['passing'], 2), 'Passed'],
-                [number_format(max($scale), 2), 'Failed'],
-                ['INC', 'Incomplete'],
-            ];
-        }
-
-        return collect(range(100, (int) round($rules['lowest'])))
-            ->groupBy(fn (int $percent): string => number_format($this->grading->convert($percent, $rules['conversion']), 2))
-            ->map(fn (Collection $percentages, string $grade): array => [$grade, $percentages->count() === 1
-                ? "{$percentages->first()}%"
-                : "{$percentages->last()}-{$percentages->first()}%"])
-            ->values()->push(['INC', 'Incomplete'])->all();
     }
 }

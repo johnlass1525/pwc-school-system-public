@@ -10,6 +10,7 @@ use App\Modules\Registrar\Enums\GradeSheetStatus;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\GradeSheetService;
+use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Students\Models\Student;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -19,7 +20,7 @@ use Tests\Feature\Registrar\RegistrarTestCase;
 
 class VerifiedGradeSheetTest extends RegistrarTestCase
 {
-    public function test_faculty_cannot_change_a_verified_period_but_can_encode_another_period(): void
+    public function test_faculty_cannot_change_any_period_of_a_verified_class(): void
     {
         $teacher = $this->userWithRole('teacher');
         $registrar = $this->userWithRole('registrar');
@@ -38,24 +39,29 @@ class VerifiedGradeSheetTest extends RegistrarTestCase
 
         $this->actingAs($teacher, 'faculty');
         Filament::setCurrentPanel('faculty');
-        $action = TestAction::make('encodeGrade')->table($line);
+        $action = TestAction::make('saveGrades')->table();
+        $changedGrade = (string) $this->collegePercent(2.00);
         $page = Livewire::withQueryParams(['screen' => FacultyPage::Grades->value])->test(FacultyWorkspace::class)
             ->set('data.section_id', $section->id)->set('data.class_id', $class->id)
             ->assertActionVisible($action)
+            ->set("grades.{$line->id}", $changedGrade)
             ->mountAction($action);
 
         $sheets = app(GradeSheetService::class);
+        foreach (['midterm', 'final'] as $period) { // College sheets are verified once every period is graded
+            app(GradingService::class)->encode($line, $period, $originalGrade);
+        }
         $sheets->verify($sheets->sheetFor($line, 'prelim'), $registrar);
         $this->assertSame(GradeSheetStatus::Verified, $sheets->sheetForClass($class, 'prelim')?->status);
-        $changedGrade = (string) $this->collegePercent(2.00);
-        $page->fillForm(['grade' => $changedGrade, 'change_reason' => 'A correction from an open form'])->callMountedAction();
+        $page->fillForm(['change_reason' => 'A correction from an open form'])->callMountedAction();
         $this->assertSame((float) $originalGrade, (float) $line->gradeFor('prelim')->grade);
 
         $lockedPage = Livewire::withQueryParams(['screen' => FacultyPage::Grades->value])->test(FacultyWorkspace::class)
             ->set('data.section_id', $section->id)->set('data.class_id', $class->id);
         $this->assertSame(GradeSheetStatus::Verified, $lockedPage->instance()->selectedGradeSheet()?->status);
         $this->assertTrue(str_contains($lockedPage->html(), 'The Registrar verified this grade sheet. Grades are locked.'));
-        $lockedPage->assertActionHidden($action)->set('data.period', 'midterm')->assertActionVisible($action);
+        // The class is verified as a whole: every period is locked.
+        $lockedPage->assertActionHidden($action)->set('data.period', 'midterm')->assertActionHidden($action);
 
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('grade sheet is Verified');

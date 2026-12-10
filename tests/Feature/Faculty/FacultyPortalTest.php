@@ -116,19 +116,23 @@ class FacultyPortalTest extends RegistrarTestCase
             ->fillForm(['section_id' => $class->section_id, 'class_id' => $class->id])
             ->assertSee(['Instructor', $class->instructor->full_name, $class->subject->name, 'Room Number', 'Main Building', $class->schedule_text, 'Credit Earned'])
             ->assertCanSeeTableRecords([$studentSubject, $completedSubject])->assertCanNotSeeTableRecords([$otherSubject])
-            ->assertActionHidden(TestAction::make('encodeGrade')->table($completedSubject))
+            ->assertSeeHtml("wire:model=\"grades.{$studentSubject->id}\"")
+            ->assertDontSeeHtml("wire:model=\"grades.{$completedSubject->id}\"") // completed enrollments aren't graded here
+            ->assertActionDoesNotExist(TestAction::make('encodeGrade')->table($studentSubject))
             ->assertFormSet(['period' => $period]);
 
-        $enterGrade = TestAction::make('encodeGrade')->table($studentSubject);
-        $gradeSheet->callAction($enterGrade, data: ['grade' => '92'])->assertHasNoActionErrors()->assertNotified('Grade saved');
-        $this->assertDatabaseHas('grades', ['enrollment_subject_id' => $studentSubject->id, 'period' => $period, 'grade' => 92, 'encoded_by' => $teacher->id]);
-        $gradeSheet->mountAction($enterGrade)->assertSchemaStateSet(['grade' => '92.00'])
-            ->fillForm(['grade' => '94'])->callMountedAction()->assertHasActionErrors(['change_reason']);
-        $gradeSheet->fillForm(['change_reason' => 'Corrected class record'])->callMountedAction()->assertHasNoActionErrors();
-        $this->assertDatabaseHas('grades', ['enrollment_subject_id' => $studentSubject->id, 'grade' => 94, 'change_reason' => 'Corrected class record']);
+        // Grades are typed in the roster and saved with Save; a changed recorded grade asks for the reason.
+        $save = TestAction::make('saveGrades')->table();
+        $gradeSheet->set("grades.{$studentSubject->id}", '1.75')->callAction($save)->assertNotified('Grades saved');
+        $this->assertDatabaseHas('grades', ['enrollment_subject_id' => $studentSubject->id, 'period' => $period, 'grade' => 1.75, 'encoded_by' => $teacher->id]);
+        $gradeSheet->assertSet("grades.{$studentSubject->id}", '1.75')->set("grades.{$studentSubject->id}", '1.50')
+            ->mountAction($save)->callMountedAction()->assertHasFormErrors(['change_reason' => 'required']);
+        $gradeSheet->fillForm(['change_reason' => 'Corrected class record'])->callMountedAction()->assertNotified('Grades saved');
+        $this->assertDatabaseHas('grades', ['enrollment_subject_id' => $studentSubject->id, 'grade' => 1.50, 'change_reason' => 'Corrected class record']);
 
-        $gradeSheet->set('data.period', $nextPeriod)
-            ->callAction($enterGrade, data: ['grade' => '101'])->assertHasActionErrors(['grade']);
+        $gradeSheet->fillForm(['period' => $nextPeriod])->assertSet("grades.{$studentSubject->id}", '')
+            ->set("grades.{$studentSubject->id}", '85')->callAction($save)
+            ->assertNotified('Grades not saved')->assertHasErrors(["grades.{$studentSubject->id}"]);
         $this->assertDatabaseMissing('grades', ['enrollment_subject_id' => $studentSubject->id, 'period' => $nextPeriod]);
         $studentSubject->update(['final_grade' => 1.5]);
         $this->page(FacultyPage::FinalGrades)->fillForm(['class_id' => $class->id])
@@ -184,15 +188,9 @@ class FacultyPortalTest extends RegistrarTestCase
                 ['key' => 'midterm', 'label' => 'Midterm', 'weight' => 1],
                 ['key' => 'final', 'label' => 'Final Exam', 'weight' => 1],
             ],
-            'entry' => 'percentage', 'lowest' => 60,
-            'conversion' => [
-                ['min' => 95, 'grade' => 1], ['min' => 93, 'grade' => 1.25], ['min' => 91, 'grade' => 1.50],
-                ['min' => 88, 'grade' => 1.75], ['min' => 86, 'grade' => 2], ['min' => 84, 'grade' => 2.25],
-                ['min' => 82, 'grade' => 2.50], ['min' => 80, 'grade' => 2.75], ['min' => 78, 'grade' => 3],
-            ],
         ]);
         app(SignatoryService::class)->save(['college' => ['head_title' => 'Dean', 'head_name' => 'Sample Dean', 'registrar_name' => 'Sample Registrar']]);
-        foreach (['prelim' => '93', 'midterm' => '98', 'final' => '96'] as $period => $grade) {
+        foreach (['prelim' => '1.25', 'midterm' => '1.00', 'final' => '1.00'] as $period => $grade) {
             app(GradingService::class)->encode($studentSubject, $period, $grade, $teacher);
         }
 
@@ -207,7 +205,7 @@ class FacultyPortalTest extends RegistrarTestCase
         $this->assertSame([$studentSubject->id], $data['roster']->modelKeys());
         $this->assertNotContains($otherSubject->id, $data['roster']->modelKeys());
         $html = view('faculty::final-grade-sheet', $data)->render();
-        foreach (['FAC301', '2026-2027', 'Preliminary', 'Final Exam', '93.00', '98.00', '96.00', '1.00', '95-100%', 'SAMPLE DEAN', 'SAMPLE REGISTRAR', 'Nothing follows'] as $text) {
+        foreach (['FAC301', '2026-2027', 'Preliminary', 'Final Exam', '1.25', '1.00', '99-100', '75-77', 'Below 75', 'SAMPLE DEAN', 'SAMPLE REGISTRAR', 'Nothing follows'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 

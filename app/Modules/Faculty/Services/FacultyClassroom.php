@@ -133,4 +133,36 @@ class FacultyClassroom
             $this->grading->encode($subject, $period, $grade, $teacher, $reason);
         }, attempts: 3);
     }
+
+    /**
+     * Save the period grades typed in the Grade Sheets roster together: blank or unchanged ones are skipped, and if
+     * one is refused nothing of the save is kept (the error names the row, "grades.<line id>").
+     *
+     * @param  array<int|string, mixed>  $grades  by subject line id
+     * @return int grades saved
+     *
+     * @throws ValidationException
+     */
+    public function saveGrades(User $teacher, int $classId, string $period, array $grades, ?string $reason): int
+    {
+        return DB::transaction(function () use ($teacher, $classId, $period, $grades, $reason): int {
+            $class = $this->classes($teacher)->lockForUpdate()->findOrFail($classId);
+            $saved = 0;
+            foreach ($this->roster($class, enrolledOnly: true)->with(['grades', 'enrollment.student'])->get() as $line) {
+                $value = trim((string) ($grades[$line->id] ?? ''));
+                $old = $line->gradeFor($period)?->grade;
+                if ($value === '' || ($old !== null && (float) $old === (float) $value)) {
+                    continue;
+                }
+                try {
+                    $this->grading->encode($line, $period, $value, $teacher, $old !== null ? $reason : null);
+                } catch (ValidationException $e) {
+                    throw ValidationException::withMessages(["grades.{$line->id}" => "{$line->enrollment->student->full_name}: ".collect($e->errors())->flatten()->first()]);
+                }
+                $saved++;
+            }
+
+            return $saved;
+        }, attempts: 3);
+    }
 }

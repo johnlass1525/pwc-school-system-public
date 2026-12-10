@@ -11,6 +11,7 @@ use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Students\Models\Student;
+use App\Support\Forms\EmployeePicker;
 use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -20,6 +21,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
@@ -34,12 +36,12 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 /**
- * Grades > Grade Modification, like the old system's screen: Grade for (the grading period), Student ID (search by ID
- * or name) and School Year / Term; picking them (or Proceed) loads the student. Shows the student's message (their
- * entry remarks), name, course / major and year, and
- * "Grades for <school year>" with each subject's code, title, credit earned, instructor, grade and remarks, and Edit
- * to change the grade after its sheet was submitted or verified (with the reason and who approved it). Every change
- * is listed with the old and new grade; the final grade is recomputed.
+ * Grades > Grade Modification, like the old system's screen: Student ID (search by ID or name) and School Year /
+ * Term; picking them (or Proceed) loads the student. Shows the student's message (their entry remarks), name, course /
+ * major and year, and "Grades for <school year>" with each subject's code, title, credit earned, instructor, every
+ * period's grade (Prelim, Midterm and Final; the quarters), final grade and remarks, and Edit to change any of the
+ * subject's period grades at once (with the reason and who approved it). Every change is listed with the old and new
+ * grade; the final grade is recomputed.
  */
 class GradeModification extends GradesPage implements HasTable
 {
@@ -72,12 +74,6 @@ class GradeModification extends GradesPage implements HasTable
     {
         return $schema->statePath('data')->components([
             Section::make()->columns(['default' => 1, 'md' => 3])->schema([
-                Select::make('period')->label('Grade for')
-                    ->options(fn () => $this->periods())
-                    ->placeholder('Proceed first')
-                    ->disabled(fn () => $this->enrollment() === null)
-                    ->live()
-                    ->afterStateUpdated(fn () => $this->resetTable()),
                 // Search by student ID or name; picking the student loads their grades for the school year / term.
                 self::studentSelect()->label('Student ID')->required()
                     ->afterStateUpdated(fn () => $this->proceed(quiet: true)),
@@ -130,10 +126,6 @@ class GradeModification extends GradesPage implements HasTable
         }
 
         $this->enrollmentId = $enrollment->id;
-        $periods = $this->periods();
-        if (! isset($periods[$this->data['period'] ?? ''])) {
-            $this->data['period'] = array_key_last($periods); // Finals
-        }
         $this->resetTable();
     }
 
@@ -157,43 +149,49 @@ class GradeModification extends GradesPage implements HasTable
                     ->state(fn (EnrollmentSubject $line): ?string => app(GradeSheetService::class)->instructor(new GradeSheet([
                         'term_id' => $line->enrollment->term_id, 'section_id' => $line->effectiveSectionId(), 'subject_id' => $line->subject_id,
                     ]))),
-                TextColumn::make('grade')->label(fn () => 'Grade'.(($label = $this->periods()[$this->data['period'] ?? ''] ?? null) ? " ({$label})" : ''))
+                ...collect($this->periods())->map(fn (string $label, string $period) => TextColumn::make("grade_{$period}")->label($label)
                     ->alignCenter()->placeholder('—')
-                    ->state(fn (EnrollmentSubject $line): ?string => ($g = $line->gradeFor((string) ($this->data['period'] ?? ''))?->grade) !== null
-                        ? GradingService::number((float) $g) : null),
+                    ->state(fn (EnrollmentSubject $line): ?string => ($g = $line->gradeFor($period)?->grade) !== null
+                        ? GradingService::number((float) $g) : null))->values()->all(),
+                TextColumn::make('final_grade')->label('Final Grade')->alignCenter()->placeholder('—')
+                    ->formatStateUsing(fn ($state) => GradingService::number((float) $state)),
                 TextColumn::make('remark')->label('Remarks')->alignCenter()->placeholder('—')
                     ->formatStateUsing(fn ($state) => $state?->getLabel()),
             ])
             ->recordActions([$this->editAction()]);
     }
 
-    /** Edit: change the row's grade for the chosen period, with the reason and who approved it. */
+    /** Edit: change any of the row's period grades at once, with the reason and who approved it. */
     private function editAction(): Action
     {
         return Action::make('edit')
             ->label('Edit')
             ->icon(Heroicon::OutlinedPencilSquare)
-            ->visible(fn () => filled($this->periods()[$this->data['period'] ?? ''] ?? null))
+            ->visible(fn () => $this->periods() !== [])
             ->modalHeading(fn (EnrollmentSubject $line) => "{$line->subject->code} {$line->subject->name}")
-            ->modalDescription('The change is logged with the reason and saved to the audit log. The final grade is recomputed.')
-            ->modalSubmitActionLabel('Save grade')
-            ->fillForm(fn (EnrollmentSubject $line) => ['grade' => $line->gradeFor((string) $this->data['period'])?->grade])
+            ->modalDescription(fn () => trim('Change any period\'s grade. Each change is logged with the reason and saved to the audit log; the final grade is recomputed. '
+                .(($e = $this->enrollment()) ? app(GradingService::class)->scaleHint($e->gradeLevel->department, $e->term->school_year_id) : '')))
+            ->modalSubmitActionLabel('Save grades')
+            ->fillForm(fn (EnrollmentSubject $line) => ['grades' => collect($this->periods())
+                ->map(fn (string $label, string $period) => ($g = $line->gradeFor($period)?->grade) !== null ? GradingService::number((float) $g) : null)->all()])
             ->schema(fn () => [
-                TextInput::make('grade')->label(fn () => ($this->periods()[$this->data['period']] ?? 'New').' grade')->numeric()->required()
-                    ->helperText(fn () => ($e = $this->enrollment()) ? app(GradingService::class)->scaleHint($e->gradeLevel->department, $e->term->school_year_id) : null),
+                Grid::make(['default' => 1, 'sm' => min(4, max(1, count($this->periods())))])->schema(collect($this->periods())
+                    ->map(fn (string $label, string $period) => TextInput::make("grades.{$period}")->label($label)->numeric())
+                    ->values()->all()),
                 Textarea::make('reason')->required()->maxLength(255)->placeholder('e.g. INC completed, encoding error'),
-                TextInput::make('approved_by')->label('Approved by')->maxLength(150)->placeholder('e.g. Dean, College of Computer Studies'),
+                EmployeePicker::make('approved_by'),
             ])
             ->action(function (EnrollmentSubject $line, array $data, Schema $schema) {
                 abort_unless(auth()->user()?->can('registrar.verify_grades') && $line->enrollment_id === $this->enrollmentId, 403);
+                $grades = array_intersect_key((array) ($data['grades'] ?? []), $this->periods());
                 try {
-                    app(GradeSheetService::class)->modify($line, (string) $this->data['period'], $data['grade'], $data['reason'], $data['approved_by'] ?? null, auth()->user());
+                    $changed = app(GradeSheetService::class)->modifyPeriods($line, $grades, $data['reason'], $data['approved_by'] ?? null, auth()->user());
                 } catch (ValidationException $e) {
                     throw ValidationException::withMessages(collect($e->errors())
-                        ->mapWithKeys(fn (array $messages, string $key) => [$schema->getStatePath().'.'.($key === 'reason' ? 'reason' : 'grade') => $messages])->all());
+                        ->mapWithKeys(fn (array $messages, string $key) => [$schema->getStatePath().'.'.$key => $messages])->all());
                 }
                 $this->flushCachedTableRecords();
-                Notification::make()->success()->title('Grade modified')->send();
+                Notification::make()->success()->title($changed ? 'Grades modified' : 'No grade was changed')->send();
             });
     }
 

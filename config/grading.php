@@ -29,22 +29,21 @@ return [
         'junior_high' => ['scale' => 'percentage', 'periods' => $quarters, 'passing' => 75],
         // Senior High enrolls for the full year; each subject runs one semester of two quarters.
         'senior_high' => ['scale' => 'percentage', 'periods' => ['q1' => '1st Quarter', 'q2' => '2nd Quarter'], 'passing' => 75],
-        // College: instructors enter percentages, converted to 1.00-5.00 with "conversion" below ("points" = enter the grade).
-        'college' => ['scale' => 'points', 'periods' => ['prelim' => 'Prelim', 'midterm' => 'Midterm', 'final' => 'Final'], 'passing' => 3.00, 'entry' => 'percentage'],
+        // College: instructors enter the grade (1.00-5.00); "conversion" below is its percentage equivalent.
+        'college' => ['scale' => 'points', 'periods' => ['prelim' => 'Prelim', 'midterm' => 'Midterm', 'final' => 'Final'], 'passing' => 3.00, 'entry' => 'points'],
     ],
 
-    // College conversion of the final percentage (rounded to a whole number): from percentage => grade. Below the
-    // lowest row is 5.00 (failed). These are the defaults of a new setup; each school year keeps its own
-    // (Registrar setup > School Years > Grading).
+    // College grade equivalents (from percentage => grade; below the lowest row is 5.00), printed in the
+    // "Grade Equivalent" box of grade sheets.
     'conversion' => [
-        97 => 1.00,
-        94 => 1.25,
-        91 => 1.50,
-        88 => 1.75,
-        85 => 2.00,
-        82 => 2.25,
-        79 => 2.50,
-        76 => 2.75,
+        99 => 1.00,
+        96 => 1.25,
+        93 => 1.50,
+        90 => 1.75,
+        87 => 2.00,
+        84 => 2.25,
+        81 => 2.50,
+        78 => 2.75,
         75 => 3.00,
     ],
 

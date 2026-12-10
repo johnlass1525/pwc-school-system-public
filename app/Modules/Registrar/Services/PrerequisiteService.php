@@ -9,6 +9,7 @@ use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\SubjectCreditation;
 use App\Modules\Registrar\Models\SubjectEquivalent;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Collection;
@@ -33,6 +34,9 @@ class PrerequisiteService
             ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id))
             ->where('remark', SubjectRemark::Passed)
             ->pluck('subject_id');
+
+        // Subjects credited from studies elsewhere (Subject Units Creditation) count as passed.
+        $passed = $passed->merge(SubjectCreditation::query()->where('student_id', $student->id)->pluck('subject_id'));
 
         // A passed subject also passes its equivalents.
         $passed = $passed->merge($this->equivalentIds($passed))->unique()->values();

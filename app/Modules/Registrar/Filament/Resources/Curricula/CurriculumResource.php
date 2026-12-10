@@ -7,6 +7,7 @@ use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Program;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -35,13 +36,12 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /** Curriculum versions (prospectus) for Senior High strands and College programs. */
 class CurriculumResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = Curriculum::class;
 
@@ -50,16 +50,16 @@ class CurriculumResource extends Resource
     /** Shown as "Curriculum" in the menu and on the list (user request 2026-12-04). */
     protected static ?string $pluralModelLabel = 'curriculum';
 
-    protected static ?string $navigationLabel = 'Curriculum';
+    protected static ?string $navigationLabel = 'Courses Curriculum';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
-    protected static ?string $navigationParentItem = 'Registrar setup';
+    /** In the Curriculum dropdown of the Registrar menu (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Curriculum';
 
-    protected static ?int $navigationSort = 35;
+    protected static ?int $navigationSort = 40;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -127,7 +127,7 @@ class CurriculumResource extends Resource
                             ->columnSpanFull(),
                         Toggle::make('copy_grade_level_subjects')
                             ->label('Start with the current grade-level subjects')
-                            ->helperText('Copies the subjects on Grade levels & subjects for this department; change them on Build.')
+                            ->helperText('Copies the subjects on Grade/Year levels for this department; change them on Build.')
                             ->default(true)
                             ->dehydrated(false)
                             ->visible(fn (Get $get, string $operation) => $operation === 'create' && self::isGradeSchool($get))

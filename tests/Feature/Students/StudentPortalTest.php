@@ -301,13 +301,7 @@ class StudentPortalTest extends RegistrarTestCase
         $this->get($checklist)->assertOk()->assertSee('PORT302')->assertDontSee($checklistGrade, escape: false)->assertDontSee('Passed')
             ->assertViewHas('checklist', fn (array $report): bool => $report['average'] === null && (float) $report['terms'][0]['units_credited'] === 0.0);
 
-        $sheets->verify($sheets->sheetFor($line, 'prelim'), $registrar);
-        $this->get($url)->assertOk()->assertSee($cell($grades['prelim']), escape: false)
-            ->assertDontSee([$cell($grades['midterm']), $cell($grades['final']), $final], escape: false);
-
-        foreach (['midterm', 'final'] as $period) {
-            $sheets->verify($sheets->sheetFor($line, $period), $registrar);
-        }
+        $sheets->verify($sheets->sheetFor($line, 'prelim'), $registrar); // the class as a whole, every period
         $this->get($url)->assertOk()->assertSeeInOrder([$cell($grades['prelim']), $cell($grades['midterm']), $cell($grades['final']), $final], escape: false)->assertSee('Passed');
         $this->get($checklist)->assertOk()->assertDontSee('Passed');
 

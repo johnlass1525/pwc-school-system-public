@@ -13,6 +13,7 @@ use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Students\Models\Student;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use OwenIt\Auditing\Models\Audit;
@@ -178,31 +179,27 @@ class GradingTest extends RegistrarTestCase
             ->assertCanSeeTableRecords([$aMath, $bMath])
             ->assertSee($a->student->student_no)
             ->assertSee($b->student->student_no)
-            ->callTableAction('encodeGrade', $aMath, data: ['grade' => 88])
-            ->assertHasNoTableActionErrors()
-            ->callTableAction('encodeGrade', $bMath, data: ['grade' => 92])
-            ->assertHasNoTableActionErrors();
+            ->set("grades.{$aMath->id}", '88')->set("grades.{$bMath->id}", '92')
+            ->callAction($save = TestAction::make('saveGrades')->table()) // typed in the roster, saved together
+            ->assertNotified('Grades saved');
 
-        $this->assertSame('88.00', $aMath->gradeFor('q1')?->grade ?? $aMath->fresh('grades')->gradeFor('q1')->grade);
+        $this->assertSame('88.00', $aMath->fresh('grades')->gradeFor('q1')->grade);
         $this->assertSame('92.00', $bMath->fresh('grades')->gradeFor('q1')->grade);
         $this->assertSame($teacher->id, $bMath->fresh('grades')->gradeFor('q1')->encoded_by);
 
-        // Changing a recorded grade without a reason is blocked; with a reason it saves.
-        $page->callTableAction('encodeGrade', $aMath, data: ['grade' => 90])
-            ->assertHasTableActionErrors(['change_reason']);
+        // Changing a recorded grade asks for the reason; with it, it saves.
+        $page->set("grades.{$aMath->id}", '90')
+            ->mountAction($save)->callMountedAction()->assertHasFormErrors(['change_reason' => 'required']);
         $this->assertSame('88.00', $aMath->fresh('grades')->gradeFor('q1')->grade);
-
-        // (a fresh page: the refused action stays open on the one above)
-        $page = Livewire::test(EncodeGrades::class)
-            ->fillForm(['level' => 'basic', 'term_id' => $this->fullYear->id, 'section_id' => $section->id, 'subject_id' => $math->id])
-            ->callTableAction('encodeGrade', $aMath, data: ['grade' => 90, 'change_reason' => 'Encoding error'])
-            ->assertHasNoTableActionErrors();
+        $page->fillForm(['change_reason' => 'Encoding error'])->callMountedAction()->assertNotified('Grades saved');
         $this->assertSame('90.00', $aMath->fresh('grades')->gradeFor('q1')->grade);
 
-        // An out-of-range grade is refused on the grade field.
-        $page->callTableAction('encodeGrade', $bMath, data: ['grade' => 150, 'change_reason' => 'typo'])
-            ->assertHasTableActionErrors(['grade']);
-        $this->assertSame('92.00', $bMath->fresh('grades')->gradeFor('q1')->grade);
+        // An out-of-range grade is refused on its row, and nothing of that save is kept.
+        $page->set("grades.{$aMath->id}", '91')->set("grades.{$bMath->id}", '150')
+            ->mountAction($save)->fillForm(['change_reason' => 'typo'])->callMountedAction()
+            ->assertNotified('Grades not saved')
+            ->assertHasErrors(["grades.{$bMath->id}"]);
+        $this->assertSame(['90.00', '92.00'], [$aMath->fresh('grades')->gradeFor('q1')->grade, $bMath->fresh('grades')->gradeFor('q1')->grade]);
     }
 
     public function test_encode_page_is_limited_to_users_with_grade_permission(): void

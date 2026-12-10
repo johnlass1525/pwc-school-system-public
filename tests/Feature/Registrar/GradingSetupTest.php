@@ -59,40 +59,51 @@ class GradingSetupTest extends RegistrarTestCase
                 ['key' => 'midterm', 'label' => 'Midterm', 'weight' => $weights[1]],
                 ['key' => 'final', 'label' => 'Final', 'weight' => $weights[2]],
             ],
-            'entry' => GradingSetup::ENTRY_PERCENTAGE,
-            'lowest' => 60,
-            // Grades as the form's dropdown keeps them ("1.00").
-            'conversion' => collect($this->setups()->defaults(Department::College)['conversion'])
-                ->map(fn (array $r) => ['min' => $r['min'], 'grade' => number_format($r['grade'], 2, '.', '')])->all(),
             ...$changes,
         ];
     }
 
-    public function test_college_percentages_are_converted_to_the_point_grade(): void
+    public function test_college_grades_are_entered_as_1_to_5_and_basic_education_as_percentages(): void
     {
         [$good, $poor] = $this->collegeSubjects(2);
 
-        // (90 + 85 + 80) / 3 = 85 => 2.00.
-        $good = $this->encode($good, ['prelim' => 90, 'midterm' => 85, 'final' => 80]);
-        $this->assertSame(['2.00', '85.00', SubjectRemark::Passed], [$good->final_grade, $good->final_percentage, $good->remark]);
+        // (1.75 + 2.00 + 2.25) / 3 = 2.00.
+        $good = $this->encode($good, ['prelim' => 1.75, 'midterm' => 2.00, 'final' => 2.25]);
+        $this->assertSame(['2.00', null, SubjectRemark::Passed], [$good->final_grade, $good->final_percentage, $good->remark]);
 
-        // 74.33 rounds to 74, below 75 => 5.00.
-        $poor = $this->encode($poor, ['prelim' => 74, 'midterm' => 74, 'final' => 75]);
-        $this->assertSame(['5.00', '74.00', SubjectRemark::Failed], [$poor->final_grade, $poor->final_percentage, $poor->remark]);
+        $poor = $this->encode($poor, ['prelim' => 5, 'midterm' => 5, 'final' => 5]);
+        $this->assertSame(['5.00', SubjectRemark::Failed], [$poor->final_grade, $poor->remark]);
 
-        $this->assertStringContainsString('converted to 1.00-5.00 (75% and up passes)', $this->grading()->scaleHint(Department::College, $this->year->id));
+        // Saving the setup keeps College on 1.00-5.00, whatever the form sends.
+        $this->setups()->save($this->year, Department::College, $this->collegeData(changes: ['entry' => GradingSetup::ENTRY_PERCENTAGE]));
+        $this->assertSame(GradingSetup::ENTRY_POINTS, $this->setups()->rules(Department::College, $this->year->id)['entry']);
+        $this->assertSame(GradingSetup::ENTRY_PERCENTAGE, $this->setups()->rules(Department::SeniorHigh, $this->year->id)['entry']);
+        $this->assertStringContainsString('1.00 (highest) to 3.00 (passing)', $this->grading()->scaleHint(Department::College, $this->year->id));
+        $this->assertStringContainsString('Percentage: 60 to 100', $this->grading()->scaleHint(Department::SeniorHigh, $this->year->id));
+
         $this->expectException(ValidationException::class);
-        $this->grading()->encode($good->fresh(), 'prelim', 1.75); // a point grade is below the lowest percentage
+        $this->grading()->encode($good->fresh(), 'prelim', 85); // a percentage isn't a College grade
+    }
+
+    public function test_printed_grade_equivalents_match_1_to_5_with_percentages(): void
+    {
+        $this->assertSame([
+            ['1.00', '99-100'], ['1.25', '96-98'], ['1.50', '93-95'], ['1.75', '90-92'], ['2.00', '87-89'],
+            ['2.25', '84-86'], ['2.50', '81-83'], ['2.75', '78-80'], ['3.00', '75-77'], ['5.00', 'Below 75'],
+            ['INC', 'Incomplete'], ['Dropped', 'Dropped'],
+        ], $this->grading()->gradeEquivalents(Department::College, $this->year->id));
+        $this->assertSame([['75% and above', 'Passed'], ['Below 75%', 'Failed'], ['INC', 'Incomplete'], ['Dropped', 'Dropped']],
+            $this->grading()->gradeEquivalents(Department::SeniorHigh, $this->year->id));
     }
 
     public function test_weights_and_passing_grade_come_from_the_school_years_setup(): void
     {
         $this->setups()->save($this->year, Department::College, $this->collegeData([30, 30, 40]));
 
-        // 80 * .3 + 80 * .3 + 90 * .4 = 84 => 2.25 (equal weights would be 83.33 => 83 => 2.25 too, so check the %).
+        // 2.50 * .3 + 2.50 * .3 + 1.50 * .4 = 2.10 => 2.00 (equal weights would be 2.17 => 2.25).
         [$subject] = $this->collegeSubjects();
-        $subject = $this->encode($subject, ['prelim' => 80, 'midterm' => 80, 'final' => 90]);
-        $this->assertSame(['2.25', '84.00'], [$subject->final_grade, $subject->final_percentage]);
+        $subject = $this->encode($subject, ['prelim' => 2.50, 'midterm' => 2.50, 'final' => 1.50]);
+        $this->assertSame('2.00', $subject->final_grade);
 
         // Junior High passes at 80 this school year.
         $this->setups()->save($this->year, Department::JuniorHigh, [
@@ -117,31 +128,24 @@ class GradingSetupTest extends RegistrarTestCase
     public function test_periods_are_fixed_once_graded_and_changes_recompute_final_grades(): void
     {
         [$subject] = $this->collegeSubjects();
-        $subject = $this->encode($subject, ['prelim' => 85, 'midterm' => 85, 'final' => 85]);
-        $this->assertSame('2.00', $subject->final_grade);
+        $subject = $this->encode($subject, ['prelim' => 1.00, 'midterm' => 1.00, 'final' => 2.50]);
+        $this->assertSame('1.50', $subject->fresh()->final_grade);
 
-        // A fourth period (Pre-final) can't be added after grades are encoded, nor the entry changed.
+        // A fourth period (Pre-final) can't be added after grades are encoded.
         $data = $this->collegeData();
         $data['periods'][] = ['label' => 'Pre-final', 'weight' => 1];
-        foreach ([$data, $this->collegeData(changes: ['entry' => GradingSetup::ENTRY_POINTS])] as $changed) {
-            try {
-                $this->setups()->save($this->year, Department::College, $changed);
-                $this->fail('The periods / entry should be fixed');
-            } catch (ValidationException $e) {
-                $this->assertStringContainsString('grades are already encoded', $e->getMessage());
-            }
+        try {
+            $this->setups()->save($this->year, Department::College, $data);
+            $this->fail('The periods should be fixed');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('grades are already encoded', $e->getMessage());
         }
 
-        // A different conversion (85 and up = 1.75) recomputes the final grade, audited.
-        $conversion = [['min' => 85, 'grade' => 1.75], ['min' => 75, 'grade' => 3.00]];
-        $this->assertSame(1, $this->setups()->save($this->year, Department::College, $this->collegeData(changes: ['conversion' => $conversion])));
+        // Different weights recompute the final grade, audited: (1 + 1 + 2.50 * 2) / 4 = 1.75.
+        $this->assertSame(1, $this->setups()->save($this->year, Department::College, $this->collegeData([1, 1, 2])));
         $this->assertSame('1.75', $subject->fresh()->final_grade);
         $this->assertTrue(GradingSetup::query()->where('department', Department::College)->sole()->audits()->exists());
         $this->assertTrue($subject->fresh()->audits()->where('event', 'updated')->exists());
-
-        // The conversion table is checked: a higher percentage can't get a worse grade.
-        $this->expectException(ValidationException::class);
-        $this->setups()->save($this->year, Department::College, $this->collegeData(changes: ['conversion' => [['min' => 90, 'grade' => 2.00], ['min' => 80, 'grade' => 1.50]]]));
     }
 
     public function test_the_registrar_sets_grading_on_the_school_year(): void

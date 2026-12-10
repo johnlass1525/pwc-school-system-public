@@ -6,6 +6,7 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
 use App\Modules\Registrar\Models\LoadOverride;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Support\Forms\EmployeePicker;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -39,7 +40,7 @@ class OverrideStudentLoad extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Registrar';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?int $navigationSort = 180;
 
     protected static ?string $navigationLabel = 'Override student load';
 
@@ -83,7 +84,7 @@ class OverrideStudentLoad extends Page implements HasTable
                         ->required()
                         ->columnSpanFull(),
                     TextInput::make('approval_no')->label('Approval no.')->maxLength(50),
-                    TextInput::make('approved_by')->label('Approved by')->required()->maxLength(255)->placeholder('e.g. Dean, College of IT'),
+                    EmployeePicker::make('approved_by')->required(),
                     DatePicker::make('approved_on')->label('Approval date')->required()->default(today())->maxDate(today()),
                 ]),
         ]);
@@ -103,7 +104,7 @@ class OverrideStudentLoad extends Page implements HasTable
                             ->visible(fn () => $this->enrollment()?->max_units !== null)
                             ->requiresConfirmation()
                             ->schema([
-                                TextInput::make('approved_by')->label('Approved by')->required()->maxLength(255),
+                                EmployeePicker::make('approved_by')->required(),
                                 TextInput::make('approval_no')->label('Approval no.')->maxLength(50),
                             ])
                             ->action(fn (array $data, Action $action) => $this->save(null, $data['approval_no'] ?? null, $data['approved_by'], today()->toDateString(), $action)),

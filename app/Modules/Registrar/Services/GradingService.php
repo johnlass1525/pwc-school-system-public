@@ -188,6 +188,34 @@ class GradingService
     }
 
     /** 75.00 => "75", 87.50 => "87.5". */
+    /**
+     * The "Grade Equivalent" box of a printed grade sheet. College: each grade with its percentage range from the
+     * school year's conversion table (1.00 = 99-100 ... 3.00 = 75-77, 5.00 below), then INC and Dropped.
+     * Senior High and Basic Education: passing and failing percentage.
+     *
+     * @return list<array{string, string}>
+     */
+    public function gradeEquivalents(Department $department, ?int $schoolYearId = null): array
+    {
+        $rules = $this->setup->rules($department, $schoolYearId);
+        if (! $department->usesPointScale()) {
+            $passing = self::number($rules['passing']).'%';
+
+            return [["{$passing} and above", 'Passed'], ["Below {$passing}", 'Failed'], ['INC', 'Incomplete'], ['Dropped', 'Dropped']];
+        }
+
+        $rows = [];
+        $upper = 100;
+        foreach ($rules['conversion'] as $row) {
+            $min = (int) round($row['min']);
+            $rows[] = [number_format($row['grade'], 2), $min === $upper ? (string) $min : "{$min}-{$upper}"];
+            $upper = $min - 1;
+        }
+        $rows[] = [number_format((float) max(config('grading.points_scale')), 2), 'Below '.($upper + 1)];
+
+        return [...$rows, ['INC', 'Incomplete'], ['Dropped', 'Dropped']];
+    }
+
     public static function number(float $value): string
     {
         return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
@@ -198,7 +226,7 @@ class GradingService
      * Academic honor for a general average (config grading.honors), or null: only for the departments in
      * grading.honors_departments and when no subject is failed.
      */
-    public function honor(?float $average, \App\Modules\Registrar\Enums\Department $department, bool $hasFailed): ?string
+    public function honor(?float $average, Department $department, bool $hasFailed): ?string
     {
         if ($average === null || $hasFailed || ! in_array($department->value, config('grading.honors_departments', []), true)) {
             return null;

@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Filament\Pages\FacultySubjects;
+use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
@@ -41,6 +42,22 @@ class DocumentController extends Controller
         abort_unless(auth()->user()->can('registrar.view'), 403);
 
         return $this->documents->prospectusPdf($curriculum)->stream(Str::slug("prospectus-{$curriculum->code}").'.pdf');
+    }
+
+    /**
+     * Subject Maintenance's Print list: the subjects shown with the list's department, code letters and search
+     * (?department=&from=&to=&search=).
+     */
+    public function subjectList(): Response
+    {
+        abort_unless(SubjectResource::canViewAny(), 403);
+
+        return $this->documents->subjectListPdf(
+            request()->string('department')->toString() ?: null,
+            request()->string('from')->toString() ?: null,
+            request()->string('to')->toString() ?: null,
+            request()->string('search')->toString() ?: null,
+        )->stream('subject-list.pdf');
     }
 
     /** Subjects a faculty member can teach, and (with ?term=) the classes they handle that semester. */

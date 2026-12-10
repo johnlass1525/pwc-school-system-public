@@ -22,15 +22,7 @@
                 @unless ($d['points']) &middot; Lowest grade: <strong>{{ $n($d['rules']['lowest']) }}</strong> @endunless
             </div>
             @if ($d['points'])
-                <div style="margin-top: .25rem;">Entry: <strong>{{ $d['entersPercentage'] ? 'Percentage, converted' : 'Grade (1.00-5.00)' }}</strong></div>
-                @if ($d['entersPercentage'])
-                    <div style="margin-top: .35rem; display: flex; flex-wrap: wrap; gap: .25rem .6rem; font-size: .8rem; opacity: .85;">
-                        @foreach ($d['rules']['conversion'] as $row)
-                            <span>{{ $n($row['min']) }}+ = {{ number_format($row['grade'], 2) }}</span>
-                        @endforeach
-                        <span>below = 5.00</span>
-                    </div>
-                @endif
+                <div style="margin-top: .25rem;">Entry: <strong>Grade (1.00-5.00)</strong></div>
             @endif
         </div>
     @endforeach

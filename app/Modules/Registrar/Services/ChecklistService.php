@@ -7,6 +7,7 @@ use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\SubjectCreditation;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Collection;
 
@@ -45,6 +46,9 @@ class ChecklistService
             ->sortBy(fn (EnrollmentSubject $s) => [$s->enrollment->term->schoolYear->starts_on->timestamp, $s->enrollment->term_id])
             ->groupBy('subject_id');
 
+        // Curriculum subjects credited from studies elsewhere (Subject Units Creditation).
+        $credits = SubjectCreditation::query()->with('subject')->where('student_id', $student->id)->get()->keyBy('subject_id');
+
         $passed = $this->prerequisites->passedSubjectIds($student, $visibleAttempts?->where('remark', SubjectRemark::Passed)->pluck('subject_id'));
 
         $rows = $curriculum
@@ -61,8 +65,8 @@ class ChecklistService
 
         $terms = $rows
             ->groupBy(fn (CurriculumSubject $r) => "{$r->gradeLevel->name} · {$r->term_type->getLabel()}")
-            ->map(function (Collection $group, string $label) use ($attemptsFor, $passed, $student, $visibleAttempts): array {
-                $subjects = $group->map(fn (CurriculumSubject $row) => $this->row($row, $attemptsFor($row), $passed, $student, $visibleAttempts !== null));
+            ->map(function (Collection $group, string $label) use ($attemptsFor, $passed, $student, $visibleAttempts, $credits): array {
+                $subjects = $group->map(fn (CurriculumSubject $row) => $this->row($row, $attemptsFor($row), $passed, $student, $visibleAttempts !== null, $credits->get($row->subject_id)));
 
                 return [
                     'label' => $label,
@@ -100,9 +104,14 @@ class ChecklistService
     }
 
     /** @param  Collection<int, EnrollmentSubject>  $attempts */
-    private function row(CurriculumSubject $r, Collection $attempts, Collection $passed, Student $student, bool $releasedOnly): array
+    private function row(CurriculumSubject $r, Collection $attempts, Collection $passed, Student $student, bool $releasedOnly, ?SubjectCreditation $credit = null): array
     {
         $summary = $attempts->isNotEmpty() ? $this->attemptSummary($attempts, $releasedOnly) : null;
+        if ($credit && ($summary['status'] ?? null) !== self::PASSED) {
+            // Credited from studies elsewhere: passed, with the units credited.
+            $summary = ['code' => $r->subject->code, 'name' => $r->subject->name, 'status' => self::PASSED, 'grade' => $credit->grade,
+                'credit_earned' => (float) $credit->units_credited, 'term' => $credit->description(), 'attempts' => $summary['attempts'] ?? 0];
+        }
         $missing = $this->prerequisites->missing($student, $r, $passed);
         $units = (float) $r->subject->units;
         $creditEarned = $summary['credit_earned'] ?? null;
@@ -160,7 +169,7 @@ class ChecklistService
             'status' => $status,
             'grade' => $best?->final_grade,
             'credit_earned' => match ($status) {
-                self::PASSED => $best->unitsEnrolled(),
+                self::PASSED => $best->unitsCredited(),
                 self::FAILED => 0.0,
                 default => null,
             },

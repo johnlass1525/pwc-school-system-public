@@ -4,11 +4,13 @@ namespace App\Modules\Registrar\Filament\Resources\DocumentIssuances;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\DocumentType;
+use App\Modules\Registrar\Filament\RegistrarMenu;
 use App\Modules\Registrar\Filament\Resources\DocumentIssuances\Pages\ListDocumentIssuances;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -19,7 +21,10 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
-/** Read-only log of released transcripts and certificates, with reprint. */
+/**
+ * Read-only log of released transcripts and certificates, with reprint. Listed under Registrar > Reports; it registers
+ * the whole old-system Registrar menu (RegistrarMenu).
+ */
 class DocumentIssuanceResource extends Resource
 {
     use ChecksPageAccess;
@@ -35,6 +40,18 @@ class DocumentIssuanceResource extends Resource
     protected static ?int $navigationSort = 40;
 
     protected static ?string $navigationLabel = 'Issued documents';
+
+    public static function registerNavigationItems(): void
+    {
+        if (auth()->user()?->can('registrar.view')) {
+            Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
+        }
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return RegistrarMenu::navigationItems();
+    }
 
     public static function table(Table $table): Table
     {

@@ -2,10 +2,13 @@
 
 namespace App\Modules\Registrar\Services;
 
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
+use App\Modules\Registrar\Models\Enrollment;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CurriculumService
 {
@@ -44,7 +47,7 @@ class CurriculumService
 
     /**
      * Fill a new Preschool, Elementary or Junior High curriculum with the department's grade-level subject lists
-     * (Grade levels & subjects). Subjects already in the curriculum are skipped.
+     * (Grade/Year levels). Subjects already in the curriculum are skipped.
      *
      * @return int subjects copied
      */
@@ -71,5 +74,25 @@ class CurriculumService
 
             return $copied;
         });
+    }
+
+    /**
+     * Delete a curriculum (soft delete, audited) that no student, enrollment or class schedule uses.
+     *
+     * @throws ValidationException when it is in use
+     */
+    public function delete(Curriculum $curriculum): void
+    {
+        $uses = array_filter([
+            'student(s)' => $curriculum->students()->count(),
+            'enrollment(s)' => Enrollment::query()->where('curriculum_id', $curriculum->id)->count(),
+            'class schedule(s)' => ClassSchedule::query()->where('curriculum_id', $curriculum->id)->count(),
+        ]);
+        if ($uses !== []) {
+            $list = collect($uses)->map(fn (int $count, string $what) => "{$count} {$what}")->implode(', ');
+            throw ValidationException::withMessages(['curriculum' => "{$curriculum->code} is used by {$list}. Close it to new students instead."]);
+        }
+
+        $curriculum->delete();
     }
 }

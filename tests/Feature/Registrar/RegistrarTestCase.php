@@ -110,19 +110,11 @@ abstract class RegistrarTestCase extends TestCase
     }
 
     /**
-     * A college percentage that converts to the given grade with the default conversion table (1.75 => 89,
-     * 3.00 => 75, 5.00 => 70); percentages (above 5) are returned as they are. College instructors enter
-     * percentages, so tests written with point grades encode this.
+     * The grade College instructors encode for a test's point grade: College grades are entered as 1.00-5.00, so
+     * it is returned as it is.
      */
     protected function collegePercent(float $grade): float
     {
-        if ($grade > 5) {
-            return $grade;
-        }
-
-        return match (number_format($grade, 2)) {
-            '1.00' => 98.0, '1.25' => 95.0, '1.50' => 92.0, '1.75' => 89.0, '2.00' => 86.0,
-            '2.25' => 83.0, '2.50' => 80.0, '2.75' => 77.0, '3.00' => 75.0, default => 70.0,
-        };
+        return $grade;
     }
 }

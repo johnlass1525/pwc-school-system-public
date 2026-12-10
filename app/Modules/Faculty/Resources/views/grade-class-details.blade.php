@@ -30,13 +30,13 @@
     </dl>
 </section>
 
-@if ($sheet?->status->isLocked())
+@if ($sheet && $sheet->status !== GradeSheetStatus::Encoded && $sheet->status !== GradeSheetStatus::Returned)
     <p class="faculty-grade-meta" role="status">
         <x-filament::badge :color="$sheet->status->getColor()">{{ $sheet->status->getLabel() }}</x-filament::badge>
         @if ($sheet->status === GradeSheetStatus::Verified)
             The Registrar verified this grade sheet. Grades are locked.
         @else
-            Grades are locked while this sheet is with the Registrar.
+            The Registrar has this grade sheet for verification. You can still correct grades and press Save until it is verified.
         @endif
     </p>
 @endif

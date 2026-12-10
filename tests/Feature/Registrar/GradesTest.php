@@ -20,10 +20,13 @@ use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\GradeModification as GradeModificationLog;
 use App\Modules\Registrar\Models\GradeSheet;
 use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Students\Models\Student;
+use App\Support\Forms\EmployeePicker;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -75,27 +78,72 @@ class GradesTest extends RegistrarTestCase
         $registrar = $this->userWithRole('registrar');
         $this->encode(0, 'q1', 90);
         $this->assertSame(GradeSheetStatus::Encoded, $this->sheet()->status);
-        $this->expectRefused(fn () => $this->sheets()->submit($this->sheet(), $registrar), '1 of 2 student(s) have no grade');
+        $this->expectRefused(fn () => $this->sheets()->submit($this->sheet(), $registrar), 'Still missing: 1st Quarter (1 student(s)), 2nd Quarter (2 student(s))');
 
+        // The class is submitted as a whole, once every quarter of every student is graded: all four sheets at once.
         $this->encode(1, 'q1', 85);
+        foreach (['q2', 'q3', 'q4'] as $period) {
+            $this->encode(0, $period, 90);
+            $this->encode(1, $period, 85);
+        }
         $this->sheets()->submit($this->sheet(), $registrar);
-        $this->assertSame(GradeSheetStatus::Submitted, $this->sheet()->status);
-        $this->expectRefused(fn () => $this->encode(0, 'q1', 91), 'the registrar has to return it');
+        $this->assertSame(array_fill(0, 4, GradeSheetStatus::Submitted), GradeSheet::query()->orderBy('id')->pluck('status')->all());
+        app(GradingService::class)->encode($this->enrollments[0]->subjects()->sole(), 'q3', 91, null, 'Recounted'); // still correctable until verified
+        $this->assertSame(GradeSheetStatus::Submitted, $this->sheet('q3')->status);
 
         $this->sheets()->returnToTeacher($this->sheet(), 'Check Abad');
-        $this->assertSame([GradeSheetStatus::Returned, 'Check Abad'], [$this->sheet()->status, $this->sheet()->return_reason]);
+        $this->assertSame([GradeSheetStatus::Returned, 'Check Abad'], [$this->sheet('q4')->status, $this->sheet('q4')->return_reason]);
         app(GradingService::class)->encode($this->enrollments[0]->subjects()->sole(), 'q1', 92, null, 'Corrected');
 
         $this->sheets()->verify($this->sheet(), $registrar);
-        $this->assertSame(GradeSheetStatus::Verified, $this->sheet()->status);
-        $this->assertSame($registrar->id, $this->sheet()->verified_by);
+        $this->assertSame(array_fill(0, 4, GradeSheetStatus::Verified), GradeSheet::query()->orderBy('id')->pluck('status')->all());
+        $this->assertSame($registrar->id, $this->sheet('q4')->verified_by);
         $this->expectRefused(fn () => $this->encode(0, 'q1', 80), 'Grade Modification');
 
         // Grade Modification changes it with the reason, logged with the old grade.
         $this->sheets()->modify($this->enrollments[0]->subjects()->sole(), 'q1', 93, 'Encoding error', 'Principal', $registrar);
         $log = GradeModificationLog::query()->sole();
         $this->assertSame(['92.00', '93.00', 'Encoding error', 'Principal'], [$log->old_grade, $log->new_grade, $log->reason, $log->approved_by]);
-        $this->assertSame('93.00', $this->enrollments[0]->subjects()->sole()->grades()->sole()->grade);
+        $this->assertSame('93.00', $this->enrollments[0]->subjects()->sole()->gradeFor('q1')->grade);
+    }
+
+    public function test_grade_sheets_are_verified_only_when_every_period_is_graded(): void
+    {
+        $level = $this->level('COL1');
+        $section = $this->section($level, 'BSA-1A');
+        $subject = Subject::query()->create(['code' => 'ACC101', 'name' => 'Accounting', 'department' => Department::College, 'units' => 3]);
+        $lines = collect(['Bautista', 'Santos'])->map(fn (string $name) => Student::factory()->create(['last_name' => $name])->enrollments()
+            ->create(['term_id' => $this->firstSem->id, 'section_id' => $section->id, 'grade_level_id' => $level->id])
+            ->subjects()->create(['subject_id' => $subject->id, 'section_id' => $section->id]))->all();
+        $grading = app(GradingService::class);
+        foreach ($lines as $line) {
+            $grading->encode($line, 'prelim', 1.50);
+        }
+        $prelim = fn () => $this->sheets()->sheetFor($lines[0]->fresh(), 'prelim');
+
+        $this->assertSame(['Midterm' => 2, 'Final' => 2], $this->sheets()->missingPeriodGrades($prelim()));
+        $this->expectRefused(fn () => $this->sheets()->verify($prelim(), null), 'Still missing: Midterm (2 student(s)), Final (2 student(s))');
+        $this->expectRefused(fn () => $this->sheets()->submit($prelim(), null), 'Still missing: Midterm');
+
+        $grading->encode($lines[0], 'midterm', 1.75);
+        $grading->encode($lines[0], 'final', 2.00);
+        $grading->encode($lines[1], 'midterm', 1.75);
+        $lines[1]->update(['remark' => SubjectRemark::Incomplete]); // INC counts as graded
+        $this->assertSame([], $this->sheets()->missingPeriodGrades($prelim()));
+        $this->sheets()->verify($prelim(), null);
+        $this->assertSame([GradeSheetStatus::Verified, GradeSheetStatus::Verified], [$prelim()->status, $this->sheets()->sheetFor($lines[0]->fresh(), 'final')->status]);
+
+        // Basic Education waits for all four quarters.
+        $this->encode(0, 'q1', 90);
+        $this->encode(1, 'q1', 85);
+        $this->assertSame(['2nd Quarter' => 2, '3rd Quarter' => 2, '4th Quarter' => 2], $this->sheets()->missingPeriodGrades($this->sheet('q1')));
+        $this->expectRefused(fn () => $this->sheets()->verify($this->sheet('q1'), null), 'Still missing: 2nd Quarter (2 student(s))');
+        foreach (['q2', 'q3', 'q4'] as $period) {
+            $this->encode(0, $period, 90);
+            $this->encode(1, $period, 85);
+        }
+        $this->sheets()->verify($this->sheet('q1'), null);
+        $this->assertSame(GradeSheetStatus::Verified, $this->sheet('q1')->status);
     }
 
     public function test_students_see_only_verified_grades_of_released_periods(): void
@@ -107,14 +155,13 @@ class GradesTest extends RegistrarTestCase
         $visible = fn () => $this->sheets()->visibleGrades($this->enrollments[0]->fresh())->sole();
         $this->assertSame([[], null], [$visible()['grades'], $visible()['final']]);
 
-        $this->sheets()->verify($this->sheet('q1'), null);
+        $this->sheets()->verify($this->sheet('q1'), null); // the whole class, every quarter
         $this->assertSame([], $visible()['grades'], 'Verified but not released yet.');
 
         $this->sheets()->release($this->fullYear, Department::JuniorHigh, 'q1', null);
         $this->assertSame([['q1' => 90.0], null], [$visible()['grades'], $visible()['final']]);
 
         foreach (['q2', 'q3', 'q4'] as $period) {
-            $this->sheets()->verify($this->sheet($period), null);
             $this->sheets()->release($this->fullYear, Department::JuniorHigh, $period, null);
         }
         $this->assertSame([90.0, SubjectRemark::Passed], [$visible()['final'], $visible()['remark']]);
@@ -139,30 +186,96 @@ class GradesTest extends RegistrarTestCase
 
     public function test_grades_pages(): void
     {
-        $this->encode(0, 'q1', 90);
-        $this->encode(1, 'q1', 85);
         $teacher = $this->userWithRole('teacher');
         $this->assignInstructor($teacher, $this->section, 'ENG7', $this->fullYear);
+        [$abad, $cruz] = array_map(fn (Enrollment $e) => $e->subjects()->sole(), $this->enrollments);
 
-        // Grade Sheets: the class's instructor submits it for verification.
+        // Grade Sheets: the class's instructor types the period's grades in the roster and presses Save (no submit
+        // button). A changed recorded grade asks for the reason.
         $this->actingAs($teacher);
-        Livewire::test(EncodeGrades::class)
+        $save = TestAction::make('saveGrades')->table();
+        $gradeSheets = Livewire::test(EncodeGrades::class)
             ->fillForm(['level' => 'basic', 'term_id' => $this->fullYear->id, 'section_id' => $this->section->id])
-            ->fillForm(['subject_id' => $this->sheet()->subject_id, 'period' => 'q1'])
-            ->assertSee('Encoded: submit it for verification')
-            ->callAction('submitSheet');
-        $this->assertSame(GradeSheetStatus::Submitted, $this->sheet()->status);
+            ->fillForm(['subject_id' => $abad->subject_id])
+            ->assertSet('data.period', 'q1')
+            ->assertSee('Once every period of every student is encoded, Save sends the class to the registrar')
+            ->assertActionDoesNotExist('submitSheet')
+            ->set("grades.{$abad->id}", '90')->set("grades.{$cruz->id}", '85')
+            ->callAction($save)
+            ->assertNotified('Grades saved');
+        $this->assertSame(['90.00', '85.00', GradeSheetStatus::Encoded], [$abad->gradeFor('q1')->grade, $cruz->gradeFor('q1')->grade, $this->sheet()->status]);
+        $gradeSheets->set("grades.{$abad->id}", '91')
+            ->mountAction($save)->callMountedAction()->assertHasFormErrors(['change_reason' => 'required'])
+            ->fillForm(['change_reason' => 'Recounted'])->callMountedAction()->assertNotified('Grades saved');
+        $this->assertSame('91.00', $abad->fresh()->gradeFor('q1')->grade);
+
+        // The last period completes the class: Save (confirmed) also submits every quarter for verification.
+        foreach (['q2', 'q3'] as $period) {
+            $this->encode(0, $period, 90);
+            $this->encode(1, $period, 85);
+        }
+        $gradeSheets->fillForm(['period' => 'q4'])
+            ->assertSet("grades.{$abad->id}", '')
+            ->set("grades.{$abad->id}", '88')
+            ->callAction($save)
+            ->assertNotified('Grades saved');
+        $this->assertSame(GradeSheetStatus::Encoded, $this->sheet('q4')->status, 'Cruz has no 4th Quarter grade yet.');
+        $gradeSheets->set("grades.{$cruz->id}", '86')
+            ->callAction($save)
+            ->assertNotified('Grades saved and submitted for verification')
+            ->assertActionVisible($save) // still correctable until the registrar verifies it
+            ->assertSee('Submitted for verification');
+        $this->assertSame(array_fill(0, 4, GradeSheetStatus::Submitted), GradeSheet::query()->orderBy('id')->pluck('status')->all());
+        $gradeSheets->set("grades.{$cruz->id}", '87')
+            ->mountAction($save)->fillForm(['change_reason' => 'Late project'])->callMountedAction()
+            ->assertNotified('Grades saved');
+        $this->assertSame(['87.00', GradeSheetStatus::Submitted], [$cruz->fresh()->gradeFor('q4')->grade, $this->sheet('q4')->status]);
 
         $this->actingAs($this->userWithRole('registrar'));
         foreach ([GradingSystem::class, GradeSheetsFinalReport::class, GradeReleasing::class, GradeCertification::class, GradeSheetsVerification::class, GradeModification::class, ConvertIncToFailed::class] as $page) {
             Livewire::test($page)->assertOk();
         }
 
-        // Verification lists it and verifies it.
-        Livewire::test(GradeSheetsVerification::class)
-            ->assertCanSeeTableRecords([$this->sheet()])
-            ->callTableAction('verify', $this->sheet());
+        // Verification, per employee: Term and Employee ID load the instructor's class (their only one is chosen),
+        // with every period's grades. The class is verified as a whole; remove the verification, verify again.
+        $employee = $teacher->employee()->sole();
+        $verification = Livewire::test(GradeSheetsVerification::class)
+            ->fillForm(['term_id' => $this->fullYear->id, 'employee_id' => $employee->id])
+            ->assertSet('instructorId', $employee->id)
+            ->assertSet('data.section_id', $this->section->id)
+            ->assertSeeInOrder(['Instructor', $employee->full_name, 'Subject Title', 'Room Number', 'List of students with grade encoded', 'For verification',
+                'SL. #', 'Student ID', 'Student Name', 'Course', 'Year', 'Credit Earned', '1st Quarter', '2nd Quarter', '3rd Quarter', '4th Quarter',
+                'Final Grade', 'Remarks', 'ABAD'])
+            ->assertSee('CRUZ') // rows are ordered by sex (random in the factory), then name
+            ->assertCanSeeTableRecords($this->sheets()->lines($this->sheet()))
+            ->assertActionDoesNotExist(TestAction::make('return')->table()) // no Return to teacher
+            ->assertActionHidden(TestAction::make('removeVerification')->table())
+            ->callAction(TestAction::make('verify')->table())
+            ->assertNotified('Grade sheet verified');
+        $this->assertSame(array_fill(0, 4, GradeSheetStatus::Verified), GradeSheet::query()->orderBy('id')->pluck('status')->all());
+        $verification->callAction(TestAction::make('removeVerification')->table())->assertNotified('Verification removed');
+        $this->assertSame([GradeSheetStatus::Submitted, null], [$this->sheet('q4')->status, $this->sheet('q4')->verified_at]);
+        $verification->callAction(TestAction::make('verify')->table());
         $this->assertSame(GradeSheetStatus::Verified, $this->sheet()->status);
+
+        // Once verified, the teacher can no longer change the grades on Grade Sheets.
+        $registrarUser = auth()->user();
+        $this->actingAs($teacher);
+        Livewire::test(EncodeGrades::class)
+            ->fillForm(['level' => 'basic', 'term_id' => $this->fullYear->id, 'section_id' => $this->section->id])
+            ->fillForm(['subject_id' => $abad->subject_id])
+            ->assertActionHidden($save)
+            ->assertSee('Verified by the registrar')
+            ->assertDontSeeHtml('wire:model="grades.');
+        $this->actingAs($registrarUser);
+
+        // An employee without classes in the term isn't loaded.
+        $other = $this->userWithRole('teacher');
+        $this->assignInstructor($other, $this->section, 'ENG7', $this->firstSem);
+        Livewire::test(GradeSheetsVerification::class)
+            ->fillForm(['term_id' => $this->fullYear->id, 'employee_id' => $other->employee()->sole()->id])
+            ->assertSet('instructorId', null)
+            ->assertNotified("{$other->employee()->sole()->full_name} handles no classes in that term");
 
         Livewire::test(GradeReleasing::class)
             ->fillForm(['term_id' => $this->fullYear->id, 'department' => Department::JuniorHigh->value])
@@ -187,6 +300,9 @@ class GradesTest extends RegistrarTestCase
         $student = $this->enrollments[1]->student;
         $student->forceFill(['entry_remarks' => '* SUBMITTED 1.) Original PSA (10/12/2026)'])->save();
         $line = $this->enrollments[1]->subjects()->sole();
+        // Approved by: searched among active employees (ID or name), kept as "<name> (<position>)".
+        $approver = EmployeePicker::signatory($employee);
+        $this->assertSame([$approver => "{$employee->employee_no} - {$approver}"], EmployeePicker::search((string) $employee->employee_no));
         Livewire::test(GradeModification::class)
             ->call('proceed')
             ->assertSet('enrollmentId', null)
@@ -194,14 +310,21 @@ class GradesTest extends RegistrarTestCase
             ->assertSet('enrollmentId', null)
             ->fillForm(['term_id' => $this->fullYear->id])
             ->assertSet('enrollmentId', $this->enrollments[1]->id)
-            ->assertSet('data.period', 'q4') // starts on the last grading period (Finals)
             ->assertSeeInOrder(['Message set for this user', '1. * SUBMITTED 1.) Original PSA', 'Student name', mb_strtoupper($student->last_name),
-                'Course', 'Major', 'Year', 'Grades for', 'Subject Code', 'Subject Name', 'Credit Earned', 'Instructor', 'Grade', 'Remarks', 'ENG7']) // ("/" is escaped after a call)
-            ->fillForm(['period' => 'q1'])
-            ->callTableAction('edit', $line, data: ['grade' => 88, 'reason' => 'Recomputed', 'approved_by' => 'Principal'])
+                'Course', 'Major', 'Year', 'Grades for', 'Subject Code', 'Subject Name', 'Credit Earned', 'Instructor',
+                '1st Quarter', '2nd Quarter', '3rd Quarter', '4th Quarter', 'Final Grade', 'Remarks', 'ENG7']) // ("/" is escaped after a call)
+            // Edit changes any of the subject's period grades at once; unchanged ones aren't logged.
+            ->mountTableAction('edit', $line)
+            ->assertTableActionDataSet(['grades' => ['q1' => '85', 'q2' => '85', 'q3' => '85', 'q4' => '87']])
+            ->setTableActionData(['grades' => ['q1' => '88', 'q2' => '85', 'q3' => '86', 'q4' => '87'], 'reason' => 'Recomputed', 'approved_by' => $approver])
+            ->callMountedTableAction()
             ->assertHasNoTableActionErrors()
+            ->assertNotified('Grades modified')
             ->assertSee('Recomputed');
-        $this->assertSame('88.00', $line->grades()->sole()->grade);
+        $line->refresh();
+        $this->assertSame(['88.00', '85.00', '86.00', '87.00'], array_map(fn (string $p) => $line->gradeFor($p)->grade, ['q1', 'q2', 'q3', 'q4']));
+        $this->assertSame(['q1', 'q3'], GradeModificationLog::query()->orderBy('period')->pluck('period')->all());
+        $this->assertSame([$approver], GradeModificationLog::query()->distinct()->pluck('approved_by')->all());
     }
 
     public function test_only_the_assigned_instructor_encodes_and_sees_the_class(): void
@@ -221,9 +344,10 @@ class GradesTest extends RegistrarTestCase
         $page->fillForm(['section_id' => $this->section->id, 'subject_id' => $line->subject_id, 'period' => 'q1'])
             // Laid out like the faculty portal's grade sheet: class panel, then the student grade roster.
             ->assertSeeInOrder(['Class and grading period', 'Encode grades for', 'School Year', 'Semester', 'Section Handled', 'Subject Handled', 'Grades for',
-                'Instructor', $mine->employee->full_name, 'Room Number', 'Student grade roster', 'Student ID', 'Credit Earned', 'Enter grade'])
-            ->callTableAction('encodeGrade', $line, data: ['grade' => 88])
-            ->assertHasNoTableActionErrors();
+                'Instructor', $mine->employee->full_name, 'Room Number', 'Student grade roster', 'Save', 'Student ID', 'Credit Earned', '1st Quarter'])
+            ->set("grades.{$line->id}", '88')
+            ->callAction(TestAction::make('saveGrades')->table())
+            ->assertNotified('Grades saved');
         $this->assertSame('88.00', $line->fresh('grades')->gradeFor('q1')->grade);
         $this->get(route('documents.final-grade-sheet', [$this->fullYear, $this->section, $line->subject_id]))->assertOk();
         Livewire::test(GradeSheetsFinalReport::class)
@@ -242,8 +366,8 @@ class GradesTest extends RegistrarTestCase
         $this->assertSame([], $sectionsOf($page));
         $page->fillForm(['section_id' => $this->section->id, 'subject_id' => $line->subject_id, 'period' => 'q1'])
             ->assertSee('View only')
-            ->assertActionHidden('submitSheet')
-            ->assertTableActionHidden('encodeGrade', $line);
+            ->assertActionHidden(TestAction::make('saveGrades')->table())
+            ->assertDontSeeHtml('wire:model="grades.');
         $this->assertSame('88.00', $line->fresh('grades')->gradeFor('q1')->grade);
     }
 

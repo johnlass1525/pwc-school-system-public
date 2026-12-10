@@ -2,6 +2,12 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Modules\Registrar\Filament\Pages\CrossEnroleeGradeEncoding;
+use App\Modules\Registrar\Filament\Pages\EntranceDataPage;
+use App\Modules\Registrar\Filament\Pages\OldStudentData\OldStudentDataManagement;
+use App\Modules\Registrar\Filament\Pages\RegistrarReports\SecondCourseInfo;
+use App\Modules\Registrar\Filament\Pages\RegistrarReports\TopStudents;
+use App\Modules\Registrar\Filament\Pages\Reports\EnrollmentLists;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use DOMDocument;
 use DOMXPath;
@@ -66,7 +72,7 @@ class EnrollmentMenuTest extends RegistrarTestCase
         $this->assertSame(1, preg_match('/<li[^>]*data-sidebar-section="grades"/', $html));
     }
 
-    public function test_fee_maintenance_and_registrar_setup_are_dropdowns_inside_their_menus(): void
+    public function test_fee_maintenance_curriculum_and_registrar_setup_are_dropdowns_inside_their_menus(): void
     {
         $this->actingAs($this->userWithRole('super_admin'));
         $html = $this->get(EnrollmentResource::getUrl('index'))->assertOk()->getContent();
@@ -82,12 +88,76 @@ class EnrollmentMenuTest extends RegistrarTestCase
 
         $registrar = $groups['Registrar'];
         $start = array_search('Registrar setup', $registrar, true);
-        $this->assertSame(['School Years', 'Grade levels & subjects', 'Programs & Strands', 'Curriculum', 'Subjects', 'Rooms'], array_slice($registrar, $start + 1, 6));
+        $this->assertSame(['School Years', 'Grade/Year levels', 'Rooms'], array_slice($registrar, $start + 1, 3));
 
-        // Both are Edtr-style dropdowns (closed here) without tree dots.
-        foreach (['fee-maintenance', 'registrar-setup'] as $marker) {
+        // Curriculum dropdown, like the old system's CURRICULUM menu.
+        $this->assertArrayNotHasKey('Curriculum', $groups);
+        $start = array_search('Curriculum', $registrar, true);
+        $this->assertSame(['Courses & Strands', 'Subject Maintenance', 'Subjects Without Credit Unit', 'Courses Curriculum', 'Copy/Delete Curriculum',
+            'List of Course Offering Subject'], array_slice($registrar, $start + 1, 6));
+
+        // All are Edtr-style dropdowns (closed here) without tree dots.
+        foreach (['fee-maintenance', 'registrar-setup', 'curriculum'] as $marker) {
             $this->assertSame(1, preg_match('/<li[^>]*data-sidebar-section="'.$marker.'"[^>]*>\s*<details(?![^>]*\sopen)[^>]*>(.*?)<\/details>/s', $html, $m), $marker);
             $this->assertStringNotContainsString('fi-sidebar-item-grouped-border', $m[1]);
         }
+    }
+
+    public function test_registrar_menu_follows_the_old_registrar_management_menu(): void
+    {
+        $this->actingAs($this->userWithRole('super_admin'));
+        $html = $this->get(EnrollmentResource::getUrl('index'))->assertOk()->getContent();
+        $registrar = $this->sidebarGroups($html)['Registrar'];
+
+        // Top-level items (dropdowns and single pages) in the old order; pages not built yet are listed greyed out.
+        $topLevel = ['Curriculum', 'Subject Accreditation', 'Grades', 'Old Student Data Mgmt', 'Entrance Data', 'TOR Encoding',
+            'Transferee Info Maintenance', 'Cross-Enrolee Grade Encoding', 'Subject Units Creditation', 'Second Course Info Mgmt',
+            'Residency Status', 'Student Course Evaluation', 'ID Validation', 'Graduates', 'Reports', 'Admission Requirements',
+            'Top Students', 'Override student load', 'Registrar setup'];
+        $positions = array_map(fn (string $label) => array_search($label, $registrar, true), $topLevel);
+        $this->assertNotContains(false, $positions);
+        $sorted = $positions;
+        sort($sorted);
+        $this->assertSame($sorted, $positions);
+
+        $this->assertSame(['Schools Accredited'], array_slice($registrar, array_search('Subject Accreditation', $registrar, true) + 1, 1));
+        $this->assertSame(['Graduates Management', 'Candidates for Graduation', 'Search Records'],
+            array_slice($registrar, array_search('Graduates', $registrar, true) + 1, 3));
+        $reports = array_search('Reports', $registrar, true);
+        $this->assertSame(['Message System', 'Enrollment List', 'Enrollment Reports'], array_slice($registrar, $reports + 1, 3));
+        $this->assertContains('Issued documents', array_slice($registrar, $reports + 1, 13));
+        $this->assertSame(1, preg_match('/<li[^>]*data-sidebar-section="registrar-reports"/', $html));
+
+        // Every old Registrar page is built: none greyed out, each links to its page.
+        $this->assertSame(0, preg_match('/pwc-sidebar-unavailable">\s*(<svg.*?<\/svg>)?\s*<span class="fi-sidebar-item-label"[^>]*>(Second Course Info Mgmt|Residency Status|Top Students)</s', $html));
+        $this->assertStringContainsString('href="'.SecondCourseInfo::getUrl().'"', $html);
+        $this->assertStringContainsString('href="'.TopStudents::getUrl().'"', $html);
+        $this->assertStringContainsString('href="'.EnrollmentLists::getUrl().'"', $html);
+        $this->assertStringContainsString('href="'.OldStudentDataManagement::getUrl().'"', $html);
+        $this->assertStringContainsString('href="'.EntranceDataPage::getUrl().'"', $html);
+        $this->assertStringContainsString('href="'.CrossEnroleeGradeEncoding::getUrl().'"', $html);
+    }
+
+    public function test_registrar_staff_see_every_registrar_page(): void
+    {
+        $this->actingAs($this->userWithRole('registrar'));
+        $html = $this->get(EnrollmentResource::getUrl('index'))->assertOk()->getContent();
+        $registrar = $this->sidebarGroups($html)['Registrar'];
+
+        foreach (['Curriculum', 'Grades', 'Old Student Data Mgmt', 'Entrance Data', 'Transferee Info Maintenance', 'Cross-Enrolee Grade Encoding',
+            'Subject Units Creditation', 'Second Course Info Mgmt', 'Residency Status', 'Student Course Evaluation', 'Top Students'] as $page) {
+            $this->assertContains($page, $registrar);
+        }
+        $this->assertSame(['Schools Accredited'], array_slice($registrar, array_search('Subject Accreditation', $registrar, true) + 1, 1));
+        $this->assertSame(['Multiple Remarks Encoding'], array_slice($registrar, array_search('TOR Encoding', $registrar, true) + 1, 1));
+        $this->assertSame(['Confirm Enrollment and Print Reg Form'], array_slice($registrar, array_search('ID Validation', $registrar, true) + 1, 1));
+        $graduates = array_search('Graduates', $registrar, true);
+        $this->assertSame(['Graduates Management', 'Candidates for Graduation', 'Search Records'], array_slice($registrar, $graduates + 1, 3));
+        $this->assertSame(['Message System', 'Enrollment List', 'Enrollment Reports', 'Certificate of Enrolment and Billing (CHED)', 'TESDA Reports',
+            'Promotional Report', 'Records of Candidate for Graduation', 'Official Transcript of Records of Candidate for Graduation',
+            'Official Transcript of Records', 'List of Students Per Grades Status', 'Grade Encoding Status', 'Students Info from GSPIS', 'Issued documents'],
+            array_slice($registrar, array_search('Reports', $registrar, true) + 1, 13));
+        $this->assertSame(['Admission Requirements', 'Student Admission', 'Copy Requirements', 'Admission Requirements Report'],
+            array_slice($registrar, array_search('Admission Requirements', $registrar, true) + 1, 4));
     }
 }

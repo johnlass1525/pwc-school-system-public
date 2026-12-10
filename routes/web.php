@@ -64,6 +64,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('checklist/{student}', [DocumentController::class, 'checklist'])->name('checklist');
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
+    Route::get('subject-list', [DocumentController::class, 'subjectList'])->name('subject-list');
     Route::get('enrollment-report/{token}', [EnrollmentReportController::class, 'show'])->whereUuid('token')->name('enrollment-report');
     Route::get('employee-201/{employee}', [EmployeeDocumentController::class, 'show'])->withTrashed()->name('employee-201');
     Route::get('employee-201-batch', [EmployeeDocumentController::class, 'batch'])->name('employee-201-batch');

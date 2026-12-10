@@ -29,7 +29,7 @@ class GradeLevelResource extends Resource
 
     protected static ?string $model = GradeLevel::class;
 
-    protected static ?string $navigationLabel = 'Grade levels & subjects';
+    protected static ?string $navigationLabel = 'Grade/Year levels';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
 

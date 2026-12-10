@@ -13,12 +13,23 @@ use Filament\Support\Icons\Heroicon;
  */
 final class SidebarSection
 {
-    /** @var array<string, array{group: string, icon: Heroicon, sort: int}> dropdown label => its menu, icon and place */
+    /**
+     * @var array<string, array{group: string, icon: Heroicon, sort: int, label?: string}> dropdown label (or a key, with
+     *                                                                                     its shown label) => its menu, icon and place
+     */
     public const SECTIONS = [
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
-        'Grades' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedAcademicCap, 'sort' => 20],
-        'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 90],
+        // Registrar: in the old system's REGISTRAR MANAGEMENT order (RegistrarMenu adds its single pages in between).
+        'Curriculum' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedBookOpen, 'sort' => 10],
+        'Subject Accreditation' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedBuildingLibrary, 'sort' => 20],
+        'Grades' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedAcademicCap, 'sort' => 30],
+        'TOR Encoding' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedDocumentText, 'sort' => 60],
+        'ID Validation' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedIdentification, 'sort' => 130],
+        'Graduates' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedAcademicCap, 'sort' => 140],
+        'Registrar Reports' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 150, 'label' => 'Reports'],
+        'Admission Requirements' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedClipboardDocumentCheck, 'sort' => 160],
+        'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 190],
         'Class Programs' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedCalendarDays, 'sort' => 65],
         'Faculty' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 70],
         'Advising & Scheduling' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserPlus, 'sort' => 75],
@@ -35,7 +46,7 @@ final class SidebarSection
     {
         $section = self::SECTIONS[$label];
 
-        return NavigationItem::make($label)
+        return NavigationItem::make($section['label'] ?? $label)
             ->group($section['group'])
             ->icon($section['icon'])
             ->extraAttributes(['data-sidebar-section' => str($label)->slug()->value()])

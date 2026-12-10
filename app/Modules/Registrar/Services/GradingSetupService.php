@@ -14,7 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Grading setup per school year and department (Registrar setup > School Years > Grading): grading periods and their
- * weights, passing and lowest grade, and for college how grades are entered and the percentage conversion table.
+ * weights, passing and lowest grade. College grades are entered as 1.00-5.00; Senior High and Basic Education as
+ * percentages.
  * A school year without its own setup uses the latest earlier one, else the defaults in config/grading.php.
  *
  * @phpstan-type Rules array{periods: array<string, string>, weights: array<string, float>, entry: string, passing: float, lowest: float, conversion: array<int, array{min: float, grade: float}>}
@@ -60,7 +61,8 @@ class GradingSetupService
         $usesPoints = $department->usesPointScale();
         $label = $department->getLabel();
         $periods = $this->periods($data['periods'] ?? [], $label);
-        $entry = $usesPoints && ($data['entry'] ?? null) === GradingSetup::ENTRY_POINTS ? GradingSetup::ENTRY_POINTS : GradingSetup::ENTRY_PERCENTAGE;
+        // College grades are entered as 1.00-5.00; Senior High and Basic Education as percentages (100 base).
+        $entry = $usesPoints ? GradingSetup::ENTRY_POINTS : GradingSetup::ENTRY_PERCENTAGE;
         $lowest = (float) ($data['lowest'] ?? config('grading.percentage_min'));
         $passing = $usesPoints ? null : (float) ($data['passing'] ?? 0);
 
@@ -70,23 +72,22 @@ class GradingSetupService
         if (! $usesPoints && ($passing <= $lowest || $passing > 100)) {
             $this->fail("{$label}: the passing grade must be above the lowest grade ({$lowest}) and at most 100.");
         }
-        $conversion = $usesPoints && $entry === GradingSetup::ENTRY_PERCENTAGE ? $this->conversion($data['conversion'] ?? [], $label, $lowest) : null;
 
         if ($this->hasGrades($year, $department)) {
             $current = $this->rules($department, $year->id);
             if (array_keys($current['periods']) !== array_column($periods, 'key') || $current['entry'] !== $entry) {
-                $this->fail("{$label}: grades are already encoded in {$year->name}, so the grading periods and how grades are entered can't change. Weights, the passing grade and the conversion table can.");
+                $this->fail("{$label}: grades are already encoded in {$year->name}, so the grading periods and how grades are entered can't change. Weights and the passing grade can.");
             }
         }
 
-        return DB::transaction(function () use ($year, $department, $periods, $entry, $passing, $lowest, $conversion) {
+        return DB::transaction(function () use ($year, $department, $periods, $entry, $passing, $lowest) {
             GradingSetup::query()->updateOrCreate(
                 ['school_year_id' => $year->id, 'department' => $department],
-                ['periods' => $periods, 'entry' => $entry, 'passing' => $passing, 'lowest' => $lowest, 'conversion' => $conversion],
+                ['periods' => $periods, 'entry' => $entry, 'passing' => $passing, 'lowest' => $lowest, 'conversion' => null],
             );
             $this->cache = [];
 
-            // Final grades of the school year follow the new weights, passing grade and conversion (audited).
+            // Final grades of the school year follow the new weights and passing grade (audited).
             $grading = app(GradingService::class);
             $subjects = EnrollmentSubject::query()
                 ->whereHas('enrollment', fn (Builder $q) => $this->inYear($q, $year, $department))
@@ -130,7 +131,7 @@ class GradingSetupService
         return [
             'periods' => $config['periods'],
             'weights' => array_map(fn () => 1.0, $config['periods']),
-            'entry' => $usesPoints ? ($config['entry'] ?? GradingSetup::ENTRY_POINTS) : GradingSetup::ENTRY_PERCENTAGE,
+            'entry' => $usesPoints ? GradingSetup::ENTRY_POINTS : GradingSetup::ENTRY_PERCENTAGE,
             'passing' => (float) $config['passing'],
             'lowest' => (float) config('grading.percentage_min'),
             'conversion' => collect(config('grading.conversion', []))
@@ -147,7 +148,7 @@ class GradingSetupService
         return [
             'periods' => $periods->pluck('label', 'key')->all(),
             'weights' => $periods->mapWithKeys(fn (array $p) => [$p['key'] => (float) ($p['weight'] ?? 1)])->all(),
-            'entry' => $usesPoints ? $setup->entry : GradingSetup::ENTRY_PERCENTAGE,
+            'entry' => $usesPoints ? GradingSetup::ENTRY_POINTS : GradingSetup::ENTRY_PERCENTAGE,
             // Points: the passing point grade stays the school's (3.00); the conversion decides the grade.
             'passing' => $usesPoints ? (float) $department->grading()['passing'] : (float) $setup->passing,
             'lowest' => (float) ($setup->lowest ?? config('grading.percentage_min')),
@@ -186,46 +187,6 @@ class GradingSetupService
         }
 
         return array_values($periods);
-    }
-
-    /**
-     * College conversion table: from percentage => grade, highest first. A higher percentage can't get a lower
-     * grade, and at least one row must pass. Below the lowest row is 5.00.
-     *
-     * @param  array<int, array<string, mixed>>  $rows
-     * @return array<int, array{min: float, grade: float}>
-     */
-    private function conversion(array $rows, string $department, float $lowest): array
-    {
-        $scale = array_map('floatval', config('grading.points_scale'));
-        $passing = (float) Department::College->grading()['passing'];
-        $table = collect($rows)
-            ->filter(fn ($r) => filled($r['min'] ?? null) || filled($r['grade'] ?? null))
-            ->map(fn ($r) => ['min' => round((float) ($r['min'] ?? 0), 2), 'grade' => round((float) ($r['grade'] ?? 0), 2)])
-            ->sortByDesc('min')->values();
-
-        if ($table->count() < 2) {
-            $this->fail("{$department}: the conversion table needs at least two rows.");
-        }
-        if ($table->pluck('min')->unique()->count() !== $table->count()) {
-            $this->fail("{$department}: each conversion row needs a different percentage.");
-        }
-        foreach ($table as $i => $row) {
-            if ($row['min'] < $lowest || $row['min'] > 100) {
-                $this->fail("{$department}: conversion percentages must be from the lowest grade ({$lowest}) to 100.");
-            }
-            if (! in_array($row['grade'], $scale, true)) {
-                $this->fail("{$department}: a converted grade must be one of ".implode(', ', array_map(fn ($s) => number_format($s, 2), $scale)).'.');
-            }
-            if ($i > 0 && $row['grade'] < $table[$i - 1]['grade']) {
-                $this->fail("{$department}: {$row['min']}% can't get a better grade than {$table[$i - 1]['min']}%.");
-            }
-        }
-        if (! $table->contains(fn ($r) => $r['grade'] <= $passing)) {
-            $this->fail("{$department}: at least one conversion row must be a passing grade (".number_format($passing, 2).' or better).');
-        }
-
-        return $table->all();
     }
 
     private function inYear(Builder $enrollments, SchoolYear $year, Department $department): Builder

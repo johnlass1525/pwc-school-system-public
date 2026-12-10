@@ -372,7 +372,7 @@ class EnrollmentService
 
     /**
      * Pre-Nursery to Grade 10: the curriculum given, the student's own one for the department, or the department's
-     * newest open one. Null (the grade level's list on Grade levels & subjects) when there is none, or when it has no
+     * newest open one. Null (the grade level's list on Grade/Year levels) when there is none, or when it has no
      * subjects for the grade level.
      *
      * @throws ValidationException

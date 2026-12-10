@@ -2,16 +2,20 @@
 
 namespace App\Modules\Registrar\Services;
 
-use App\Support\SchoolTheme;
 use App\Models\User;
+use App\Modules\HR\Models\Employee;
+use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Section;
+use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Models\Student;
+use App\Support\SchoolTheme;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Support\Facades\DB;
@@ -88,9 +92,30 @@ class DocumentService
         return $this->pdf('registrar::pdf.prospectus', app(ProspectusService::class)->build($curriculum));
     }
 
-    public function facultyLoadPdf(\App\Modules\HR\Models\Employee $employee, ?Term $term): DomPdf
+    public function facultyLoadPdf(Employee $employee, ?Term $term): DomPdf
     {
         return $this->pdf('registrar::pdf.faculty-load', app(FacultyLoadService::class)->report($employee, $term));
+    }
+
+    /** Subject Maintenance's printed list, filtered like the page (department, code letters, code or name). */
+    public function subjectListPdf(?string $department, ?string $from, ?string $to, ?string $search): DomPdf
+    {
+        $department = $department ? Department::tryFrom($department) : null;
+        $search = trim((string) $search);
+        $subjects = SubjectResource::codeStartsBetween(
+            Subject::query()->with('encoder'), $from, $to)
+            ->when($department, fn ($q) => $q->where('department', $department))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")))
+            ->orderBy('code')->get();
+
+        return $this->pdf('registrar::pdf.subject-list', [
+            'subjects' => $subjects,
+            'filters' => array_values(array_filter([
+                $department?->getLabel(),
+                $from || $to ? 'Code starts with '.($from ?: $to).($to && $to !== $from ? " to {$to}" : '') : null,
+                $search !== '' ? "Code or name: {$search}" : null,
+            ])),
+        ])->setPaper(config('school.paper', 'letter'), 'landscape');
     }
 
     public function checklistPdf(Student $student): DomPdf

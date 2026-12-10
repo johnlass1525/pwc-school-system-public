@@ -16,7 +16,7 @@ class EnrollmentSubject extends Model implements AuditableContract
 
     protected $fillable = [
         'enrollment_id', 'subject_id', 'section_id', 'term', 'part', 'final_grade', 'final_percentage', 'remark', 'prerequisite_override',
-        'dropped_on', 'drop_reason', 'hide_on_records',
+        'dropped_on', 'drop_reason', 'hide_on_records', 'taken_at', 'taken_code', 'taken_title', 'credit_earned', 'is_internship',
     ];
 
     protected function casts(): array
@@ -28,6 +28,8 @@ class EnrollmentSubject extends Model implements AuditableContract
             'term' => SubjectTerm::class,
             'dropped_on' => 'date',
             'hide_on_records' => 'boolean',
+            'credit_earned' => 'decimal:1',
+            'is_internship' => 'boolean',
         ];
     }
 
@@ -48,6 +50,12 @@ class EnrollmentSubject extends Model implements AuditableContract
             'lab' => (float) $this->subject->lab_units,
             default => (float) $this->subject->units,
         };
+    }
+
+    /** Units credited when passed: the credit earned set for a cross-enrolled subject, else the units enrolled. */
+    public function unitsCredited(): float
+    {
+        return $this->credit_earned !== null ? (float) $this->credit_earned : $this->unitsEnrolled();
     }
 
     public function enrollment(): BelongsTo

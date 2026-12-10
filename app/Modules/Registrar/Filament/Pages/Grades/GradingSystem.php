@@ -4,7 +4,6 @@ namespace App\Modules\Registrar\Filament\Pages\Grades;
 
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Actions\GradingSetupAction;
-use App\Modules\Registrar\Models\GradingSetup;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Services\GradingSetupService;
 use Filament\Forms\Components\Select;
@@ -85,7 +84,6 @@ class GradingSystem extends GradesPage
             'points' => $d->usesPointScale(),
             'own' => $service->hasOwnSetup($year, $d),
             'rules' => $service->rules($d, $year->id),
-            'entersPercentage' => $d->usesPointScale() && $service->rules($d, $year->id)['entry'] === GradingSetup::ENTRY_PERCENTAGE,
         ])->all();
     }
 }

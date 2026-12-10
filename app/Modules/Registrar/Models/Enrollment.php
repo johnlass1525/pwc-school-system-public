@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Models\User;
 use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
@@ -23,16 +24,26 @@ class Enrollment extends Model implements AuditableContract
 
     protected $fillable = [
         'student_id', 'term_id', 'grade_level_id', 'program_id', 'curriculum_id', 'section_id', 'load_type', 'max_units', 'status', 'enrolled_at', 'remarks',
+        'is_old_record',
+        'id_validated_at', 'id_validated_by',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => EnrollmentStatus::class,
+            'is_old_record' => 'boolean',
             'load_type' => LoadType::class,
             'max_units' => 'decimal:1',
             'enrolled_at' => 'datetime',
+            'id_validated_at' => 'datetime',
         ];
+    }
+
+    /** Who confirmed the enrollment and validated the student's ID (Registrar > ID Validation). */
+    public function idValidator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_validated_by');
     }
 
     public function student(): BelongsTo

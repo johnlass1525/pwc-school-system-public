@@ -3,10 +3,16 @@
 namespace App\Modules\Students\Models;
 
 use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\DocumentIssuance;
 use App\Modules\Registrar\Models\Enrollment;
+use App\Modules\Registrar\Models\EntranceData;
 use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Graduation;
 use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\SubjectCreditation;
 use App\Modules\Registrar\Models\Term;
+use App\Modules\Registrar\Models\TranscriptRemark;
+use App\Modules\Registrar\Models\TransfereeInfo;
 use App\Modules\Students\Enums\EntryStatus;
 use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\Sex;
@@ -20,6 +26,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use OwenIt\Auditing\Auditable;
@@ -123,6 +130,42 @@ class Student extends Authenticatable implements AuditableContract
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    /** Courses / strands the student graduated from (Registrar > Graduates). */
+    public function graduations(): HasMany
+    {
+        return $this->hasMany(Graduation::class);
+    }
+
+    /** Schools attended, admission date, documents presented and Form 17 data (Registrar > Entrance Data). */
+    public function entranceData(): HasOne
+    {
+        return $this->hasOne(EntranceData::class);
+    }
+
+    /** Transfer details of a transferee (Registrar > Transferee Info Maintenance). */
+    public function transfereeInfo(): HasOne
+    {
+        return $this->hasOne(TransfereeInfo::class);
+    }
+
+    /** Curriculum subjects credited from studies elsewhere (Registrar > Subject Units Creditation). */
+    public function subjectCreditations(): HasMany
+    {
+        return $this->hasMany(SubjectCreditation::class);
+    }
+
+    /** Remarks printed on the transcript of records (Registrar > TOR Encoding > Multiple Remarks Encoding). */
+    public function transcriptRemark(): HasOne
+    {
+        return $this->hasOne(TranscriptRemark::class);
+    }
+
+    /** Documents issued to the student (transcripts, certificates). */
+    public function documentIssuances(): HasMany
+    {
+        return $this->hasMany(DocumentIssuance::class);
     }
 
     /** Senior High strand or College program (Registrar). */
