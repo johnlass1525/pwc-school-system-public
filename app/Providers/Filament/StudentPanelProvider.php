@@ -14,14 +14,18 @@ use function Filament\Support\original_request;
 
 class StudentPanelProvider extends SchoolPanelProvider
 {
+    protected const PORTAL = 'student';
+
+    protected const PORTAL_NAME = 'Student Portal';
+
     public function panel(Panel $panel): Panel
     {
         return $this->schoolPanel($panel)
-            ->id('student')
-            ->path('student')
-            ->authGuard('student')
-            ->homeUrl(fn (): string => route('student-portal.home'))
-            ->brandName(fn (): string => 'Student Portal · '.app(SchoolTheme::class)->name())
+            ->id(static::PORTAL)
+            ->path(static::PORTAL)
+            ->authGuard(static::PORTAL)
+            ->homeUrl(fn (): string => route(static::PORTAL.'-portal.home'))
+            ->brandName(fn (): string => static::PORTAL_NAME.' · '.app(SchoolTheme::class)->name())
             ->globalSearch(false)
             ->userMenu(false)
             ->navigationGroups([
@@ -29,8 +33,14 @@ class StudentPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make(StudentPortalPage::PERFORMANCE),
             ])
             ->navigationItems(array_map($this->navigationItem(...), StudentPortalPage::cases(), array_keys(StudentPortalPage::cases())))
-            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn (): View => view('students::portal.sign-out'))
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn (): View => view('students::portal.sign-out', ['portalRoute' => static::PORTAL.'-portal']))
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('students::portal.styles'));
+    }
+
+    /** @return array<string, int> */
+    protected function navigationParameters(): array
+    {
+        return [];
     }
 
     private function navigationItem(StudentPortalPage $page, int $sort): NavigationItem
@@ -44,14 +54,14 @@ class StudentPanelProvider extends SchoolPanelProvider
                     'enrollment' => $request->integer('enrollment'),
                 ]) : [];
 
-                return route('student-portal.page', ['screen' => $page->value, ...$selection]);
+                return route(static::PORTAL.'-portal.page', ['screen' => $page->value, ...$this->navigationParameters(), ...$selection]);
             })
             ->isActiveWhen(function () use ($page): bool {
                 $request = original_request();
 
-                return $request->routeIs('student-portal.home')
+                return $request->routeIs(static::PORTAL.'-portal.home')
                     ? $page === StudentPortalPage::Enrollment
-                    : $request->routeIs('student-portal.page') && in_array($request->route('screen'), [$page, $page->value], true);
+                    : $request->routeIs(static::PORTAL.'-portal.page') && in_array($request->route('screen'), [$page, $page->value], true);
             });
     }
 }

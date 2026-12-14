@@ -17,6 +17,7 @@ use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
 use App\Modules\Registrar\Http\Controllers\SchoolFormController;
 use App\Modules\Students\Enums\StudentPortalPage;
+use App\Modules\Students\Http\Controllers\ParentPortalController;
 use App\Modules\Students\Http\Controllers\StudentPortalController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,22 @@ Route::prefix('student')->name('student-portal.')
         Route::post('setup', 'completeSetup')->middleware('throttle:10,1,student-portal-setup')->name('complete-setup');
 
         Route::middleware(['auth:student', 'auth.session'])->group(function () {
+            Route::get('/', 'show')->name('home');
+            Route::post('logout', 'logout')->name('logout');
+            Route::get('{screen}', 'show')->whereIn('screen', array_column(StudentPortalPage::cases(), 'value'))->name('page');
+        });
+    });
+
+Route::prefix('parent')->name('parent-portal.')
+    ->middleware(['panel:parent', 'cache.headers:private;no_store'])->controller(ParentPortalController::class)->group(function () {
+        Route::get('login', 'login')->name('login');
+        Route::post('login', 'authenticate')->middleware('throttle:10,1,parent-portal-login')->name('authenticate');
+        Route::get('setup/link/{guardian}/{token}', 'verifySetupLink')->whereNumber('guardian')->where('token', '[A-Za-z0-9]{48}')
+            ->middleware('throttle:20,1,parent-portal-setup-link')->name('setup-link');
+        Route::get('setup', 'setup')->name('setup');
+        Route::post('setup', 'completeSetup')->middleware('throttle:10,1,parent-portal-setup')->name('complete-setup');
+
+        Route::middleware(['auth:parent', 'auth.session'])->group(function () {
             Route::get('/', 'show')->name('home');
             Route::post('logout', 'logout')->name('logout');
             Route::get('{screen}', 'show')->whereIn('screen', array_column(StudentPortalPage::cases(), 'value'))->name('page');

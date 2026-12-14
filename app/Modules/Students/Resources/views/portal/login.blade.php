@@ -1,12 +1,14 @@
 @extends('students::portal.auth-layout')
 
-@section('heading', 'Student sign in')
+@php($isParentPortal = $isParentPortal ?? false)
+
+@section('heading', $isParentPortal ? 'Parent sign in' : 'Student sign in')
 
 @section('content')
     @if ($errors->any())
         <p class="portal-error" role="alert">{{ $errors->first() }}</p>
     @endif
-    <form class="pwc-student-auth-form" method="post" action="{{ route('student-portal.authenticate') }}">
+    <form class="pwc-student-auth-form" method="post" action="{{ route($isParentPortal ? 'parent-portal.authenticate' : 'student-portal.authenticate') }}">
         @csrf
         <div>
             <label for="username">Username</label>
@@ -22,5 +24,9 @@
         </div>
         <x-filament::button type="submit">Sign in</x-filament::button>
     </form>
-    <p class="portal-meta">For your first sign-in, open your private setup link and use your student ID in both fields. After a password reset, use your current username and the temporary password from the school.</p>
+    @if ($isParentPortal)
+        <p class="portal-meta">Use the private setup link from the school to choose your password before your first sign-in.</p>
+    @else
+        <p class="portal-meta">For your first sign-in, open your private setup link and use your student ID in both fields. After a password reset, use your current username and the temporary password from the school.</p>
+    @endif
 @endsection

@@ -41,6 +41,55 @@ class StudentPortalService
     ) {}
 
     /**
+     * @param  array<string, mixed>  $selection
+     * @return array<string, mixed>
+     */
+    public function viewData(StudentPortalPage $screen, Student $student, array $selection): array
+    {
+        $enrollments = $student->enrollments()->with(['term.schoolYear', 'section', 'program', 'gradeLevel'])
+            ->get()->sortByDesc(fn (Enrollment $enrollment): array => [$enrollment->term->schoolYear->starts_on->timestamp, $enrollment->term_id])
+            ->values();
+        $enrollment = $this->selectedEnrollment($selection, $enrollments);
+
+        return [
+            'student' => $student,
+            'screen' => $screen,
+            'enrollments' => $enrollments,
+            'enrollment' => $enrollment,
+            ...$this->data($screen, $student, $enrollments, $enrollment),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $selection
+     * @param  Collection<int, Enrollment>  $enrollments
+     */
+    private function selectedEnrollment(array $selection, Collection $enrollments): ?Enrollment
+    {
+        $schoolYear = $selection['school_year'] ?? null;
+        $semester = $selection['semester'] ?? null;
+        if ($schoolYear !== null || $semester !== null) {
+            $schoolYearId = filter_var($schoolYear, FILTER_VALIDATE_INT);
+            $semesterId = filter_var($semester, FILTER_VALIDATE_INT);
+            $enrollment = $enrollments->first(fn (Enrollment $record): bool => ($schoolYear === null || $record->term->school_year_id === $schoolYearId)
+                && ($semester === null || $record->term_id === $semesterId));
+            abort_if($enrollment === null, 404);
+
+            return $enrollment;
+        }
+
+        $selectedEnrollment = $selection['enrollment'] ?? null;
+        if ($selectedEnrollment === null) {
+            return $enrollments->first();
+        }
+
+        $enrollment = $enrollments->firstWhere('id', filter_var($selectedEnrollment, FILTER_VALIDATE_INT) ?: 0);
+        abort_if($enrollment === null, 404);
+
+        return $enrollment;
+    }
+
+    /**
      * @param  Collection<int, Enrollment>  $enrollments
      * @return array<string, mixed>
      */

@@ -5,6 +5,7 @@ namespace Tests\Feature\Accounts;
 use App\Filament\Auth\Login;
 use App\Models\User;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
+use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\Resources\Users\Pages\CreateUser;
 use App\Modules\Accounts\Filament\Resources\Users\Pages\EditUser;
@@ -208,7 +209,7 @@ class UserAccountsTest extends TestCase
         $labels = [
             'user-management' => [
                 'User Accounts', 'Profile', 'Login Activity', 'Assign RFID to Login ID',
-                'Fingerprint Enrollment', 'Fingerprint Bypass', 'Student Password',
+                'Fingerprint Enrollment', 'Fingerprint Bypass', 'Student Password', 'Parent Accounts',
             ],
             'set-parameters' => [
                 'Set System Dates', 'Set System Color Scheme', 'Set Birthday Message', 'Lock Curriculum', 'Lock Fees',
@@ -239,7 +240,7 @@ class UserAccountsTest extends TestCase
             EmployeeResource::getUrl('profile'), LoginActivity::getUrl(), SchoolYearResource::getUrl(),
             RoomResource::getUrl(), AddSubjects::getUrl(), OverrideStudentLoad::getUrl(),
             BiometricEnrollmentPage::getUrl(['screen' => 'rfid']), BiometricEnrollmentPage::getUrl(), SystemColorScheme::getUrl(),
-            BiometricEnrollmentPage::getUrl(['screen' => 'bypass']),
+            BiometricEnrollmentPage::getUrl(['screen' => 'bypass']), ParentAccounts::getUrl(),
         ] as $url) {
             $this->assertCount(1, $sidebar->query($group.'//a[@href="'.$url.'"]'));
         }

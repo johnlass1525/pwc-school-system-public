@@ -7,20 +7,37 @@ use Database\Factories\Students\GuardianFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 #[UsePolicy(GuardianPolicy::class)]
-class Guardian extends Model implements AuditableContract
+class Guardian extends Authenticatable implements AuditableContract
 {
     use Auditable, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'last_name', 'first_name', 'middle_name', 'contact_no', 'email', 'address', 'occupation',
     ];
+
+    protected $hidden = ['portal_password', 'portal_setup_token_hash'];
+
+    protected array $auditExclude = ['portal_password', 'portal_setup_token_hash'];
+
+    protected $authPasswordName = 'portal_password';
+
+    protected $rememberTokenName = '';
+
+    protected function casts(): array
+    {
+        return [
+            'portal_password' => 'hashed',
+            'portal_enabled' => 'boolean',
+            'portal_setup_expires_at' => 'datetime',
+        ];
+    }
 
     protected static function newFactory(): GuardianFactory
     {
@@ -33,6 +50,11 @@ class Guardian extends Model implements AuditableContract
             ->using(GuardianStudent::class)
             ->withPivot(['relationship', 'is_primary'])
             ->withTimestamps();
+    }
+
+    public function portalStudents(): BelongsToMany
+    {
+        return $this->students()->active();
     }
 
     protected function fullName(): Attribute

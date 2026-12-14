@@ -2,7 +2,6 @@
 
 namespace App\Modules\Students\Http\Controllers;
 
-use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Students\Enums\StudentPortalPage;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
@@ -10,7 +9,6 @@ use App\Modules\Students\Services\StudentPortalAccounts;
 use App\Modules\Students\Services\StudentPortalService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -166,44 +164,10 @@ class StudentPortalController
             return $this->logout($request);
         }
 
-        $enrollments = $student->enrollments()->with(['term.schoolYear', 'section', 'program', 'gradeLevel'])
-            ->get()->sortByDesc(fn (Enrollment $enrollment): array => [$enrollment->term->schoolYear->starts_on->timestamp, $enrollment->term_id])
-            ->values();
-        $enrollment = $this->selectedEnrollment($request, $enrollments);
-
         return view('students::portal.index', [
-            'student' => $student,
-            'screen' => $screen,
-            'enrollments' => $enrollments,
-            'enrollment' => $enrollment,
-            ...$portal->data($screen, $student, $enrollments, $enrollment),
+            'portalRoute' => 'student-portal',
+            ...$portal->viewData($screen, $student, $request->query()),
         ]);
-    }
-
-    /** @param Collection<int, Enrollment> $enrollments */
-    private function selectedEnrollment(Request $request, Collection $enrollments): ?Enrollment
-    {
-        $schoolYear = $request->query('school_year');
-        $semester = $request->query('semester');
-        if ($schoolYear !== null || $semester !== null) {
-            $schoolYearId = filter_var($schoolYear, FILTER_VALIDATE_INT);
-            $semesterId = filter_var($semester, FILTER_VALIDATE_INT);
-            $enrollment = $enrollments->first(fn (Enrollment $record): bool => ($schoolYear === null || $record->term->school_year_id === $schoolYearId)
-                && ($semester === null || $record->term_id === $semesterId));
-            abort_if($enrollment === null, 404);
-
-            return $enrollment;
-        }
-
-        $selection = $request->query('enrollment');
-        if ($selection === null) {
-            return $enrollments->first();
-        }
-
-        $enrollment = $enrollments->firstWhere('id', filter_var($selection, FILTER_VALIDATE_INT) ?: 0);
-        abort_if($enrollment === null, 404);
-
-        return $enrollment;
     }
 
     public function logout(Request $request): RedirectResponse

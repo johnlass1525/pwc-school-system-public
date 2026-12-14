@@ -23,6 +23,7 @@ use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
 use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResource;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
 use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
@@ -324,6 +325,7 @@ final class PageAccess
 
         'accounts.users' => ['User accounts', SystemAdministrationMenu::GROUP, UserResource::class, ['accounts.manage']],
         'accounts.student_password' => ['Student Password', SystemAdministrationMenu::GROUP, StudentPassword::class, []],
+        'accounts.parent_accounts' => ['Parent Accounts', SystemAdministrationMenu::GROUP, ParentAccounts::class, []],
         'accounts.personnel_profile' => ['Profile', SystemAdministrationMenu::GROUP, CreatePersonnelProfile::class, ['hr.view', 'hr.manage']],
         'hr.fingerprint_bypass' => ['Fingerprint Bypass', SystemAdministrationMenu::GROUP, BiometricEnrollmentPage::class, ['hr.view', 'hr.manage']],
         'accounts.branding' => ['Set System Color Scheme', SystemAdministrationMenu::GROUP, SystemColorScheme::class, ['accounts.branding']],

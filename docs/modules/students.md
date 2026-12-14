@@ -61,7 +61,7 @@ students.update, Create Old Student students.create).
 ## Student Portal
 
 - Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields at `/student/login` and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
-- **Student/Parent** on the shared sign-in card opens this portal. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
+- **Student** on the shared sign-in card opens this portal. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
 - Students may use any characters in an available username. Sign-in is case-insensitive and Student Password displays the username as chosen. Personal passwords require at least six characters and are stored as hashes.
 - Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, issue a six-digit temporary password, or clear the retry count. The temporary password is stored encrypted for staff to view after reloading the page. It stays valid until the student sets new credentials or staff reset it and locks after five failed attempts. Student sign-in is separate from staff sign-in.
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.
@@ -69,6 +69,11 @@ students.update, Create Old Student students.create).
 - The portal is read-only. Enrollment-based pages have separate **School Year** and **Semester** selectors limited to the student's own enrollments. **Grading Per Exam Period** shows each period as soon as the Registrar verifies its sheet. The final grade and remark appear when all required periods are verified. The checklist uses verified and released results.
 - **Class Attendance** groups the student's recorded subject attendance by date in the selected semester, newest first. Separate meetings show their own status, and a day stays together when paging.
 - **Check List** shows the student's residency evaluation, with course and curriculum year, academic standing, units taken, and GWA for point-based programs. It groups curriculum subjects by year level and semester, shows required and credited units per group, and highlights passing, partial-credit, and failing results. The average uses the released final grades for the student's current academic department.
+
+## Parent Portal
+
+- **Parent** on the shared sign-in card opens the separate portal at /parent/login. Authorized staff issue a single-use, 48-hour setup link from **System Administration → User Management → Parent Accounts**. The parent sets a password, which is stored as a hash.
+- Parents see the same read-only enrollment, account, attendance and academic records as the Student Portal and can switch between active students linked to their guardian record. Grade visibility follows the same Registrar verification and release rules. Removing a guardian link removes visibility of that student immediately.
 
 ## Services
 - `StudentNumberService::next(?year)`

@@ -4,6 +4,7 @@ namespace App\Modules\Accounts\Filament;
 
 use App\Modules\Accounts\Enums\ParameterScreen;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
+use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
@@ -50,6 +51,7 @@ final class SystemAdministrationMenu
                     'Fingerprint Bypass' => BiometricEnrollmentPage::getUrl(['screen' => 'bypass']),
                 ] : []),
                 ...(StudentPassword::canAccess() ? ['Student Password' => StudentPassword::getUrl()] : []),
+                ...(ParentAccounts::canAccess() ? ['Parent Accounts' => ParentAccounts::getUrl()] : []),
             ]),
             self::section('Set Parameters', [
                 'Set System Dates' => SchoolYearResource::canAccess() ? SchoolYearResource::getUrl() : null,

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 
 return [
@@ -51,6 +52,10 @@ return [
             'driver' => 'session',
             'provider' => 'students',
         ],
+        'parent' => [
+            'driver' => 'session',
+            'provider' => 'parents',
+        ],
     ],
 
     /*
@@ -78,6 +83,10 @@ return [
         'students' => [
             'driver' => 'eloquent',
             'model' => Student::class,
+        ],
+        'parents' => [
+            'driver' => 'eloquent',
+            'model' => Guardian::class,
         ],
 
         // 'users' => [

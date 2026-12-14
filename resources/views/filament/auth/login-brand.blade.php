@@ -44,7 +44,7 @@
 
     .pwc-login-options {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: .25rem;
         margin: 1rem 0 1.25rem;
         padding: .25rem;
@@ -92,6 +92,10 @@
         .fi-simple-main { margin-block: .5rem; padding-block: 1.5rem !important; }
         .pwc-login-brand__seal { width: 4.75rem; height: 4.75rem; }
     }
+
+    @media (max-width: 420px) {
+        .pwc-login-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
 </style>
 
 <div class="pwc-login-brand">
@@ -102,7 +106,8 @@
 </div>
 
 @php($portalOptions = [
-    'student' => ['Student/Parent', route('student-portal.login')],
+    'student' => ['Student', route('student-portal.login')],
+    'parent' => ['Parent', route('parent-portal.login')],
     'faculty' => ['Faculty', route('filament.faculty.auth.login')],
     'admin' => ['Administration', route('filament.admin.auth.login')],
 ])

@@ -3,6 +3,7 @@
 namespace App\Modules\Accounts\Filament\Resources\Users;
 
 use App\Models\User;
+use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\SystemAdministrationMenu;
@@ -52,7 +53,8 @@ class UserResource extends Resource
     public static function registerNavigationItems(): void
     {
         if (static::canAccess() || CreatePersonnelProfile::canAccess() || BiometricEnrollmentPage::canAccess()
-            || SystemColorScheme::canAccess() || SetParameters::canAccess() || SystemAdministrationMenu::canAccessOverridePages()) {
+            || SystemColorScheme::canAccess() || SetParameters::canAccess() || ParentAccounts::canAccess()
+            || SystemAdministrationMenu::canAccessOverridePages()) {
             Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
         }
     }

@@ -14,6 +14,23 @@
             </header>
 
             <div class="fi-page-content">
+                @if (isset($linkedStudents) && $linkedStudents->count() > 1)
+                    <x-filament::section>
+                        <form class="portal-fields" action="{{ route($portalRoute.'.page', $screen->value) }}" method="get">
+                            <div>
+                                <label for="linked-student">Student</label>
+                                <x-filament::input.wrapper>
+                                    <x-filament::input.select name="student" id="linked-student">
+                                        @foreach ($linkedStudents as $linkedStudent)
+                                            <option value="{{ $linkedStudent->id }}" @selected($linkedStudent->is($student))>{{ $linkedStudent->full_name }} · {{ $linkedStudent->student_no }}</option>
+                                        @endforeach
+                                    </x-filament::input.select>
+                                </x-filament::input.wrapper>
+                            </div>
+                            <x-filament::button type="submit">View student</x-filament::button>
+                        </form>
+                    </x-filament::section>
+                @endif
                 @if ($screen === StudentPortalPage::Enrollment)
                     @include('filament.birthday-message', ['account' => $student])
                 @endif
@@ -28,8 +45,11 @@
                                 'label' => $record->term->type->getLabel(),
                             ])->values()->all())->all();
                         @endphp
-                        <form class="portal-fields" action="{{ route('student-portal.page', $screen->value) }}" method="get"
+                        <form class="portal-fields" action="{{ route($portalRoute.'.page', $screen->value) }}" method="get"
                             x-data="{ year: @js((string) $enrollment->term->school_year_id), semester: @js((string) $enrollment->term_id), semesters: @js($semesters) }">
+                            @isset($linkedStudents)
+                                <input type="hidden" name="student" value="{{ $student->id }}">
+                            @endisset
                             <div>
                                 <label for="school-year">School Year</label>
                                 <x-filament::input.wrapper>
@@ -56,7 +76,7 @@
                     @endif
 
                     @if ($screen->usesSelectedEnrollment() && ! $enrollment)
-                        <p class="portal-meta">You have no enrollment records yet.</p>
+                        <p class="portal-meta">{{ isset($linkedStudents) ? 'This student has no enrollment records yet.' : 'You have no enrollment records yet.' }}</p>
                     @else
                         @include('students::portal.records')
                     @endif

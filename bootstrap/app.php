@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(ApplySystemParameters::class);
         $middleware->redirectGuestsTo(fn (Request $request): string => match (true) {
+            $request->routeIs('parent-portal.*') => '/parent/login',
             $request->routeIs('student-portal.*') => '/student/login',
             $request->is('faculty', 'faculty/*') => '/faculty/login',
             default => '/admin/login',
