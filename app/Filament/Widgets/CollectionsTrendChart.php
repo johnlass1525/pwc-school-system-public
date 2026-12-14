@@ -20,7 +20,7 @@ class CollectionsTrendChart extends ChartWidget
 
     public static function canView(): bool
     {
-        return CollectionSummary::canAccess();
+        return AccountingStatsWidget::canSeeFigures() && CollectionSummary::canAccess();
     }
 
     protected function getFilters(): ?array

@@ -158,7 +158,7 @@ class FeeAdjustmentResource extends Resource
                     : '')
                 ->visible(fn (Get $get) => self::enrollment($get) !== null)
                 ->columnSpanFull(),
-            ToggleButtons::make('type')->options(AdjustmentType::class)->inline()->required()->live()->default(AdjustmentType::Discount->value)->columnSpanFull(),
+            ToggleButtons::make('type')->options(collect(AdjustmentType::manual())->mapWithKeys(fn (AdjustmentType $t) => [$t->value => $t->getLabel()])->all())->inline()->required()->live()->default(AdjustmentType::Discount->value)->columnSpanFull(),
             Select::make('educational_assistance_id')
                 ->label('Fee adjustment type')
                 ->placeholder('Select (or enter the percent below)')
@@ -234,7 +234,7 @@ class FeeAdjustmentResource extends Resource
                 TextColumn::make('adjuster.name')->label('By')->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('type')->options(AdjustmentType::class),
+                SelectFilter::make('type')->options(collect(AdjustmentType::manual())->mapWithKeys(fn (AdjustmentType $t) => [$t->value => $t->getLabel()])->all()),
                 TrashedFilter::make(),
             ])
             ->recordActions([
@@ -248,7 +248,8 @@ class FeeAdjustmentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->withoutGlobalScopes([SoftDeletingScope::class]);
+        // Old balances are kept on Receivables > Old Balances.
+        return parent::getEloquentQuery()->withoutGlobalScopes([SoftDeletingScope::class])->where('type', '!=', AdjustmentType::OldBalance->value);
     }
 
     public static function getPages(): array

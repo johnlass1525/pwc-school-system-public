@@ -181,6 +181,7 @@ final class PageAccess
         'fees.students_with_balances' => ['Receivables: Students with Balances', 'Fees & Assessment', Receivables\StudentsWithBalances::class, ['fees.view']],
         'fees.statements' => ['Receivables: Statements of Account', 'Fees & Assessment', Receivables\StatementsOfAccount::class, ['fees.view']],
         'fees.promissory_monitoring' => ['Receivables: Promissory Note Monitoring', 'Fees & Assessment', Receivables\PromissoryNoteMonitoring::class, ['fees.view']],
+        'fees.old_balances' => ['Receivables: Old Balances', 'Fees & Assessment', Receivables\OldBalances::class, ['fees.view']],
 
         'books.chart' => ['Chart of Accounts', 'Accounting', ChartAccountResource::class, ['books.view', 'books.manage']],
         'books.journal' => ['General Journal', 'Accounting', JournalEntryResource::class, ['books.view', 'books.manage']],

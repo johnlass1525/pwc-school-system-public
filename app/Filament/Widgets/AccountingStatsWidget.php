@@ -17,7 +17,8 @@ use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 /**
- * Collections and receivables at a glance (this school year); only the cards for pages the user can open:
+ * Collections and receivables at a glance (this school year), for administrators and accounting only; only the cards
+ * for pages the user can open:
  * collected today / this month / this school year, receivable balance and % collected, overdue, students not yet
  * assessed, promissory notes due.
  */
@@ -27,9 +28,19 @@ class AccountingStatsWidget extends StatsOverviewWidget
 
     protected ?string $heading = 'Collections & receivables';
 
+    /** Roles that see the money figures on the dashboard (collections, receivables): administrators and accounting. */
+    public const ROLES = ['super_admin', 'accountant'];
+
+    /** Collection and receivable figures are for administrators and accounting only (not cashiers or the school head). */
+    public static function canSeeFigures(): bool
+    {
+        return (bool) auth()->user()?->hasAnyRole(self::ROLES);
+    }
+
     public static function canView(): bool
     {
-        return DailyCashCollection::canAccess() || CollectionSummary::canAccess() || ReceivablesSummary::canAccess() || StudentsWithBalances::canAccess();
+        return self::canSeeFigures()
+            && (DailyCashCollection::canAccess() || CollectionSummary::canAccess() || ReceivablesSummary::canAccess() || StudentsWithBalances::canAccess());
     }
 
     protected function getColumns(): int

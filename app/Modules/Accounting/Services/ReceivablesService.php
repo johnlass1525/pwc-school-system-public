@@ -212,7 +212,7 @@ class ReceivablesService
             $rows = $rows->filter(fn (array $row) => $row['balance'] > 0);
         }
 
-        return $rows->sortBy(fn (array $row) => [mb_strtoupper($row['enrollment']->student->last_name ?? ''), mb_strtoupper($row['enrollment']->student->first_name ?? ''), $row['enrollment']->term_id])
+        return $rows->sortBy(fn (array $row) => [mb_strtoupper($row['enrollment']->student->last_name ?? ''), mb_strtoupper($row['enrollment']->student->first_name ?? ''), ...$row['enrollment']->term->sortKey()])
             ->values();
     }
 
@@ -279,7 +279,7 @@ class ReceivablesService
     public function oldAccounts(Enrollment $enrollment): float
     {
         return round((float) $this->accounts(['student_id' => $enrollment->student_id])
-            ->filter(fn (array $row) => $row['enrollment']->term_id < $enrollment->term_id)
+            ->filter(fn (array $row) => $row['enrollment']->term->sortKey() < $enrollment->term->sortKey())
             ->sum('balance'), 2);
     }
 

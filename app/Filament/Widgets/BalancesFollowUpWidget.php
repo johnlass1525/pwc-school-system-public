@@ -16,7 +16,7 @@ class BalancesFollowUpWidget extends Widget
 
     public static function canView(): bool
     {
-        return StudentsWithBalances::canAccess();
+        return AccountingStatsWidget::canSeeFigures() && StudentsWithBalances::canAccess();
     }
 
     /** @return array<string, mixed> */

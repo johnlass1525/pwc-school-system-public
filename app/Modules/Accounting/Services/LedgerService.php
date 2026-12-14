@@ -50,8 +50,9 @@ class LedgerService
     {
         return Enrollment::query()->with(['term.schoolYear', 'gradeLevel', 'program', 'assessment'])
             ->where('student_id', $student->id)
-            ->orderBy('term_id')->orderBy('id')
+            ->orderBy('id')
             ->get()
+            ->sortBy(fn (Enrollment $e) => [...$e->term->sortKey(), $e->id])->values()
             ->map(fn (Enrollment $e) => $this->account($e));
     }
 
@@ -80,7 +81,7 @@ class LedgerService
     /** Balance of the student's terms before the given term ("OLD ACCOUNTS"). */
     public function oldAccounts(Student $student, Term $term): float
     {
-        return round($this->accounts($student)->filter(fn ($a) => $a['enrollment']->term_id < $term->id)->sum('balance'), 2);
+        return round($this->accounts($student)->filter(fn ($a) => $a['enrollment']->term->sortKey() < $term->sortKey())->sum('balance'), 2);
     }
 
     /**

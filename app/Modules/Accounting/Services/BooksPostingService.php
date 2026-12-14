@@ -26,7 +26,8 @@ use RuntimeException;
  *   for the OR total; Cr Accounts Receivable - Students for payments on account and downpayments, Other School Fees
  *   and Sales for non-tuition items.
  * - **Fee adjustment** (dated adjusted on): discount / scholarship Dr Discounts / Scholarships Granted, Cr receivable;
- *   added charge Dr receivable, Cr Other Income; refund Dr receivable, Cr Cash on Hand.
+ *   added charge Dr receivable, Cr Other Income; refund Dr receivable, Cr Cash on Hand; old balance (carried over from
+ *   the old system, dated as of the cut-off) Dr receivable, Cr Retained Earnings.
  * A change (re-assessment, OR modification, cancelled OR, edited or deleted adjustment) reverses the entry, dated the
  * day of the change, and posts the corrected one. Changes are queued and posted once the database transaction commits.
  */
@@ -220,6 +221,7 @@ class BooksPostingService
             AdjustmentType::Scholarship => [['chart_account_id' => $this->account('scholarships_granted')], $receivable],
             AdjustmentType::Charge => [$receivable, ['chart_account_id' => $this->account('other_income')]],
             AdjustmentType::Refund => [$receivable, ['chart_account_id' => $this->account('cash_on_hand')]],
+            AdjustmentType::OldBalance => [$receivable, ['chart_account_id' => $this->account('retained_earnings')]],
         };
         $student = $adjustment->enrollment->student;
 

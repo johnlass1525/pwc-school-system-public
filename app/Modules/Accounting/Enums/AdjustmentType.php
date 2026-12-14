@@ -12,6 +12,8 @@ enum AdjustmentType: string implements HasColor, HasLabel
     case Scholarship = 'scholarship';
     case Charge = 'charge';
     case Refund = 'refund';
+    /** A balance carried over from the old system (Receivables > Old Balances), on an old-record term account. */
+    case OldBalance = 'old_balance';
 
     public function getLabel(): string
     {
@@ -20,6 +22,7 @@ enum AdjustmentType: string implements HasColor, HasLabel
             self::Scholarship => 'Scholarship / educational plan',
             self::Charge => 'Added charge',
             self::Refund => 'Refund',
+            self::OldBalance => 'Old balance (previous system)',
         };
     }
 
@@ -31,6 +34,12 @@ enum AdjustmentType: string implements HasColor, HasLabel
     public function isCredit(): bool
     {
         return in_array($this, [self::Discount, self::Scholarship], true);
+    }
+
+    /** @return list<self> the types entered on Fee Adjustments (old balances come from Receivables > Old Balances) */
+    public static function manual(): array
+    {
+        return [self::Discount, self::Scholarship, self::Charge, self::Refund];
     }
 
     /** Effect on the balance: -1 for credits, +1 for debits. */

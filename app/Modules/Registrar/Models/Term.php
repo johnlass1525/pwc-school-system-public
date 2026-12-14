@@ -49,6 +49,20 @@ class Term extends Model
         return static::current();
     }
 
+    /**
+     * Chronological order of terms (school year start, then full year / 1st / 2nd / summer); ids don't follow it when
+     * an old school year is added later (old grades, old balances).
+     *
+     * @return array{0: string, 1: int}
+     */
+    public function sortKey(): array
+    {
+        return [
+            $this->schoolYear?->starts_on?->toDateString() ?? (string) $this->schoolYear?->name,
+            (int) array_search($this->type, TermType::cases(), true),
+        ];
+    }
+
     public function schoolYear(): BelongsTo
     {
         return $this->belongsTo(SchoolYear::class);

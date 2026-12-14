@@ -44,11 +44,16 @@ class InstallmentService
             default => $assessment->installments()->orderBy('sequence')->get(),
         };
         $steps = $installments->map(fn (AssessmentInstallment $i) => ['label' => $i->label, 'due_on' => $i->due_on, 'amount' => (float) $i->amount])->all();
-        if ($steps === []) {
+        // An old balance (old-record term, nothing assessed) is due since the end of that term / school year.
+        $old = $account['enrollment']->is_old_record && $assessment === null;
+        if ($steps === [] && ! $old) {
             $steps[] = ['label' => 'Full payment', 'due_on' => null, 'amount' => (float) $account['assessed']];
         }
         if ($account['adjustments'] > 0) {
-            $steps[] = ['label' => 'Added charges', 'due_on' => null, 'amount' => (float) $account['adjustments']];
+            $term = $account['enrollment']->term;
+            $steps[] = $old
+                ? ['label' => 'Old balance', 'due_on' => $term?->ends_on ?? $term?->schoolYear?->ends_on, 'amount' => (float) $account['adjustments']]
+                : ['label' => 'Added charges', 'due_on' => null, 'amount' => (float) $account['adjustments']];
         }
 
         // What the student has paid, plus discounts given after the assessment, covers the installments in order.

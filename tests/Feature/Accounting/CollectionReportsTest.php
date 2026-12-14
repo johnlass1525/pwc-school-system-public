@@ -126,17 +126,22 @@ class CollectionReportsTest extends RegistrarTestCase
         Livewire::test(CollectionsTrendChart::class)->assertOk();
         Livewire::test(BalancesFollowUpWidget::class)->assertSee('Balances to follow up')->assertSee($this->abad->student->full_name);
 
-        // Cashiers: collection summary and OR register, no fee type or discounts report, no receivable total.
+        // Administrators see the dashboard figures too.
+        $this->actingAs($this->userWithRole('super_admin'));
+        $this->assertTrue(AccountingStatsWidget::canView() && CollectionsTrendChart::canView() && BalancesFollowUpWidget::canView());
+
+        // Cashiers: collection summary and OR register, no fee type or discounts report; no money figures on the dashboard.
         $this->actingAs($this->userWithRole('cashier'));
         $this->get(OrRegister::getUrl())->assertOk();
         $this->get(CollectionsByFeeType::getUrl())->assertForbidden();
         $this->get(route('collection-documents.discounts'))->assertForbidden();
-        Livewire::test(AccountingStatsWidget::class)->assertSee('Collected today')->assertSee('Overdue')->assertDontSee('Receivable balance');
 
-        // The registrar doesn't see collections on the dashboard.
-        $this->actingAs($this->userWithRole('registrar'));
-        $this->assertFalse(AccountingStatsWidget::canView());
-        $this->assertFalse(BalancesFollowUpWidget::canView());
+        // Only administrators and accounting see the dashboard's collection figures: not cashiers, the school head or the registrar.
+        foreach (['cashier', 'school_head', 'registrar'] as $role) {
+            $this->actingAs($this->userWithRole($role));
+            $this->assertFalse(AccountingStatsWidget::canView() || CollectionsTrendChart::canView() || BalancesFollowUpWidget::canView(), $role);
+            $this->get('/admin')->assertOk();
+        }
         $this->assertSame(4, Payment::query()->count());
     }
 }

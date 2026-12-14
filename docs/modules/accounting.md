@@ -189,6 +189,27 @@ school students" and the (Public) rows "Only public school students". On the Fee
 Senior High as "Grade 11 - Academics", "Grade 11 - Tech Pro", "Grade 12 - Academics", "Grade 12 - Tech Pro" (filter value
 "{level id}-{program id}"; choosing one also picks the strand); group headings and the subheading say the strand too.
 
+## Old balances (Fees & Assessment > Receivables > Old Balances, 2026-12-14)
+What students still owed in the old system, carried over once (`OldBalanceService`).
+- **Import from Excel** (.xlsx, .xls, CSV with a header row): Student No, School Year (2024-2025, "SY 2024-25" and
+  "2024" are read too), Semester (1st / 2nd / Summer or Midyear; blank = full school year), Year Level (optional; else
+  the student's last level), Amount, Description (optional). **Download template** gives the layout. Every row is
+  checked and previewed (unknown student, school year, semester, level, amount, repeated in the file, already has an
+  old balance for that term, or enrolled in that term in this system: then it is an added charge there); only rows
+  without an error are imported, as of the cut-off date (default: the day before the current school year starts).
+- **Add old balance**: one at a time, with the same checks.
+- Each is an `old_balance` fee adjustment (`AdjustmentType::OldBalance`) on an old-record term account (the school
+  year / semester it is from, `is_old_record`, remarks "Old balance", like Old Student Data's), so the Student Ledger,
+  receivables (overdue since the end of that term / school year), statements of account (old accounts) and the
+  dashboard include it. Books: Dr Accounts Receivable - Students, Cr Retained Earnings, dated as of the cut-off.
+- Terms are ordered by school year (`Term::sortKey()`), not id, so an old school year added later still comes first:
+  a payment on account settles old balances first.
+- The list shows each old balance with what is still owed; **Remove** (soft delete, books entry reversed, the
+  old-record term goes too when nothing else is on it) is refused once an OR paid part of it. Old balances are not
+  listed or entered on Fee Adjustments.
+- Access: viewing needs fees.view and the page (accountants); importing, adding and removing need fees.adjust.
+  Migration `accounts/2026_12_31_370000_register_old_balances_page`.
+
 ## Collection reports (Fees & Assessment > Collections, 2026-12-14)
 `CollectionReportService`; filters: period (from / to) and cashier; valid ORs count, cancelled ORs are shown apart.
 Each page prints a PDF of the same filters (`collection-documents.*`). The dropdown also holds Daily cash collection.
@@ -202,7 +223,8 @@ Each page prints a PDF of the same filters (`collection-documents.*`). The dropd
 - Access: accountant all; cashier Collection Summary and OR Register; school head Summary, by Fee Type, Discounts.
 
 ## Dashboard (home page widgets, 2026-12-14)
-For users who can open the pages behind them: **Collections & receivables** cards (collected today with a 7-day
+Only for administrators (super_admin) and accounting (accountant), user request 2026-12-14; cashiers, the school head
+and others don't see the money figures. Each card also needs the page behind it: **Collections & receivables** cards (collected today with a 7-day
 sparkline, this month, this school year; receivable balance and % collected and overdue for the current school year;
 enrolled students not yet assessed; promissory notes due / overdue / kept), **Collections per month** (bar chart, 6
 or 12 months) and **Balances to follow up** (the largest overdue balances, linking to the Student Ledger).
