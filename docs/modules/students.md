@@ -72,7 +72,7 @@ students.update, Create Old Student students.create).
 
 ## Parent Portal
 
-- **Parent** on the shared sign-in card opens the separate portal at /parent/login. Authorized staff issue a single-use, 48-hour setup link from **System Administration → User Management → Parent Accounts**. The parent sets a password, which is stored as a hash.
+- **Parent** on the shared sign-in card opens the separate portal at /parent/login. Authorized staff can register a parent or guardian with contact details, a login ID, and one or more linked students. Each link records the relationship. Staff can also add links to an existing account. The parent or guardian sets a password through a single-use, 48-hour setup link, and the portal stores the password as a hash.
 - Parents see the same read-only enrollment, account, attendance and academic records as the Student Portal and can switch between active students linked to their guardian record. Grade visibility follows the same Registrar verification and release rules. Removing a guardian link removes visibility of that student immediately.
 
 ## Services

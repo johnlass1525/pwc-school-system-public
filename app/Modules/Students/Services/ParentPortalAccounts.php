@@ -3,6 +3,7 @@
 namespace App\Modules\Students\Services;
 
 use App\Modules\Students\Models\Guardian;
+use App\Modules\Students\Models\Student;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -12,6 +13,53 @@ use SensitiveParameter;
 
 class ParentPortalAccounts
 {
+    /**
+     * @param  array<string, mixed>  $profile
+     * @param  array<array{student_id: int|string, relationship: string}>  $students
+     */
+    public function registerGuardian(#[SensitiveParameter] array $profile, string $username, array $students): string
+    {
+        return DB::transaction(function () use ($profile, $username, $students): string {
+            $guardian = Guardian::query()->create($profile);
+            $this->attachStudents($guardian, $students);
+
+            return $this->issueSetupLink($guardian, $username);
+        }, attempts: 3);
+    }
+
+    /** @param  array<array{student_id: int|string, relationship: string}>  $students */
+    public function linkStudents(Guardian $guardian, array $students): void
+    {
+        DB::transaction(function () use ($guardian, $students): void {
+            $account = Guardian::query()->lockForUpdate()->findOrFail($guardian->id);
+            $this->attachStudents($account, $students);
+        }, attempts: 3);
+    }
+
+    /** @param  array<array{student_id: int|string, relationship: string}>  $students */
+    private function attachStudents(Guardian $guardian, array $students): void
+    {
+        $links = collect($students)->mapWithKeys(fn (array $student): array => [
+            (int) $student['student_id'] => ['relationship' => $student['relationship']],
+        ]);
+
+        if ($links->isEmpty() || $links->count() !== count($students)) {
+            throw ValidationException::withMessages(['students' => 'Choose at least one student and list each student once.']);
+        }
+
+        $studentIds = $links->keys()->all();
+        $active = Student::query()->active()->whereKey($studentIds)->orderBy('id')->lockForUpdate()->pluck('id');
+        if ($active->count() !== $links->count()) {
+            throw ValidationException::withMessages(['students' => 'Each selected student must have an active record.']);
+        }
+
+        if ($guardian->students()->whereKey($studentIds)->exists()) {
+            throw ValidationException::withMessages(['students' => 'One or more students are already linked to this guardian.']);
+        }
+
+        $guardian->students()->attach($links->all());
+    }
+
     public function issueSetupLink(Guardian $guardian, string $username): string
     {
         $token = Str::random(48);
