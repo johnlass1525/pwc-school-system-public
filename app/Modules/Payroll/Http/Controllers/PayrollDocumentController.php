@@ -4,6 +4,7 @@ namespace App\Modules\Payroll\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollLine;
@@ -20,10 +21,12 @@ class PayrollDocumentController extends Controller
 {
     public function __construct(private DocumentService $documents) {}
 
+    /** Payroll staff: any payslip; an employee (My Payslips): their own, once the payroll is posted. */
     public function payslip(PayrollLine $line): Response
     {
-        abort_unless(PayrollRunResource::canAccess(), 403);
         $line->load(['employee.position', 'employee.department', 'run']);
+        $own = MyPayslips::canAccess() && $line->employee->user_id !== null && $line->employee->user_id === auth()->id() && $line->run->isPosted();
+        abort_unless(PayrollRunResource::canAccess() || $own, 403);
 
         return $this->pdf('payroll::pdf.payslips', ['run' => $line->run, 'lines' => collect([$line])], "payslip-{$line->employee->employee_no}.pdf");
     }

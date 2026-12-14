@@ -53,6 +53,7 @@ use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaire
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
+use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
@@ -335,6 +336,7 @@ final class PageAccess
         'payroll.runs' => ['Payroll Runs (register, payslips, post)', 'Payroll', PayrollRunResource::class, ['payroll.view']],
         'payroll.pay_items' => ['Pay Items (allowances, deductions)', 'Payroll', PayItemResource::class, ['payroll.view']],
         'payroll.remittances' => ['Remittance Reports', 'Payroll', RemittanceReports::class, ['payroll.view']],
+        'payroll.my_payslips' => ['My Payslips (own payslips)', 'Payroll', MyPayslips::class, ['payroll.own_payslips']],
         'payroll.setup' => ['Payroll Setup (SSS, PhilHealth, Pag-IBIG, tax tables)', 'Payroll', PayrollSetup::class, ['payroll.view']],
 
         'accounts.users' => ['User accounts', SystemAdministrationMenu::GROUP, UserResource::class, ['accounts.manage']],

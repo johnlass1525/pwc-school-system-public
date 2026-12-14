@@ -75,6 +75,10 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Pay Items**: recurring allowances and deductions per employee.
+- **My Payslips** (employee self-service, added 2026-12-14): for any staff member whose login is linked to an employee
+  record (HR), their payslips from **posted** payroll (regular and 13th month; drafts never show), newest first,
+  filter by year, with this year's gross, contributions, tax and net, and a **Payslip** PDF each. The payslip route
+  lets an employee open only their own posted payslip; payroll staff open any.
 - **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG, PERAA (premium
   remittance list) or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
@@ -86,6 +90,7 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 
 ## Permissions
 `payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items),
-`payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables). Roles: payroll_officer view + manage
+`payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables), `payroll.own_payslips` (My Payslips: own posted payslips; every staff
+role). Roles: payroll_officer view + manage
 + setup; accountant view + post + setup; school head view. Pages: payroll.runs, payroll.pay_items,
-payroll.remittances, payroll.setup.
+payroll.remittances, payroll.setup, payroll.my_payslips (every staff role).

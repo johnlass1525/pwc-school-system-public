@@ -9,6 +9,7 @@ use App\Modules\HR\Enums\PayBasis;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
+use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
@@ -274,6 +275,35 @@ class PayrollTest extends HrTestCase
         $benefits = ChartAccount::query()->where('system_key', 'thirteenth_month_expense')->sole();
         $this->assertEquals(round((float) $run->lines()->sum('gross'), 2), (float) $entry->lines->firstWhere('chart_account_id', $benefits->id)->debit);
         $this->assertEquals(round($entry->lines->sum('debit'), 2), round($entry->lines->sum('credit'), 2));
+    }
+
+    public function test_employees_see_their_own_posted_payslips(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $posted = $service->generate(2026, 12, 1);
+        $draft = $service->generate(2026, 12, 2);
+        $service->post($posted, $this->userWithRole('accountant'));
+        $teacher = $this->userWithRole('teacher');
+        $this->ana->update(['user_id' => $teacher->id]);
+        $own = fn (PayrollRun $run, Employee $employee) => $run->lines()->where('employee_id', $employee->id)->sole();
+
+        // Only her posted payslip; the 2nd cut-off is still a draft.
+        $this->actingAs($teacher);
+        $this->get('/admin')->assertSee('My Payslips')->assertDontSee('Payroll Runs');
+        $this->get(MyPayslips::getUrl())->assertOk()->assertSee('Santos, Ana')->assertSee('12,149.47');
+        Livewire::test(MyPayslips::class)->assertCanSeeTableRecords([$own($posted, $this->ana)])
+            ->assertCanNotSeeTableRecords([$own($draft, $this->ana), $own($posted, $this->ben)])
+            ->assertSee('December 2026, 1st cut-off');
+        $this->get(route('payroll-documents.payslip', $own($posted, $this->ana)))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('payroll-documents.payslip', $own($draft, $this->ana)))->assertForbidden();
+        $this->get(route('payroll-documents.payslip', $own($posted, $this->ben)))->assertForbidden();
+        $this->get(route('payroll-documents.payslips', $posted))->assertForbidden();
+        $this->get(PayrollRunResource::getUrl())->assertForbidden();
+
+        // A login with no employee record sees nothing.
+        $this->actingAs($this->userWithRole('cashier'));
+        Livewire::test(MyPayslips::class)->assertCountTableRecords(0)->assertSee('isn\'t linked to an employee record');
     }
 
     private function expectValidation(callable $call, string $message): void
