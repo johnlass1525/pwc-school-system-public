@@ -4,7 +4,9 @@ namespace App\Modules\Accounts\Filament;
 
 use App\Modules\Accounts\Enums\ApplicationFixScreen;
 use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\AccountAccessChanges;
 use App\Modules\Accounts\Filament\Pages\ApplicationFix;
+use App\Modules\Accounts\Filament\Pages\FinalGradeModification;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
@@ -75,12 +77,21 @@ final class SystemAdministrationMenu
             self::section('Application Fix', collect(ApplicationFixScreen::cases())
                 ->filter(fn (ApplicationFixScreen $screen): bool => ApplicationFix::canAccessScreen($screen))
                 ->mapWithKeys(fn (ApplicationFixScreen $screen): array => [$screen->label() => ApplicationFix::getUrl(['screen' => $screen->value])])->all()),
+            self::section('System Tracking', [
+                ...(FinalGradeModification::canAccess() ? ['Final Grade Modification' => FinalGradeModification::getUrl()] : []),
+                ...(AccountAccessChanges::canAccess() ? ['Account Access Changes' => AccountAccessChanges::getUrl()] : []),
+            ]),
         ]));
     }
 
     public static function canAccessOverridePages(): bool
     {
         return MinimumSubjectCapacity::canAccess() || StudentOverloadDetail::canAccess() || StudentRepeater::canAccess();
+    }
+
+    public static function canAccessTrackingPages(): bool
+    {
+        return FinalGradeModification::canAccess() || AccountAccessChanges::canAccess();
     }
 
     /** @return array<string, ?string> */

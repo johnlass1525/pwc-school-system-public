@@ -46,6 +46,7 @@ final class SidebarSection
         'Set Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 20],
         'Override Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'sort' => 30],
         'Application Fix' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 40],
+        'System Tracking' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedClipboardDocumentList, 'sort' => 50],
     ];
 
     /** The dropdown's own menu item; its pages are added under it by Filament (one copy is kept, the rest dropped). */

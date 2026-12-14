@@ -24,7 +24,9 @@ use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResour
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
 use App\Modules\Accounts\Enums\ApplicationFixScreen;
 use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\AccountAccessChanges;
 use App\Modules\Accounts\Filament\Pages\ApplicationFix;
+use App\Modules\Accounts\Filament\Pages\FinalGradeModification;
 use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
@@ -344,6 +346,8 @@ final class PageAccess
         'accounts.override.minimum_subject_capacity' => ['Min. Subject Capacity', SystemAdministrationMenu::GROUP.' - Override Parameters', MinimumSubjectCapacity::class, ['registrar.view', 'registrar.setup']],
         'accounts.override.student_overload_detail' => ['Student Overload Detail', SystemAdministrationMenu::GROUP.' - Override Parameters', StudentOverloadDetail::class, ['registrar.view']],
         'accounts.override.student_repeater' => ['Student Repeater', SystemAdministrationMenu::GROUP.' - Override Parameters', StudentRepeater::class, ['registrar.view', 'registrar.enroll']],
+        'accounts.system_tracking.final_grade_modification' => ['Final Grade Modification', SystemAdministrationMenu::GROUP.' - System Tracking', FinalGradeModification::class, []],
+        'accounts.system_tracking.account_access_changes' => ['Account Access Changes', SystemAdministrationMenu::GROUP.' - System Tracking', AccountAccessChanges::class, []],
     ];
 
     /** @return array<string, array{string, string, class-string, list<string>}> */
