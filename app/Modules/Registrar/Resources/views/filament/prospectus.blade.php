@@ -1,6 +1,11 @@
-{{-- Curriculum prospectus, laid out like the printed CHED prospectus. Used on the curriculum view page. --}}
+{{--
+    Curriculum prospectus, laid out like the printed CHED prospectus. Used on the curriculum view page, and on
+    Admission > Courses Curriculum with $curriculum and $labFees (subject id => hands-on / lab fee) given.
+--}}
 @php
-    $p = app(\App\Modules\Registrar\Services\ProspectusService::class)->build($getRecord());
+    $p = app(\App\Modules\Registrar\Services\ProspectusService::class)->build($curriculum ?? $getRecord());
+    $labFees ??= null;
+    $peso = fn ($v) => (float) $v > 0 ? number_format((float) $v, 2) : '-';
     $c = $p['curriculum'];
     $n = fn ($v) => number_format((float) $v, 1);
 @endphp
@@ -45,6 +50,7 @@
                         <th colspan="2" style="text-align:center;">Hours</th>
                         <th colspan="2" style="text-align:center;">Units</th>
                         <th rowspan="2" class="pre">Pre-requisite</th>
+                        @if ($labFees !== null)<th rowspan="2" class="num" style="width: 90px;">Lab fee</th>@endif
                     </tr>
                     <tr>
                         <th class="num">Lec.</th><th class="num">Lab.</th><th class="num">Lec.</th><th class="num">Lab.</th>
@@ -61,6 +67,7 @@
                             <td class="num">{{ $n($s['lec_units']) }}</td>
                             <td class="num">{{ $n($s['lab_units']) }}</td>
                             <td class="pre">{{ $s['prerequisites'] }}</td>
+                            @if ($labFees !== null)<td class="num">{{ $peso($labFees[$s['subject_id']] ?? 0) }}</td>@endif
                         </tr>
                     @endforeach
                     <tr class="total">
@@ -72,13 +79,14 @@
                         <td class="num">{{ $n($term['totals']['lec_units']) }}</td>
                         <td class="num">{{ $n($term['totals']['lab_units']) }}</td>
                         <td></td>
+                        @if ($labFees !== null)<td class="num">{{ $peso(collect($term['subjects'])->sum(fn ($s) => $labFees[$s['subject_id']] ?? 0)) }}</td>@endif
                     </tr>
                 </tbody>
             </table>
             <div class="academic">TOTAL ACADEMIC UNIT(S): {{ $n($term['totals']['units']) }}</div>
         @endforeach
     @empty
-        <div class="empty">No subjects yet. Click <b>Build curriculum</b> to add subjects per year and term.</div>
+        <div class="empty">No subjects yet.@unless (isset($curriculum)) Click <b>Build curriculum</b> to add subjects per year and term.@endunless</div>
     @endforelse
 
     @if ($p['total_subjects'])

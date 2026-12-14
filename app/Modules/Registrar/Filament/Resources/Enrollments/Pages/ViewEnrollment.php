@@ -4,6 +4,7 @@ namespace App\Modules\Registrar\Filament\Resources\Enrollments\Pages;
 
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
+use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Filament\Actions\IssueDocumentAction;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\Enrollment;
@@ -63,7 +64,7 @@ class ViewEnrollment extends ViewRecord
                         ->placeholder('Not assigned')
                         // A block-section load (Senior High / College) keeps a section.
                         ->required(fn () => config('curriculum.block_requires_section')
-                            && $this->record->load_type === \App\Modules\Registrar\Enums\LoadType::Block
+                            && $this->record->load_type === LoadType::Block
                             && (bool) $this->record->gradeLevel?->department->requiresProgram())
                         ->options(fn () => Section::query()
                             ->where('school_year_id', $this->record->term->school_year_id)
@@ -71,7 +72,7 @@ class ViewEnrollment extends ViewRecord
                             ->where(fn (Builder $q) => $q->whereNull('program_id')->orWhere('program_id', $this->record->program_id))
                             // Senior High / College: block sections for a block load, non-block for irregular students.
                             ->when((bool) $this->record->gradeLevel?->department->requiresProgram(),
-                                fn (Builder $q) => $q->where('is_block', $this->record->load_type !== \App\Modules\Registrar\Enums\LoadType::Irregular))
+                                fn (Builder $q) => $q->where('is_block', $this->record->load_type !== LoadType::Irregular))
                             // College: Regular or Evening sections, as the enrollment's curriculum.
                             ->forClassOf($this->record->curriculum)
                             ->pluck('name', 'id')),

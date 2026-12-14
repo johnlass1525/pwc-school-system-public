@@ -49,7 +49,7 @@ class ClassProgramsMenuTest extends RegistrarTestCase
         $this->grade7 = $save($rizal, $this->fullYear, 'MATH7', ['M', 'T', 'W', 'TH', 'F'], '07:30');
     }
 
-    public function test_class_programs_dropdown_comes_first_with_its_pages(): void
+    public function test_class_programs_dropdown_comes_after_rooms_monitoring_with_its_pages(): void
     {
         $html = $this->get(ClassPrograms::getUrl())->assertOk()->assertSee('New class program / sections')->getContent();
         $document = new DOMDocument;
@@ -62,7 +62,7 @@ class ClassProgramsMenuTest extends RegistrarTestCase
             'Subject Offering Per College/Dept', 'Class Program without Room Assignment'], $labels);
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['rooms-monitoring', 'class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
     }
 
     public function test_new_class_program_asks_college_or_basic_education_first(): void

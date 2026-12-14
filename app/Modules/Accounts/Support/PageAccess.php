@@ -4,16 +4,19 @@ namespace App\Modules\Accounts\Support;
 
 use App\Models\User;
 use App\Modules\Accounting\Filament\Pages\Assessment;
+use App\Modules\Accounting\Filament\Pages\Books;
 use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
 use App\Modules\Accounting\Filament\Pages\InstallmentFees;
 use App\Modules\Accounting\Filament\Pages\OtherSchoolFees;
 use App\Modules\Accounting\Filament\Pages\Payment;
 use App\Modules\Accounting\Filament\Pages\PaymentModification;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
+use App\Modules\Accounting\Filament\Resources\ChartAccounts\ChartAccountResource;
 use App\Modules\Accounting\Filament\Resources\EducationalAssistances\EducationalAssistanceResource;
 use App\Modules\Accounting\Filament\Resources\ExcludedSubjects\ExcludedSubjectResource;
 use App\Modules\Accounting\Filament\Resources\FeeAdjustments\FeeAdjustmentResource;
 use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
+use App\Modules\Accounting\Filament\Resources\JournalEntries\JournalEntryResource;
 use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
 use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResource;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
@@ -83,12 +86,10 @@ use App\Modules\Registrar\Filament\Pages\Grades\GradingSystem;
 use App\Modules\Registrar\Filament\Pages\Graduates\CandidatesForGraduation;
 use App\Modules\Registrar\Filament\Pages\Graduates\GraduatesManagement;
 use App\Modules\Registrar\Filament\Pages\Graduates\SearchGraduateRecords;
+use App\Modules\Registrar\Filament\Pages\MinimumSubjectCapacity;
 use App\Modules\Registrar\Filament\Pages\OldStudentData\OldStudentDataManagement;
 use App\Modules\Registrar\Filament\Pages\OldStudentData\OldStudentGradeEncoding;
-use App\Modules\Registrar\Filament\Pages\MinimumSubjectCapacity;
 use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
-use App\Modules\Registrar\Filament\Pages\StudentOverloadDetail;
-use App\Modules\Registrar\Filament\Pages\StudentRepeater;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\CandidatesRecords;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\CandidatesTranscripts;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\ChedEnrolmentBilling;
@@ -115,12 +116,17 @@ use App\Modules\Registrar\Filament\Pages\Reports\SearchStudent;
 use App\Modules\Registrar\Filament\Pages\Reports\StudentMasterList;
 use App\Modules\Registrar\Filament\Pages\Reports\StudentSchedules;
 use App\Modules\Registrar\Filament\Pages\Reports\StudentsNotEnrolled;
+use App\Modules\Registrar\Filament\Pages\RoomsMonitoring\RoomAssignments;
+use App\Modules\Registrar\Filament\Pages\RoomsMonitoring\RoomListings;
+use App\Modules\Registrar\Filament\Pages\RoomsMonitoring\RoomSchedule;
 use App\Modules\Registrar\Filament\Pages\Statistics\Enrollees;
 use App\Modules\Registrar\Filament\Pages\Statistics\EnrollmentComparison;
 use App\Modules\Registrar\Filament\Pages\Statistics\RoomStatistics;
 use App\Modules\Registrar\Filament\Pages\Statistics\SubjectsSchedule;
 use App\Modules\Registrar\Filament\Pages\Statistics\SubjectStatistics;
 use App\Modules\Registrar\Filament\Pages\StudentCourseEvaluation;
+use App\Modules\Registrar\Filament\Pages\StudentOverloadDetail;
+use App\Modules\Registrar\Filament\Pages\StudentRepeater;
 use App\Modules\Registrar\Filament\Pages\SubjectUnitsCreditation;
 use App\Modules\Registrar\Filament\Pages\TransfereeInfoMaintenance;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
@@ -128,10 +134,12 @@ use App\Modules\Registrar\Filament\Resources\DocumentIssuances\DocumentIssuanceR
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Filament\Resources\GradeLevels\GradeLevelResource;
 use App\Modules\Registrar\Filament\Resources\Programs\ProgramResource;
+use App\Modules\Registrar\Filament\Resources\RoomReservations\RoomReservationResource;
 use App\Modules\Registrar\Filament\Resources\Rooms\RoomResource;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\SchoolYearResource;
 use App\Modules\Registrar\Filament\Resources\Sections\SectionResource;
 use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
+use App\Modules\Students\Filament\Pages\Admission;
 use App\Modules\Students\Filament\Pages\ChangeCriticalInfo;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 
@@ -149,7 +157,25 @@ final class PageAccess
      */
     public const PAGES = [
         'students.students' => ['Registration & student records', 'Admission', StudentResource::class, ['students.view', 'students.create', 'students.update', 'students.delete']],
-        'students.critical_info' => ['Change critical info.', 'Admission', ChangeCriticalInfo::class, ['students.view', 'students.critical']],
+        'students.critical_info' => ["Change Student's Critical Information", 'Admission', ChangeCriticalInfo::class, ['students.view', 'students.critical']],
+        'students.courses_offered' => ['Courses Offered', 'Admission', Admission\CoursesOffered::class, ['students.view']],
+        'students.courses_curriculum' => ['Courses Curriculum', 'Admission', Admission\CoursesCurriculum::class, ['students.view']],
+        'students.courses_fees' => ['Courses Fees', 'Admission', Admission\CoursesFees::class, ['students.view']],
+        'students.accredited_schools' => ['Accredited Schools List', 'Admission', Admission\AccreditedSchoolsList::class, ['students.view']],
+        'students.picture' => ['Upload/Delete Picture', 'Admission', Admission\UploadPicture::class, ['students.view', 'students.update']],
+        'students.old_student' => ['Create Old Student Basic Information', 'Admission', Admission\CreateOldStudent::class, ['students.view', 'students.create']],
+        'students.recruitment_info' => ['Recruitment Info', 'Admission', Admission\RecruitmentInfo::class, ['students.view', 'students.update']],
+        'students.search' => ['Search: Students', 'Admission', Admission\SearchStudents::class, ['students.view']],
+        'students.temporary' => ['Search: Temporary Students', 'Admission', Admission\TemporaryStudents::class, ['students.view']],
+        'students.old_progress' => ['Search: OLD Stud Enrollment Progress', 'Admission', Admission\OldStudentEnrollmentProgress::class, ['students.view']],
+        'students.recruitment_listing' => ['Search: Recruitment Listing', 'Admission', Admission\RecruitmentListing::class, ['students.view']],
+
+        'books.chart' => ['Chart of Accounts', 'Accounting', ChartAccountResource::class, ['books.view', 'books.manage']],
+        'books.journal' => ['General Journal', 'Accounting', JournalEntryResource::class, ['books.view', 'books.manage']],
+        'books.ledger' => ['General Ledger', 'Accounting', Books\GeneralLedger::class, ['books.view']],
+        'books.trial_balance' => ['Trial Balance', 'Accounting', Books\TrialBalance::class, ['books.view']],
+        'books.income_statement' => ['Income Statement', 'Accounting', Books\IncomeStatement::class, ['books.view']],
+        'books.balance_sheet' => ['Balance Sheet', 'Accounting', Books\BalanceSheet::class, ['books.view']],
 
         'registrar.enrollments' => ['Enrollments', 'Registrar', EnrollmentResource::class, ['registrar.view', 'registrar.enroll', 'students.view']],
         'registrar.add_subjects' => ['Add subjects (also from other course)', 'Registrar', AddSubjects::class, ['registrar.view', 'registrar.enroll']],
@@ -206,7 +232,11 @@ final class PageAccess
         'registrar.copy_delete_curriculum' => ['Copy/Delete Curriculum', 'Curriculum', CopyDeleteCurriculum::class, ['registrar.view', 'registrar.setup']],
         'registrar.course_offering_subject' => ['List of Course Offering Subject', 'Curriculum', CourseOfferingSubjects::class, ['registrar.view']],
         'registrar.subjects' => ['Subject Maintenance', 'Curriculum', SubjectResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.rooms' => ['Rooms', 'Registrar setup', RoomResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.rooms' => ['Maintenance', 'Enrollment - Rooms Monitoring', RoomResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.room_assignments' => ['Assignments', 'Enrollment - Rooms Monitoring', RoomAssignments::class, ['registrar.view', 'registrar.setup']],
+        'registrar.room_schedule' => ['View Room Schedule', 'Enrollment - Rooms Monitoring', RoomSchedule::class, ['registrar.view']],
+        'registrar.room_listings' => ['Room Listings', 'Enrollment - Rooms Monitoring', RoomListings::class, ['registrar.view']],
+        'registrar.room_reservations' => ['Reserve Room (for Activity)', 'Enrollment - Rooms Monitoring', RoomReservationResource::class, ['registrar.view']],
 
         'registrar.search_subject' => ['Search Subject', 'Enrollment - Advising', SearchSubject::class, ['registrar.view']],
 

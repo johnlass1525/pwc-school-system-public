@@ -77,6 +77,12 @@ abstract class ManageFees extends ManageRecords
                     Notification::make()->success()->title("{$copied} fees copied")
                         ->body('Now showing '.Program::query()->find($data['to_program_id'])?->code.'. Edit the amounts that differ.')->send();
                 }),
+            Action::make('tuitionList')
+                ->label('Tuition list')
+                ->icon(Heroicon::OutlinedTableCells)
+                ->color('gray')
+                ->visible(fn () => $this->feeScope() === FeeResource::COLLEGE)
+                ->url(fn () => FeeResource::getUrl('tuition-list', ['school_year' => $this->filter('school_year_id') ?? FeeResource::currentSchoolYearId()])),
             Action::make('print')
                 ->label('Print list')
                 ->icon(Heroicon::OutlinedPrinter)
@@ -121,7 +127,10 @@ abstract class ManageFees extends ManageRecords
         }
 
         $course = $this->filter('program_id');
-        if (! $course || $course === FeeResource::DEFAULT_LIST) {
+        if (! $course) {
+            return 'Showing the fees of all '.FeeResource::scopeLabel($this->feeScope()).' courses; the Course column tells them apart. Choose a course / strand to set up its own fees.';
+        }
+        if ($course === FeeResource::DEFAULT_LIST) {
             return 'Showing the '.FeeResource::scopeLabel($this->feeScope()).' "All courses" default list. Choose a course / strand to set up its own fees.';
         }
 

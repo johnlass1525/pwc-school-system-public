@@ -112,6 +112,21 @@ class ChangeOfSubjectsService
      */
     public function subjectOptions(Enrollment $enrollment, ?Curriculum $curriculum, bool $all): array
     {
+        return collect($this->subjectRows($enrollment, $curriculum, $all))
+            ->mapWithKeys(fn (array $r) => [$r['id'] => $r['year'] !== null
+                ? sprintf('%s · %s - %s (%.1f)', $r['year'], $r['code'], $r['name'], $r['units'])
+                : sprintf('%s - %s (%.1f)', $r['code'], $r['name'], $r['units'])])
+            ->all();
+    }
+
+    /**
+     * The subjects of subjectOptions() as rows for the Add page's subject list, each with the number of sections that
+     * schedule it this semester.
+     *
+     * @return array<int, array{id: int, code: string, name: string, units: float, year: ?string, sections: int}>
+     */
+    public function subjectRows(Enrollment $enrollment, ?Curriculum $curriculum, bool $all): array
+    {
         $taken = $this->active($enrollment)->pluck('subject_id');
         // Senior High / College: only subjects some section (block or non-block) offers this semester
         // (see EnrollmentService::requiresSchedule). "Show all" includes other courses' subjects.
@@ -120,24 +135,27 @@ class ChangeOfSubjectsService
             : null;
 
         if ($all || ! $curriculum) {
-            return Subject::query()
+            $rows = Subject::query()
                 ->where('department', $enrollment->gradeLevel->department)
                 ->where('is_active', true)
                 ->whereNotIn('id', $taken)
                 ->when($scheduled !== null, fn ($q) => $q->whereIn('id', $scheduled))
                 ->orderBy('code')->get()
-                ->mapWithKeys(fn (Subject $s) => [$s->id => sprintf('%s - %s (%.1f)', $s->code, $s->name, $s->units)])
-                ->all();
+                ->map(fn (Subject $s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name, 'units' => (float) $s->units, 'year' => null]);
+        } else {
+            $rows = $curriculum->subjects()->with(['subject', 'gradeLevel'])
+                ->whereNotIn('subject_id', $taken)
+                ->when($scheduled !== null, fn ($q) => $q->whereIn('subject_id', $scheduled))
+                ->get()
+                ->sortBy(fn (CurriculumSubject $l) => [$l->termRank(), $l->sort_order])
+                ->map(fn (CurriculumSubject $l) => ['id' => $l->subject_id, 'code' => $l->subject->code, 'name' => $l->subject->name,
+                    'units' => (float) $l->subject->units, 'year' => ProspectusService::yearLabel($l->gradeLevel).', '.$l->term_type->getLabel()]);
         }
 
-        return $curriculum->subjects()->with(['subject', 'gradeLevel'])
-            ->whereNotIn('subject_id', $taken)
-            ->when($scheduled !== null, fn ($q) => $q->whereIn('subject_id', $scheduled))
-            ->get()
-            ->sortBy(fn (CurriculumSubject $l) => [$l->termRank(), $l->sort_order])
-            ->mapWithKeys(fn (CurriculumSubject $l) => [$l->subject_id => sprintf('%s, %s · %s - %s (%.1f)',
-                ProspectusService::yearLabel($l->gradeLevel), $l->term_type->getLabel(), $l->subject->code, $l->subject->name, $l->subject->units)])
-            ->all();
+        $sections = ClassSchedule::query()->where('term_id', $enrollment->term_id)->whereIn('subject_id', $rows->pluck('id'))
+            ->selectRaw('subject_id, count(distinct section_id) as sections')->groupBy('subject_id')->pluck('sections', 'subject_id');
+
+        return $rows->map(fn (array $r) => $r + ['sections' => (int) ($sections[$r['id']] ?? 0)])->values()->all();
     }
 
     /**
@@ -255,11 +273,94 @@ class ChangeOfSubjectsService
         foreach ($this->active($enrollment)->where('subject_id', '!=', $subject->id) as $line) {
             foreach ($this->schedules($enrollment, $line->subject_id, $line->effectiveSectionId()) as $mine) {
                 foreach ($new as $other) {
-                    $sharesDay = array_intersect($mine->days ?? [], $other->days ?? []) !== [];
-                    $overlaps = $mine->time_from < $other->time_to && $mine->time_to > $other->time_from;
-                    $differentTerms = $mine->subject_term && $other->subject_term && $mine->subject_term !== $other->subject_term;
-                    if ($sharesDay && $overlaps && ! $differentTerms) {
+                    if (self::overlap($mine, $other)) {
                         $messages[] = "{$line->subject->code} ({$mine->schedule_text})";
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($messages));
+    }
+
+    /** Two meetings clash: a shared day and overlapping times (a 1st Term and a 2nd Term subject may share a slot). */
+    private static function overlap(ClassSchedule $a, ClassSchedule $b): bool
+    {
+        $sharesDay = array_intersect($a->days ?? [], $b->days ?? []) !== [];
+        $overlaps = $a->time_from < $b->time_to && $a->time_to > $b->time_from;
+        $differentTerms = $a->subject_term && $b->subject_term && $a->subject_term !== $b->subject_term;
+
+        return $sharesDay && $overlaps && ! $differentTerms;
+    }
+
+    /**
+     * Advising: the sections that schedule the subject this semester (block and non-block, of the curriculum's class,
+     * Regular / Evening), each with its meetings and seats, to choose the one the student takes it in.
+     *
+     * @return Collection<int, array{section: Section, schedules: Collection<int, ClassSchedule>, taken: int, full: bool}>
+     */
+    public function sectionChoices(int $termId, Subject|int $subject, ?Curriculum $curriculum): Collection
+    {
+        $subjectId = $subject instanceof Subject ? $subject->id : (int) $subject;
+
+        return ClassSchedule::query()->with(['section', 'room', 'instructor'])
+            ->where('term_id', $termId)
+            ->where('subject_id', $subjectId)
+            ->whereHas('section', fn ($q) => $q->forClassOf($curriculum))
+            ->orderBy('component')->orderBy('time_from')
+            ->get()
+            ->groupBy('section_id')
+            ->map(function (Collection $schedules) use ($termId, $subjectId) {
+                $section = $schedules->first()->section;
+                $taken = $this->classSize($termId, $section->id, $subjectId);
+
+                return ['section' => $section, 'schedules' => $schedules->values(), 'taken' => $taken, 'full' => (bool) $section->capacity && $taken >= $section->capacity];
+            })
+            ->sortBy(fn (array $c) => $c['section']->name)
+            ->values();
+    }
+
+    /**
+     * A section choice as shown on the section popups (advising and Add subjects).
+     *
+     * @param  array{section: Section, schedules: Collection<int, ClassSchedule>, taken: int, full: bool}  $choice
+     * @param  array<int, string>  $clashes
+     * @return array{label: string, description: string, blocked: bool}
+     */
+    public static function describeChoice(array $choice, array $clashes): array
+    {
+        $section = $choice['section'];
+        $meetings = $choice['schedules']->map(fn (ClassSchedule $m) => trim($m->schedule_text.($m->room ? ' · '.$m->room->code : '').($m->instructor ? ' · '.$m->instructor->full_name : '')))->implode(' / ');
+        $seats = $section->capacity ? "{$choice['taken']}/{$section->capacity} students" : "{$choice['taken']} students";
+
+        return [
+            'label' => "{$section->name} ({$section->typeLabel()}{$section->classSuffix()}) · {$seats}".($choice['full'] ? ' · FULL' : ''),
+            'description' => $meetings.($clashes ? ' — clashes with '.implode(', ', $clashes) : ''),
+            'blocked' => $choice['full'] || $clashes !== [],
+        ];
+    }
+
+    /**
+     * Advising, before the student is enrolled: the chosen classes whose meetings clash with the subject in the section.
+     *
+     * @param  array<int|string, int|string|null>  $chosen  subject id => section id
+     * @return array<int, string> e.g. "GECC 002 (M-W 9:00 AM - 10:30 AM)"
+     */
+    public function clashesWith(int $termId, array $chosen, int $subjectId, int $sectionId): array
+    {
+        $meetings = fn (int $subject, int $section) => ClassSchedule::query()->with('subject')
+            ->where('term_id', $termId)->where('subject_id', $subject)->where('section_id', $section)->get();
+        $new = $meetings($subjectId, $sectionId);
+
+        $messages = [];
+        foreach ($chosen as $otherSubject => $otherSection) {
+            if ((int) $otherSubject === $subjectId || ! $otherSection) {
+                continue;
+            }
+            foreach ($meetings((int) $otherSubject, (int) $otherSection) as $mine) {
+                foreach ($new as $other) {
+                    if (self::overlap($mine, $other)) {
+                        $messages[] = "{$mine->subject?->code} ({$mine->schedule_text})";
                     }
                 }
             }
@@ -292,6 +393,7 @@ class ChangeOfSubjectsService
                 if ($errorInEnrollment) {
                     $this->log($enrollment, $line->subject_id, 'remove', null, $line->section_id, $reason, $approvedOn);
                     $line->delete(); // audited
+
                     continue;
                 }
 

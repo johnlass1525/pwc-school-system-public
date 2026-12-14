@@ -63,6 +63,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('report-cards/{section}/{term}', [DocumentController::class, 'sectionReportCards'])->name('section-report-cards');
     Route::get('issued/{issuance}', [DocumentController::class, 'issuance'])->name('issuance');
     Route::get('checklist/{student}', [DocumentController::class, 'checklist'])->name('checklist');
+    Route::get('residency-status/{student}', [DocumentController::class, 'residencyStatus'])->name('residency-status');
     Route::get('prospectus/{curriculum}', [DocumentController::class, 'prospectus'])->name('prospectus');
     Route::get('faculty-load/{employee}', [DocumentController::class, 'facultyLoad'])->name('faculty-load');
     Route::get('subject-list', [DocumentController::class, 'subjectList'])->name('subject-list');
@@ -89,4 +90,5 @@ Route::middleware('auth')->prefix('admin/fees-documents')->name('fees-documents.
     Route::get('statement/{student}', [FeesDocumentController::class, 'statement'])->name('statement');
     Route::get('collection', [FeesDocumentController::class, 'collection'])->name('collection');
     Route::get('fee-list', [FeesDocumentController::class, 'feeList'])->name('fee-list');
+    Route::get('tuition-list', [FeesDocumentController::class, 'tuitionList'])->name('tuition-list');
 });

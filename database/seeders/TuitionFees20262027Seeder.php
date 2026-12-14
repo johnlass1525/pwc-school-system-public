@@ -14,14 +14,17 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Tuition 2026-2027 from the old system's lists (E:\TUITION FEE.pdf for college, E:\TUITION FEE BED.pdf for basic ed).
+ * Tuition 2026-2027 from the old system's lists (E:\TUITION FEE.pdf for college, checked again against E:\TUITION FEE1.pdf
+ * on 2026-12-11, and E:\TUITION FEE BED.pdf for basic ed).
  *
  * College (database/data/tuition-college-2026-2027.csv):
  * - "All courses" College tuition 791.03 per unit (the regular rate), for courses without their own tuition.
  * - Each course in the system whose code matches a row (ignoring case, spaces) gets its own tuition: one rate
  *   for all years, a rate per year level (evening programs: 550 / 500 / 450 / 400 / 350), or a total tuition.
- *   Majors ("BSED:::MATHEMATICS") count for the course when it has no row of its own. Courses not in the system
- *   yet are picked up when this seeder is run again after they are added.
+ *   Majors ("BSED:::MATHEMATICS") count for the course when it has no row of its own. A major's row that leaves
+ *   year levels blank takes them from the course's own row ("BFA FD - WkC:::Fashion Design" 1st-4th year plus
+ *   "BFA FD - WkC" 5th year). Courses not in the system yet are picked up when this seeder (or only
+ *   `loadCollege()`) is run again after they are added.
  * Basic ed (constants below): a yearly tuition per grade level for all strands, charged once a school year
  * (Senior High enrolls per semester); Senior High students from a public school get the "(Public)" rate.
  * One rate per grade level for everyone: the old list's Sunday High and Ciudades rates are not used.
@@ -126,12 +129,21 @@ class TuitionFees20262027Seeder extends Seeder
         $longest = fn (array $found) => $found ? collect($found)->sortByDesc(fn ($r) => strlen($r['key']))->first() : null;
 
         $exact = array_filter($rows, fn ($r) => $r['key'] === $code && ($r['major'] === '' || $major === '' || $r['major'] === $major));
-        if ($exact) {
-            return collect($exact)->sortByDesc(fn ($r) => $r['major'] === $major)->first();
+        $rate = $exact
+            ? collect($exact)->sortByDesc(fn ($r) => $r['major'] === $major)->first()
+            : ($longest(array_filter($rows, fn ($r) => $major !== '' && $r['major'] === $major && str_starts_with($code, $r['key'])))
+                ?? $longest(array_filter($rows, fn ($r) => $r['major'] === '' && str_starts_with($code, $r['key']))));
+
+        // A major's rates per year level: year levels it leaves blank come from the course's own row.
+        if ($rate && $rate['major'] !== '' && $rate['all'] === null) {
+            $own = collect($rows)->first(fn ($r) => $r['key'] === $rate['key'] && $r['major'] === '' && $r['all'] === null);
+            if ($own) {
+                $rate['years'] += $own['years'];
+                ksort($rate['years']);
+            }
         }
 
-        return $longest(array_filter($rows, fn ($r) => $major !== '' && $r['major'] === $major && str_starts_with($code, $r['key'])))
-            ?? $longest(array_filter($rows, fn ($r) => $r['major'] === '' && str_starts_with($code, $r['key'])));
+        return $rate;
     }
 
     private static function majorKey(string $major): string
@@ -147,15 +159,29 @@ class TuitionFees20262027Seeder extends Seeder
 
             return;
         }
-        $levels = GradeLevel::query()->pluck('id', 'code');
+        DB::transaction(function () use ($year) {
+            $this->loadCollege($year);
+            $this->loadBasicEd($year);
+        });
 
+        $this->command?->info('Tuition loaded. Courses with their own tuition: '.(implode('; ', $this->loaded) ?: 'none'));
+    }
+
+    /** The tuition fee matching $match (school year, Tuition, no course / level / charge to unless given), created or updated. */
+    private function tuition(SchoolYear $year, array $match, array $values): Fee
+    {
+        return Fee::query()->updateOrCreate(
+            ['school_year_id' => $year->id, 'category' => FeeCategory::Tuition, 'name' => 'Tuition', 'program_id' => null, 'grade_level_id' => null, 'charge_to' => null, ...$match],
+            ['is_active' => true, 'yearly' => false, 'subject_id' => null, 'subject_category' => null, ...$values],
+        );
+    }
+
+    /** College tuition only: the default list and each listed course's own tuition (basic ed is left as it is). */
+    public function loadCollege(SchoolYear $year): void
+    {
+        $levels = GradeLevel::query()->pluck('id', 'code');
         DB::transaction(function () use ($year, $levels) {
-            $tuition = function (array $match, array $values) use ($year): Fee {
-                return Fee::query()->updateOrCreate(
-                    ['school_year_id' => $year->id, 'category' => FeeCategory::Tuition, 'name' => 'Tuition', 'program_id' => null, 'grade_level_id' => null, 'charge_to' => null, ...$match],
-                    ['is_active' => true, 'yearly' => false, 'subject_id' => null, 'subject_category' => null, ...$values],
-                );
-            };
+            $tuition = fn (array $match, array $values): Fee => $this->tuition($year, $match, $values);
 
             // College default list.
             $tuition(['department' => Department::College], ['basis' => FeeBasis::PerUnit, 'amount' => self::COLLEGE_RATE]);
@@ -183,6 +209,15 @@ class TuitionFees20262027Seeder extends Seeder
                     ->where('program_id', $program->id)->whereNotIn('id', $kept)->get()->each->delete();
                 $this->loaded[] = $program->code.': '.($rate['all'] !== null ? number_format($rate['all'], 2) : implode(' / ', array_map(fn ($a) => number_format($a, 2), $rate['years'])));
             }
+        });
+    }
+
+    /** Basic ed tuition: yearly per grade level; Senior High per strand, regular and (Public). */
+    public function loadBasicEd(SchoolYear $year): void
+    {
+        $levels = GradeLevel::query()->pluck('id', 'code');
+        DB::transaction(function () use ($year, $levels) {
+            $tuition = fn (array $match, array $values): Fee => $this->tuition($year, $match, $values);
 
             // Basic ed: yearly tuition per grade level. Senior High: per strand (Academics, Tech Pro), regular for
             // private school students and (Public) for public school students.
@@ -214,7 +249,5 @@ class TuitionFees20262027Seeder extends Seeder
                 ->whereIn('grade_level_id', array_filter([$levels['G11'] ?? null, $levels['G12'] ?? null]))
                 ->whereNotIn('id', $shsKept)->get()->each->delete();
         });
-
-        $this->command?->info('Tuition loaded. Courses with their own tuition: '.(implode('; ', $this->loaded) ?: 'none'));
     }
 }

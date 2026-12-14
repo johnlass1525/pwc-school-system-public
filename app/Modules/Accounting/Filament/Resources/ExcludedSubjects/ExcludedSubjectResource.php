@@ -7,13 +7,12 @@ use App\Modules\Accounting\Models\FeeExcludedSubject;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Subject;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Resources\Pages\ManageRecords;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -23,13 +22,12 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /** Excluded subjects in fee assessment: their units are not charged tuition. */
 class ExcludedSubjectResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = FeeExcludedSubject::class;
 

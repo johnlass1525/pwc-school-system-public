@@ -41,9 +41,12 @@ class EnrollmentMenuTest extends RegistrarTestCase
         $groups = $this->sidebarGroups($response->getContent());
 
         // Then the dropdowns: Advising & Scheduling (Advise a student), Change of Subjects, Statistics, Reports.
+        // Rooms Monitoring first, like the old system's ROOMS MONITORING menu, with Rooms (from Registrar setup) as Maintenance.
         $this->assertSame([
-            'Sections & class lists', 'Class Programs', 'New Class Program/Sections', 'Use Previous Class Program',
-        ], array_slice($groups['Enrollment'], 0, 4));
+            'Sections & class lists', 'Rooms Monitoring', 'Maintenance', 'Assignments', 'View Room Schedule', 'Room Listings', 'Reserve Room (for Activity)',
+            'Class Programs', 'New Class Program/Sections', 'Use Previous Class Program',
+        ], array_slice($groups['Enrollment'], 0, 10));
+        $this->assertNotContains('Rooms', $groups['Registrar']);
         $this->assertContains('Subjects Faculty Can Teach', $groups['Enrollment']);
         $this->assertContains('Advise a student', $groups['Enrollment']);
         $this->assertContains('Change of Subjects', $groups['Enrollment']);
@@ -84,11 +87,12 @@ class EnrollmentMenuTest extends RegistrarTestCase
         $fees = $groups['Fees & Assessment'];
         $start = array_search('Fee maintenance', $fees, true);
         // Fees opens to its College and BED / SHS pages.
-        $this->assertSame(['Fees', 'College', 'BED / SHS', 'Excluded subjects', 'Payment schemes', 'Fee adjustment types'], array_slice($fees, $start + 1, 6));
+        $this->assertSame(['Fees', 'College', 'BED / SHS', 'Tuition list', 'Excluded subjects', 'Payment schemes', 'Fee adjustment types'], array_slice($fees, $start + 1, 7));
 
         $registrar = $groups['Registrar'];
         $start = array_search('Registrar setup', $registrar, true);
-        $this->assertSame(['School Years', 'Rooms'], array_slice($registrar, $start + 1, 2));
+        $this->assertSame('School Years', $registrar[$start + 1]);
+        $this->assertNotContains('Rooms', $registrar); // moved to Enrollment > Rooms Monitoring as Maintenance
 
         // Curriculum dropdown, like the old system's CURRICULUM menu.
         $this->assertArrayNotHasKey('Curriculum', $groups);

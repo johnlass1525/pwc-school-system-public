@@ -46,6 +46,7 @@ class AdminPanelProvider extends SchoolPanelProvider
             ->navigationGroups([
                 NavigationGroup::make('Admission'),
                 NavigationGroup::make('Fees & Assessment'),
+                NavigationGroup::make('Accounting'),
                 NavigationGroup::make('Enrollment'),
                 NavigationGroup::make('Registrar'),
                 NavigationGroup::make('HR'),

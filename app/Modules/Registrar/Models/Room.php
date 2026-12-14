@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -44,6 +45,16 @@ class Room extends Model
                 $room->capacity = (int) $room->capacity_regular + (int) $room->capacity_irregular;
             }
         });
+    }
+
+    public function classSchedules(): HasMany
+    {
+        return $this->hasMany(ClassSchedule::class);
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(RoomReservation::class);
     }
 
     /** Rooms that can be picked on class schedules. */

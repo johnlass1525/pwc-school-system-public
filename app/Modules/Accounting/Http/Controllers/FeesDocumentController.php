@@ -3,27 +3,26 @@
 namespace App\Modules\Accounting\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Enums\LineKind;
+use App\Modules\Accounting\Enums\PaymentStatus;
 use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
 use App\Modules\Accounting\Filament\Pages\DailyCashCollection;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
-use App\Modules\Accounting\Enums\LineKind;
-use App\Modules\Accounting\Enums\PaymentStatus;
-use App\Modules\Accounting\Models\Assessment;
-use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
+use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\FeeAdjustment;
-use App\Modules\Registrar\Models\Program;
-use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounting\Models\PaymentLine;
 use App\Modules\Accounting\Services\AssessmentService;
 use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounting\Services\PaymentService;
-use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Accounting\Services\TuitionListService;
 use App\Modules\Registrar\Models\Enrollment;
-use App\Modules\Registrar\Models\EnrollmentSubject;
-use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Services\DocumentService;
 use App\Modules\Students\Models\Student;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -102,7 +101,7 @@ class FeesDocumentController extends Controller
             ...app(PaymentService::class)->collection($from, $to, $cashier),
             'from' => $from,
             'to' => $to,
-            'cashierName' => $cashier ? \App\Models\User::query()->whereKey($cashier)->value('name') : null,
+            'cashierName' => $cashier ? User::query()->whereKey($cashier)->value('name') : null,
         ], orientation: 'landscape')->stream("collection-{$from}-{$to}.pdf");
     }
 
@@ -132,6 +131,21 @@ class FeesDocumentController extends Controller
             'course' => $program ? mb_strtoupper($program->name) : 'ALL COURSES (DEFAULT LIST)'.($scope ? ' - '.mb_strtoupper(FeeResource::scopeLabel($scope)) : ''),
             'groups' => $groups,
         ], orientation: 'landscape')->stream(Str::slug('fees-'.$year->name.'-'.($program?->code ?? 'all-courses')).'.pdf');
+    }
+
+    /** College tuition list as the old "List of tuition fee": courses with their own tuition, regular / evening / all. */
+    public function tuitionList(TuitionListService $tuition): Response
+    {
+        abort_unless(FeeResource::canAccess(), 403);
+        $year = SchoolYear::query()->findOrFail(request()->integer('school_year') ?: FeeResource::currentSchoolYearId());
+        $schedule = in_array($s = request()->query('schedule'), ['regular', 'evening'], true) ? $s : null;
+
+        return $this->pdf('accounting::pdf.tuition-list', [
+            'year' => $year,
+            'rows' => $tuition->rows($year, $schedule)->reject(fn ($row) => $row['default'])->values(),
+            'years' => TuitionListService::YEARS,
+            'scheduleLabel' => $schedule ? mb_strtoupper($schedule) : null,
+        ], orientation: 'landscape')->stream(Str::slug('tuition-list-'.$year->name.($schedule ? '-'.$schedule : '')).'.pdf');
     }
 
     /** @param  array<string, mixed>  $data */

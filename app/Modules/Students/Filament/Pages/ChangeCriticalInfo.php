@@ -16,7 +16,8 @@ use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentRecordChange;
 use App\Modules\Students\Services\CriticalInfoService;
 use App\Modules\Students\Services\StudentNumberService;
-use BackedEnum;
+use App\Support\Filament\InSidebarSection;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -49,15 +50,17 @@ use UnitEnum;
  */
 class ChangeCriticalInfo extends Page implements HasTable
 {
+    use InSidebarSection;
     use InteractsWithTable;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldExclamation;
 
     protected static string|UnitEnum|null $navigationGroup = 'Admission';
 
-    protected static ?int $navigationSort = 3;
+    /** In the Admission menu's Student's Info Mgmt dropdown. */
+    protected static ?string $navigationParentItem = "Student's Info Mgmt";
 
-    protected static ?string $navigationLabel = 'Change critical info.';
+    protected static ?int $navigationSort = 4;
+
+    protected static ?string $navigationLabel = "Change Student's Critical Information";
 
     protected static ?string $title = 'Student critical information';
 
@@ -251,7 +254,7 @@ class ChangeCriticalInfo extends Page implements HasTable
             ->schema([
                 Grid::make(2)->schema([
                     DatePicker::make('admitted_on')->label('Date admitted'),
-                    ...\App\Support\Forms\YearSemesterPicker::make('entry_term_id', \App\Support\Forms\YearSemesterPicker::terms(), 'Admitted in (semester)'),
+                    ...YearSemesterPicker::make('entry_term_id', YearSemesterPicker::terms(), 'Admitted in (semester)'),
                     TextInput::make('last_school')->label('Last school attended')->maxLength(255)->columnSpanFull(),
                     TextInput::make('last_school_year')->label('S.Y. last attended')->placeholder('2024-2025')->maxLength(20),
                     ToggleButtons::make('public_school')->label('Last school (Senior High fees)')
@@ -307,14 +310,14 @@ class ChangeCriticalInfo extends Page implements HasTable
                             : [])
                         ->required(fn (Get $get) => filled($get('program_id')))
                         ->disabled(fn (Get $get) => blank($get('program_id'))),
-                    ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('enrollment_id',
-                            \App\Support\Forms\YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
-                                ->where('student_id', $this->student()?->id ?? 0)
-                                ->whereDoesntHave('subjects.grades')->get()),
-                            'Also correct this semester\'s enrollment'),
+                    ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id',
+                        YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
+                            ->where('student_id', $this->student()?->id ?? 0)
+                            ->where(fn ($q) => $q->whereDoesntHave('subjects.grades')->orWhere('term_id', Term::current()?->id ?? 0))->get()),
+                        'Also correct this semester\'s enrollment'),
                         fn (Select $semester) => $semester
                             ->placeholder('No, only from now on')
-                            ->helperText('Only semesters without encoded grades. The subject load stays as it is.')),
+                            ->helperText('The current semester, and other semesters without encoded grades. Its subjects and grades stay as they are; re-assess it on the Assessment page so the fees follow the new course.')),
                 ]),
                 $this->reasonField(),
             ])

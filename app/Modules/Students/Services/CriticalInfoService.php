@@ -77,8 +77,9 @@ class CriticalInfoService
 
     /**
      * Change the course (through its curriculum) the student follows from now on. With $enrollment,
-     * that school year / semester's enrollment record is corrected too (only before grades are encoded;
-     * its subject load is not changed).
+     * that school year / semester's enrollment record is corrected too, so its assessment uses the new course
+     * (its subject load and grades are not changed). A past semester with encoded grades can't be corrected;
+     * the current semester can (see canCorrectEnrollment()).
      */
     public function changeCourse(Student $student, ?Curriculum $curriculum, string $reason, ?Enrollment $enrollment = null): Student
     {
@@ -89,8 +90,8 @@ class CriticalInfoService
             if (! $curriculum) {
                 throw ValidationException::withMessages(['enrollment_id' => 'Pick a curriculum to change an enrollment\'s course.']);
             }
-            if ($enrollment->subjects()->whereHas('grades')->exists()) {
-                throw ValidationException::withMessages(['enrollment_id' => 'Grades are already encoded for that semester; its course can no longer be changed.']);
+            if (! self::canCorrectEnrollment($enrollment)) {
+                throw ValidationException::withMessages(['enrollment_id' => 'Grades are already encoded for that past semester; its course can no longer be changed.']);
             }
             if ($enrollment->gradeLevel->department !== $curriculum->department) {
                 throw ValidationException::withMessages(['enrollment_id' => "That enrollment is {$enrollment->gradeLevel->name}; the course must be in the same department."]);
@@ -111,6 +112,12 @@ class CriticalInfoService
 
             return $this->apply($student, 'course', $new, $reason, skip: ['enrollment']);
         });
+    }
+
+    /** An enrollment whose course may still be corrected: no encoded grades yet, or the current semester's. */
+    public static function canCorrectEnrollment(Enrollment $enrollment): bool
+    {
+        return $enrollment->term_id === Term::current()?->id || ! $enrollment->subjects()->whereHas('grades')->exists();
     }
 
     public function changeRegularity(Student $student, Regularity $regularity, string $reason): Student

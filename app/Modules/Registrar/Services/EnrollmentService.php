@@ -8,6 +8,7 @@ use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\CurriculumSubject;
@@ -106,11 +107,15 @@ class EnrollmentService
      * Irregular ($subjectIds given, SHS/College): exactly the chosen subjects; each must be in the
      * student's curriculum for this semester, not yet passed, with prerequisites met.
      *
+     * Irregular, advised per subject: $subjectSections gives the section each subject is taken in (chosen on the
+     * advising popup); subjects without one get a section picked for them (ChangeOfSubjectsService::assignSections()).
+     *
      * @param  array<int, int|string>|null  $subjectIds
+     * @param  array<int|string, int|string|null>  $subjectSections  subject id => section id
      *
      * @throws ValidationException when a business rule is broken (messages keyed by form field)
      */
-    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null, ?array $subjectIds = null): Enrollment
+    public function enroll(Student $student, Term $term, GradeLevel $level, ?Program $program = null, ?Section $section = null, ?Curriculum $curriculum = null, ?array $subjectIds = null, array $subjectSections = []): Enrollment
     {
         $this->validate($student, $term, $level, $program, $section);
         self::checkSectionType($level, $section, $subjectIds === null);
@@ -122,7 +127,7 @@ class EnrollmentService
         self::checkSectionClass($curriculum, $section);
 
         if ($subjectIds !== null) {
-            return $this->enrollIrregular($student, $term, $level, $program, $section, $curriculum, $subjectIds);
+            return $this->enrollIrregular($student, $term, $level, $program, $section, $curriculum, $subjectIds, $subjectSections);
         }
 
         return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum) {
@@ -151,7 +156,7 @@ class EnrollmentService
             $this->skipped = [];
             $this->unscheduled = [];
             $passed = $curriculum ? $this->prerequisites->passedSubjectIds($student) : collect();
-            // Only subjects the section's class program schedules (any section when none is chosen yet).
+            // Subjects the section's class program schedules (any section when none is chosen yet); any other is refused below.
             $scheduled = self::requiresSchedule($level) ? self::scheduledSubjectIds($term, $section) : null;
 
             $rows = CurriculumSubject::query()
@@ -194,9 +199,11 @@ class EnrollmentService
                 $enrollment->subjects()->firstOrCreate(['subject_id' => $row->subject_id], ['term' => $row->term]);
             }
 
-            if ($this->unscheduled !== [] && ! $enrollment->subjects()->exists()) {
+            // Every subject of the load needs a class schedule (a section offering it) before the student can enroll.
+            if ($this->unscheduled !== []) {
+                $codes = implode(', ', $this->unscheduled);
                 throw ValidationException::withMessages(['section_id' => ($section ? "Section {$section->name} has" : 'No section has')
-                    .' no class schedule yet for this year level\'s subjects this semester. Set up its class program first.']);
+                    ." no class schedule yet for {$codes} this semester. Set up the class program first; the student can't be enrolled until every subject has a schedule."]);
             }
 
             if ($curriculum && ((int) $student->program_id !== (int) $program?->id || (int) $student->curriculum_id !== $curriculum->id)) {
@@ -226,12 +233,12 @@ class EnrollmentService
     public function offerableSubjects(Student $student, Curriculum $curriculum, Term $term, ?GradeLevel $level = null): Collection
     {
         $passed = $this->prerequisites->passedSubjectIds($student);
-        // Irregular students take subjects that non-block sections offer.
-        $scheduled = self::requiresSchedule($level?->department ?? $curriculum->department) ? self::scheduledSubjectIds($term, null, false) : null;
+        // Subjects some section (block or non-block) schedules this semester; advising picks the section per subject.
+        $scheduled = self::requiresSchedule($level?->department ?? $curriculum->department) ? self::scheduledSubjectIds($term) : null;
 
         return $curriculum->subjects()
             ->with(['subject', 'gradeLevel', 'prerequisites', 'corequisites', 'standingLevel'])
-            ->when($term->type !== \App\Modules\Registrar\Enums\TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
+            ->when($term->type !== TermType::FullYear, fn ($q) => $q->where('term_type', $term->type))
             ->get()
             ->reject(fn (CurriculumSubject $line) => $passed->contains($line->subject_id))
             ->reject(fn (CurriculumSubject $line) => $scheduled !== null && ! $scheduled->contains($line->subject_id))
@@ -262,7 +269,8 @@ class EnrollmentService
         return $units > 0 ? round($units, 1) : null;
     }
 
-    private function enrollIrregular(Student $student, Term $term, GradeLevel $level, ?Program $program, ?Section $section, ?Curriculum $curriculum, array $subjectIds): Enrollment
+    /** @param  array<int|string, int|string|null>  $subjectSections  subject id => section id */
+    private function enrollIrregular(Student $student, Term $term, GradeLevel $level, ?Program $program, ?Section $section, ?Curriculum $curriculum, array $subjectIds, array $subjectSections = []): Enrollment
     {
         if (! $curriculum || ! $level->department->requiresProgram()) {
             throw ValidationException::withMessages(['load_type' => 'Choosing subjects is for Senior High and College students.']);
@@ -309,7 +317,21 @@ class EnrollmentService
             )]);
         }
 
-        return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum, $subjectIds, $offer) {
+        // Chosen sections: each must schedule its subject this semester, and the chosen classes may not clash.
+        $classes = app(ChangeOfSubjectsService::class);
+        $sections = collect($subjectIds)->mapWithKeys(fn ($id) => [$id => (int) ($subjectSections[$id] ?? 0) ?: null])->filter();
+        foreach ($sections as $id => $sectionId) {
+            if (! $classes->sectionChoices($term->id, $id, $curriculum)->contains(fn ($c) => $c['section']->id === $sectionId)) {
+                $problems[] = "{$offer[$id]['line']->subject->code} has no class schedule in the chosen section";
+            } elseif ($clash = $classes->clashesWith($term->id, $sections->all(), $id, $sectionId)) {
+                $problems[] = "{$offer[$id]['line']->subject->code} clashes with ".implode(', ', $clash);
+            }
+        }
+        if ($problems) {
+            throw ValidationException::withMessages(['subject_ids' => implode('; ', array_unique($problems)).'.']);
+        }
+
+        return DB::transaction(function () use ($student, $term, $level, $program, $section, $curriculum, $subjectIds, $offer, $sections, $classes) {
             if ($section) {
                 Section::query()->whereKey($section->id)->lockForUpdate()->first();
                 if ($section->enrolledCount($term) >= $section->capacity) {
@@ -331,7 +353,14 @@ class EnrollmentService
             app(EnrollmentClearanceService::class)->link($enrollment);
 
             foreach ($subjectIds as $id) {
-                $enrollment->subjects()->create(['subject_id' => $id, 'term' => $offer[$id]['line']->term]);
+                $enrollment->subjects()->create(['subject_id' => $id, 'term' => $offer[$id]['line']->term, 'section_id' => $sections[$id] ?? null]);
+                if (isset($sections[$id])) {
+                    // Lock the section so two registrars can't take its last seat in the class together.
+                    $chosen = Section::query()->whereKey($sections[$id])->lockForUpdate()->first();
+                    if ($chosen->capacity && $classes->classSize($term->id, $chosen->id, $id) > $chosen->capacity) {
+                        throw ValidationException::withMessages(['subject_ids' => "{$offer[$id]['line']->subject->code} in {$chosen->name} is full ({$chosen->capacity} students). Choose another section."]);
+                    }
+                }
             }
             // Non-block subjects come from several sections: record the section each one is taken in.
             app(ChangeOfSubjectsService::class)->assignSections($enrollment);

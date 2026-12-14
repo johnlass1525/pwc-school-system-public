@@ -2,13 +2,16 @@
 
 namespace App\Modules\Accounting\Filament\Pages;
 
-use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Accounting\Enums\PaymentMethod;
+use App\Modules\Accounting\Filament\PaymentMenu;
 use App\Modules\Accounting\Models\Payment as PaymentModel;
 use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Registrar\Models\SchoolYear;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Models\Student;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -35,9 +38,9 @@ class Payment extends Page
 {
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
+    protected static ?string $navigationParentItem = PaymentMenu::LABEL;
 
-    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['assessed_fees'];
+    protected static ?int $navigationSort = PaymentMenu::SORT['assessed_fees'];
 
     protected static ?string $navigationLabel = 'Assessed Fees (Enrollment)';
 
@@ -55,7 +58,7 @@ class Payment extends Page
     /** Listed under Fees & Assessment > Payment. */
     public static function getNavigationItems(): array
     {
-        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
+        return [PaymentMenu::parent(), ...parent::getNavigationItems()];
     }
 
     public static function canAccess(): bool
@@ -232,8 +235,8 @@ class Payment extends Page
     {
         $this->data['term_id'] = $termId;
         $this->data[YearSemesterPicker::yearField('term_id')] = $termId
-            ? \App\Modules\Registrar\Models\Term::query()->with('schoolYear')->find($termId)?->schoolYear?->name
-            : \App\Modules\Registrar\Models\SchoolYear::query()->where('is_current', true)->value('name');
+            ? Term::query()->with('schoolYear')->find($termId)?->schoolYear?->name
+            : SchoolYear::query()->where('is_current', true)->value('name');
     }
 
     public function pay(): void

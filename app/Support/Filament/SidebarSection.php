@@ -18,6 +18,9 @@ final class SidebarSection
      *                                                                                     its shown label) => its menu, icon and place
      */
     public const SECTIONS = [
+        // Admission: in the old system's admission menu order (AdmissionPage lists its single pages in between).
+        "Student's Info Mgmt" => ['group' => 'Admission', 'icon' => Heroicon::OutlinedIdentification, 'sort' => 60],
+        'Search' => ['group' => 'Admission', 'icon' => Heroicon::OutlinedMagnifyingGlass, 'sort' => 70],
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
         // Registrar: in the old system's REGISTRAR MANAGEMENT order (RegistrarMenu adds its single pages in between).
@@ -30,6 +33,7 @@ final class SidebarSection
         'Registrar Reports' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 150, 'label' => 'Reports'],
         'Admission Requirements' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedClipboardDocumentCheck, 'sort' => 160],
         'Registrar setup' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 190],
+        'Rooms Monitoring' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedHomeModern, 'sort' => 62],
         'Class Programs' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedCalendarDays, 'sort' => 65],
         'Faculty' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 70],
         'Advising & Scheduling' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedUserPlus, 'sort' => 75],

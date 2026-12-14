@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\AdjustmentType;
 use App\Modules\Accounting\Enums\DiscountBasis;
 use App\Modules\Accounting\Models\EducationalAssistance;
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -27,7 +28,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /**
  * Fee adjustment types (old "List of fee adjustment"): the discounts and scholarships chosen on Fee adjustments,
@@ -35,8 +35,8 @@ use App\Support\Filament\InSidebarSection;
  */
 class EducationalAssistanceResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = EducationalAssistance::class;
 

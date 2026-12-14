@@ -6,8 +6,8 @@ use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
 use App\Modules\Accounting\Models\PaymentScheme;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\SchoolYear;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
-use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -28,15 +28,15 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /** Cash and installment plans: tuition discount and installment due dates per school year. */
 class PaymentSchemeResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = PaymentScheme::class;
 
@@ -99,7 +99,7 @@ class PaymentSchemeResource extends Resource
                         $total = collect($record->installments)->sum(fn ($i) => (float) $i['percent']) ?: 100;
 
                         return collect($record->installments)->map(fn ($i) => sprintf(
-                            '%s %s%%%s', $i['label'], rtrim(rtrim(number_format((float) $i['percent'] / $total * 100, 2), '0'), '.'), ! empty($i['due_on']) ? ' ('.\Illuminate\Support\Carbon::parse($i['due_on'])->format('M j').')' : ''
+                            '%s %s%%%s', $i['label'], rtrim(rtrim(number_format((float) $i['percent'] / $total * 100, 2), '0'), '.'), ! empty($i['due_on']) ? ' ('.Carbon::parse($i['due_on'])->format('M j').')' : ''
                         ))->all();
                     })
                     ->listWithLineBreaks(),

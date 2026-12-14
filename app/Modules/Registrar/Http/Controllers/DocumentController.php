@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Filament\Pages\FacultySubjects;
+use App\Modules\Registrar\Filament\Pages\RegistrarReports\ResidencyStatus;
 use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\DocumentIssuance;
@@ -77,6 +78,15 @@ class DocumentController extends Controller
         abort_unless($student->curriculum_id !== null, 404);
 
         return $this->documents->checklistPdf($student)->stream(Str::slug("checklist-{$student->student_no}").'.pdf');
+    }
+
+    /** Residency Status of a student (Registrar > Residency Status); not logged (it isn't an official record). */
+    public function residencyStatus(Student $student): Response
+    {
+        abort_unless(ResidencyStatus::canAccess(), 403);
+
+        return $this->documents->residencyStatusPdf($student, request()->boolean('hide_units'), request()->boolean('hide_gwa'))
+            ->stream(Str::slug("residency-status-{$student->student_no}").'.pdf');
     }
 
     public function issuance(DocumentIssuance $issuance): Response

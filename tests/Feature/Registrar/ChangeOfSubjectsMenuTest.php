@@ -74,7 +74,7 @@ class ChangeOfSubjectsMenuTest extends RegistrarTestCase
         $this->assertSame(['Drop/Withdraw', 'Add', 'Add Subject (Other Course)', 'Change Schedule', 'Move Students', 'Re-assign units (Lec/Lab)', 'Print New Student Load'], $labels);
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['rooms-monitoring', 'class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
 
         // Other course: Add opens without the student's own course picked.
         Livewire::withQueryParams(['other' => 1, 'enrollment' => $this->enrollment->id])->test(AddSubjects::class)
@@ -88,9 +88,13 @@ class ChangeOfSubjectsMenuTest extends RegistrarTestCase
     public function test_change_schedule_moves_a_subject_to_another_section(): void
     {
         Livewire::withQueryParams(['enrollment' => $this->enrollment->id])->test(ChangeSchedule::class)
-            ->fillForm(['line_id' => $this->line('ITCC 001')->id])
-            ->assertFormFieldExists('section_id', fn ($field) => array_keys($field->getOptions()) === [$this->b->id])
-            ->fillForm(['section_id' => $this->b->id, 'reason' => 'Works mornings'])
+            // Click the subject: the popup offers the other sections that schedule it; pick one.
+            ->assertSee('ITCC 001')
+            ->callAction('chooseSection', ['section_id' => $this->b->id], ['line' => $this->line('ITCC 001')->id])
+            ->assertHasNoActionErrors()
+            ->assertSet('data.line_id', $this->line('ITCC 001')->id)
+            ->assertSet('data.section_id', $this->b->id)
+            ->fillForm(['reason' => 'Works mornings'])
             ->call('change')
             ->assertHasNoFormErrors();
 
@@ -138,8 +142,11 @@ class ChangeOfSubjectsMenuTest extends RegistrarTestCase
 
         Livewire::test(MoveStudents::class)
             ->fillForm(['term_id_year' => '2026-2027', 'term_id' => $this->firstSem->id, 'from_section_id' => $this->a->id])
-            ->assertFormFieldExists('to_section_id', fn ($field) => array_keys($field->getOptions()) === [$this->b->id])
-            ->fillForm(['to_section_id' => $this->b->id, 'enrollment_ids' => [$this->enrollment->id, $other->id], 'reason' => 'Balancing sections'])
+            // The sections it can move to are listed; clicking one shows its schedule and selects it.
+            ->assertSee('BSIT 1-B')
+            ->callAction('chooseToSection', [], ['section' => $this->b->id])
+            ->assertSet('data.to_section_id', $this->b->id)
+            ->fillForm(['enrollment_ids' => [$this->enrollment->id, $other->id], 'reason' => 'Balancing sections'])
             ->call('move')
             ->assertHasNoFormErrors();
 

@@ -8,7 +8,10 @@ use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Services\AssessmentService;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\Curriculum;
+use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Students\Models\Student;
 use Database\Seeders\TuitionFees20262027Seeder;
@@ -25,9 +28,9 @@ class TuitionFeesTest extends RegistrarTestCase
             ->where('charge_to', $chargeTo)->first();
     }
 
-    private function charged(Program $program, string $level, TermType $termType, array $student = [], ?\App\Modules\Registrar\Models\Term $term = null, ?Student $existing = null): array
+    private function charged(Program $program, string $level, TermType $termType, array $student = [], ?Term $term = null, ?Student $existing = null): array
     {
-        $curriculum = \App\Modules\Registrar\Models\Curriculum::query()->where('program_id', $program->id)->first()
+        $curriculum = Curriculum::query()->where('program_id', $program->id)->first()
             ?? $this->curriculum($this->level($level), $termType, [$program->code.' 101'], $program);
         $s = $existing ?? Student::factory()->create(['curriculum_id' => $curriculum->id, 'program_id' => $program->id, ...$student]);
         $e = app(EnrollmentService::class)->enroll($s, $term ?? ($this->level($level)->department->enrollsPerSemester() ? $this->firstSem : $this->fullYear), $this->level($level), $program);
@@ -42,6 +45,8 @@ class TuitionFeesTest extends RegistrarTestCase
         $bsit = $this->program('BSIT', Department::College);
         $evening = $this->program('BSIT - EP', Department::College);
         $bsed = $this->program('BSEd', Department::College);
+        $weekend = $this->program('BFA FD - WkC', Department::College);
+        $weekend->update(['major' => 'Fashion Design']);
         $stem = $this->program('STEM', Department::SeniorHigh);
         Fee::query()->create(['school_year_id' => $this->year->id, 'category' => FeeCategory::Tuition, 'name' => 'Tuition', 'basis' => FeeBasis::PerUnit, 'amount' => 550, 'department' => Department::College, 'program_id' => $evening->id]);
 
@@ -58,6 +63,8 @@ class TuitionFeesTest extends RegistrarTestCase
         $this->assertSame('791.03', $this->tuition($bsed)->amount); // from BSED:::MATHEMATICS / VALUES EDUCATION
         $this->assertNull($this->tuition($evening)); // the all-years 550 is replaced by rates per year level
         $this->assertSame(['550.00', '500.00', '350.00'], [$this->tuition($evening, 'COL1')->amount, $this->tuition($evening, 'COL2')->amount, $this->tuition($evening, 'COL5')->amount]);
+        // Major row 1st-4th year, the 5th year from the course's own row.
+        $this->assertSame(['550.00', '400.00', '350.00'], [$this->tuition($weekend, 'COL1')->amount, $this->tuition($weekend, 'COL4')->amount, $this->tuition($weekend, 'COL5')->amount]);
         $this->assertSame(['34628.00', '35534.00'], [$this->tuition(null, 'G1')->amount, $this->tuition(null, 'G7')->amount]);
         // Senior High: each strand's own Grade 11 / 12 tuition, regular and (Public).
         $this->assertNull($this->tuition(null, 'G11'));
@@ -65,7 +72,13 @@ class TuitionFeesTest extends RegistrarTestCase
             $this->tuition($stem, 'G11', 'private_school')->amount, $this->tuition($stem, 'G11', 'public_school')->amount, $this->tuition($stem, 'G12', 'public_school')->amount,
         ]);
         $this->assertSame(['Pre-Nursery', '35473.00'], [$this->level('PN')->name, $this->tuition(null, 'PN')->amount]);
-        $this->assertSame('PN', \App\Modules\Registrar\Models\GradeLevel::query()->orderBy('sort_order')->value('code'));
+        $this->assertSame('PN', GradeLevel::query()->orderBy('sort_order')->value('code'));
+
+        // College only: basic ed tuition edited since is left as it is.
+        $this->tuition(null, 'G1')->update(['amount' => 30000]);
+        $this->tuition($bsit)->update(['amount' => 1]);
+        (new TuitionFees20262027Seeder)->loadCollege($this->year);
+        $this->assertSame(['30000.00', '791.03'], [$this->tuition(null, 'G1')->amount, $this->tuition($bsit)->amount]);
 
         // Assessments: per unit for college (3 units), yearly for Senior High, the (Public) rate for public school students.
         $this->assertSame(['Tuition (3 units × 791.03)' => 2373.09], $this->charged($bsit, 'COL1', TermType::FirstSemester));

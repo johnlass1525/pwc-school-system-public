@@ -72,7 +72,7 @@ class FacultyMenuTest extends RegistrarTestCase
             'Teaching Load Assignment', 'Summary of Faculty Load', 'Reports'], $labels);
 
         $sections = collect(iterator_to_array($xpath->query('//li[@data-group-label="Enrollment"]//li[@data-sidebar-section]')))->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
+        $this->assertSame(['rooms-monitoring', 'class-programs', 'faculty', 'advising-scheduling', 'change-of-subjects', 'statistics', 'reports'], $sections);
     }
 
     public function test_loading_assigns_and_changes_instructors_with_the_load_rules(): void

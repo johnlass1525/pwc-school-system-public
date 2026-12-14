@@ -10,6 +10,7 @@ use App\Modules\Registrar\Filament\Pages\Reports\EnrollmentSummary;
 use App\Modules\Registrar\Filament\Pages\Statistics\Enrollees;
 use App\Modules\Registrar\Filament\Pages\Statistics\EnrollmentComparison;
 use App\Modules\Registrar\Filament\Pages\Statistics\SubjectsSchedule;
+use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\EnrollmentPrintService;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Students\Enums\Sex;
@@ -66,16 +67,28 @@ class EnrollmentPrintTest extends RegistrarTestCase
 
     public function test_grouped_reports_print_their_group_titles(): void
     {
-        $payload = $this->payload(Livewire::test(ClassLists::class));
-        $this->assertSame(['ITCC 001 - ITCC 001'], array_values(array_unique(array_column($payload['rows'], 'group'))));
+        $subject = Subject::query()->where('code', 'ITCC 001')->value('id');
+        $payload = $this->payload(Livewire::test(ClassLists::class)
+            ->fillForm(['include_unvalidated' => true, 'subject_id' => $subject, 'section_id' => 'all'], 'criteriaForm'));
+        $this->assertNotEmpty($payload['rows']);
+        $this->assertStringContainsString('ITCC 001 - ITCC 001', $payload['subtitle']);
+        $this->assertStringContainsString('All sections', $payload['subtitle']);
     }
 
     public function test_statistics_and_summaries_print_their_view(): void
     {
         foreach ([Enrollees::class, EnrollmentComparison::class, SubjectsSchedule::class, EnrollmentSummary::class] as $class) {
-            $page = Livewire::test($class)->assertActionExists('print')->callAction('print')->assertNotified('Printout ready');
+            $page = Livewire::test($class);
+            if ($class === EnrollmentSummary::class) {
+                $page->call('generate'); // printed once the report is generated
+            }
+            $page->assertActionExists('print')->callAction('print')->assertNotified('Printout ready');
             $payload = $this->payload($page);
             $this->assertArrayHasKey('view', $payload, $class);
+            if ($class === EnrollmentSummary::class) {
+                $this->assertTrue($payload['data']['print']); // compact print layout so every year level fits
+                $this->assertTrue($payload['landscape']);
+            }
 
             $token = app(EnrollmentPrintService::class)->remember($payload);
             $this->get(route('documents.enrollment-report', $token))->assertOk();

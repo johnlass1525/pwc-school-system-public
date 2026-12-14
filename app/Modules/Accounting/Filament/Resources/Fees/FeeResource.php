@@ -8,7 +8,9 @@ use App\Modules\Accounting\Enums\FeeChargeTo;
 use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageBasicEducationFees;
 use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageCollegeFees;
 use App\Modules\Accounting\Filament\Resources\Fees\Pages\ManageFees;
+use App\Modules\Accounting\Filament\Resources\Fees\Pages\TuitionList;
 use App\Modules\Accounting\Models\Fee;
+use App\Modules\Accounting\Services\TuitionListService;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
@@ -16,6 +18,7 @@ use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Subject;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -43,8 +46,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+
 use function Filament\Support\original_request;
-use App\Support\Filament\InSidebarSection;
 
 /**
  * Fee maintenance, set up per course / strand: pick the school year and course, then keep its own list of
@@ -54,10 +57,10 @@ use App\Support\Filament\InSidebarSection;
  */
 class FeeResource extends Resource
 {
+    use ChecksPageAccess;
     use InSidebarSection {
         getNavigationItems as sectionNavigationItems;
     }
-    use ChecksPageAccess;
 
     /** Fees page of College fees. */
     public const COLLEGE = 'college';
@@ -128,7 +131,7 @@ class FeeResource extends Resource
                 ->orWhere(fn (Builder $q) => $q->whereNull('fees.program_id')->whereNull('fees.grade_level_id')))));
     }
 
-    /** Fee maintenance > Fees, opening to its College and BED / SHS pages. */
+    /** Fee maintenance > Fees, opening to its College, BED / SHS and Tuition list pages. */
     public static function getNavigationItems(): array
     {
         $page = fn (string $label, string $name) => NavigationItem::make($label)
@@ -137,7 +140,7 @@ class FeeResource extends Resource
 
         return array_map(
             fn (NavigationItem $item) => $item->getKey() === static::class
-                ? $item->childItems([$page('College', 'index'), $page('BED / SHS', 'basic-education')])
+                ? $item->childItems([$page('College', 'index'), $page('BED / SHS', 'basic-education'), $page('Tuition list', 'tuition-list')])
                 : $item,
             static::sectionNavigationItems(),
         );
@@ -387,20 +390,37 @@ class FeeResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query, $livewire) => self::applyScope($query->with(['schoolYear', 'program', 'gradeLevel', 'subject']), self::scopeOf($livewire)))
             ->defaultSort('name')
-            ->paginated([25, 50, 100, 'all'])
-            ->defaultPaginationPageOption(100)
+            // Pages of 25 (no "All": every course's fees at once is thousands of rows). A per-page choice saved
+            // earlier that is no longer offered (e.g. "All") falls back to 25.
+            ->paginated([10, 25, 50, 100])
+            ->defaultPaginationPageOption(25)
+            ->enforcePaginationPageOptions()
             ->groups([
                 Group::make('grade_level_id')
                     ->label('Year level')
                     ->getKeyFromRecordUsing(fn (Fee $record) => $record->grade_level_id.'-'.($record->gradeLevel?->department === Department::SeniorHigh ? $record->program_id : ''))
                     ->getTitleFromRecordUsing(fn (Fee $record) => ($record->gradeLevel?->name ?? 'All year')
                         .($record->gradeLevel?->department === Department::SeniorHigh && $record->program ? ' - '.$record->program->name : ''))
-                    ->orderQueryUsing(fn (Builder $query, string $direction) => $query->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id', $direction)->orderBy('program_id')),
+                    ->orderQueryUsing(fn (Builder $query, string $direction) => $query->orderByRaw('grade_level_id is not null')->orderBy('grade_level_id', $direction)
+                        // In a year level: the "All courses" fees first, then each course by code.
+                        ->orderByRaw('fees.program_id is not null')->orderBy(Program::query()->select('code')->whereColumn('programs.id', 'fees.program_id')))
+                    // The group's subtotal: its year level ("All year" = none) and, for a Senior High strand, the strand.
+                    ->scopeQueryByKeyUsing(function (Builder $query, string $key) {
+                        [$level, $strand] = array_pad(explode('-', $key, 2), 2, '');
+
+                        return $query->when($level === '', fn ($q) => $q->whereNull('fees.grade_level_id'), fn ($q) => $q->where('fees.grade_level_id', (int) $level))
+                            ->when($strand !== '', fn ($q) => $q->where('fees.program_id', (int) $strand));
+                    }),
             ])
             ->defaultGroup('grade_level_id')
             ->columns([
                 TextColumn::make('name')->label('Fee name')->searchable()->sortable()->weight('bold')->wrap()->extraHeaderAttributes(['style' => 'min-width: 16rem'])
                     ->description(fn (Fee $record) => $record->handsOnLabel()),
+                // The fee's course (and major), so fees of the same name can be told apart; blank = the "All courses" list.
+                TextColumn::make('program.code')->label('Course')->placeholder('All courses')->wrap()
+                    ->formatStateUsing(fn ($state, Fee $record) => $record->program ? TuitionListService::label($record->program) : $state)
+                    ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('program', fn (Builder $p) => $p->where('code', 'like', "%{$search}%")->orWhere('major', 'like', "%{$search}%")))
+                    ->sortable(),
                 TextColumn::make('amount')->label('Fee')->money('PHP')->sortable()->alignEnd()
                     ->summarize(Sum::make()->label('Total')->money('PHP')),
                 TextColumn::make('basis')->label('Charge type')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),
@@ -416,7 +436,6 @@ class FeeResource extends Resource
                 IconColumn::make('counts_as_tuition')->label('As tuition')->icon(fn ($state) => $state ? Heroicon::OutlinedCheck : null)->color('success')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Active')->boolean(),
                 TextColumn::make('remarks')->placeholder('-')->wrap()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('program.code')->label('Course')->placeholder('All courses')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('school_year_id')
@@ -427,7 +446,8 @@ class FeeResource extends Resource
                 SelectFilter::make('program_id')
                     ->label('Course / strand')
                     ->options(fn ($livewire) => self::courseOptions(self::scopeOf($livewire)))
-                    ->default(self::DEFAULT_LIST)
+                    // Blank = the fees of every course (with the Course column); "All courses (default list)" = only the fees without a course.
+                    ->placeholder('All')
                     ->searchable()
                     // A Senior High year level ("Grade 11 - Tech Pro") already picks the strand.
                     ->query(fn (Builder $query, array $data, $livewire) => self::splitYearLevel(self::filterValue($livewire, 'grade_level_id'))[1]
@@ -487,6 +507,7 @@ class FeeResource extends Resource
         return [
             'index' => ManageCollegeFees::route('/college'),
             'basic-education' => ManageBasicEducationFees::route('/basic-education'),
+            'tuition-list' => TuitionList::route('/tuition-list'),
         ];
     }
 }

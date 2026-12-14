@@ -3,7 +3,9 @@
 namespace App\Modules\Accounting\Services;
 
 use App\Modules\Accounting\Models\AssessmentInstallment;
+use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Students\Models\Student;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,8 +31,8 @@ class InstallmentService
     }
 
     /**
-     * @param  array{enrollment: \App\Modules\Registrar\Models\Enrollment, assessed: float, adjustments: float, paid: float, balance: float}  $account
-     * @return array{rows: array<int, array{label: string, due_on: ?\Carbon\CarbonInterface, amount: float, paid: float, remaining: float, status: string}>, due_now: float}
+     * @param  array{enrollment: Enrollment, assessed: float, adjustments: float, paid: float, balance: float}  $account
+     * @return array{rows: array<int, array{label: string, due_on: ?CarbonInterface, amount: float, paid: float, remaining: float, status: string}>, due_now: float}
      */
     public function schedule(array $account): array
     {

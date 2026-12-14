@@ -7,6 +7,7 @@ use App\Modules\Accounting\Models\FeeExcludedSubject;
 use App\Modules\Accounting\Models\PaymentScheme;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -106,7 +107,7 @@ class FeeMaintenanceService
                     'school_year_id' => $to->id,
                     'installments' => collect($scheme->installments)->map(fn ($step) => [
                         ...$step,
-                        'due_on' => ! empty($step['due_on']) ? \Illuminate\Support\Carbon::parse($step['due_on'])->addDays((int) $shift)->toDateString() : null,
+                        'due_on' => ! empty($step['due_on']) ? Carbon::parse($step['due_on'])->addDays((int) $shift)->toDateString() : null,
                     ])->all(),
                 ]);
                 $copied['schemes']++;

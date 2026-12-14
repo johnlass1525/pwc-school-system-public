@@ -2,85 +2,104 @@
 
 namespace App\Modules\Registrar\Filament\Pages\RegistrarReports;
 
-use App\Modules\Registrar\Enums\EnrollmentStatus;
-use App\Modules\Registrar\Filament\Pages\StudentCourseEvaluation;
-use App\Modules\Registrar\Models\Enrollment;
-use App\Modules\Registrar\Services\ChecklistService;
-use App\Modules\Students\Enums\StudentStatus;
+use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Registrar\Services\ResidencyStatusService;
 use App\Modules\Students\Models\Student;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Select;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Url;
+use UnitEnum;
 
 /**
- * Registrar > Residency Status: how long each student with a curriculum has been in residence (school years and
- * semesters enrolled here, old records left out), the first and latest school year, and units earned against the
- * curriculum, so students past the normal length of their course stand out.
+ * Registrar > Residency Status, like the old system's RESIDENCY STATUS MONITORING: pick a student by ID or name to see
+ * the messages set for them (documents submitted, registrar messages), name, course and curriculum year, units required,
+ * year, status, total credit earned and GWA, the courses taken here, and every subject taken in this school (all
+ * courses; passed, failed, INC, dropped), semester by semester, with units completed. Units and GWA can be hidden; Print gives the same as a PDF.
+ * Listed in the sidebar by RegistrarMenu.
  */
-class ResidencyStatus extends RegistrarReport
+class ResidencyStatus extends Page
 {
-    protected static ?string $title = 'Residency Status';
+    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected static ?string $title = 'Residency Status Monitoring';
 
     protected static ?string $slug = 'residency-status';
 
-    /** @var array<int, array<string, mixed>> student id => checklist totals, this request */
-    private array $totals = [];
+    protected string $view = 'registrar::residency-status';
 
-    public function table(Table $table): Table
+    #[Url(as: 'student')]
+    public ?int $studentId = null;
+
+    /** @var array<string, mixed> */
+    public ?array $data = [];
+
+    public static function canAccess(): bool
     {
-        $regular = fn (Builder $q) => $q->where('is_old_record', false)->where('status', '!=', EnrollmentStatus::Withdrawn->value);
-
-        return $table
-            ->query(Student::query()->with(['program', 'gradeLevel', 'curriculum'])->whereNotNull('curriculum_id')
-                ->whereHas('enrollments', $regular)
-                ->withCount(['enrollments as terms_enrolled' => $regular])
-                ->addSelect(['school_years' => self::schoolYearsQuery()]))
-            ->heading('Residency of students')
-            ->defaultSort('school_years', 'desc')
-            ->paginated([15, 30, 50, 100])->defaultPaginationPageOption(30)
-            ->columns([
-                TextColumn::make('student_no')->label('Student ID')->searchable(),
-                TextColumn::make('full_name')->label('Name')->searchable(['last_name', 'first_name']),
-                TextColumn::make('program.code')->label('Course / strand')->placeholder('-'),
-                TextColumn::make('gradeLevel.name')->label('Year level')->placeholder('-'),
-                TextColumn::make('status')->badge(),
-                TextColumn::make('school_years')->label('School years in residence')->alignEnd()->sortable(),
-                TextColumn::make('terms_enrolled')->label('Terms enrolled')->alignEnd()->sortable(),
-                TextColumn::make('units')->label('Units earned / required')->alignEnd()
-                    ->state(fn (Student $record) => number_format($this->totals($record)['units_earned'], 1).' / '.number_format($this->totals($record)['units_required'], 1)),
-                TextColumn::make('remaining')->label('Subjects left')->alignEnd()
-                    ->state(fn (Student $record) => $this->totals($record)['remaining']),
-            ])
-            ->filters([
-                static::programFilter(),
-                static::levelFilter(),
-                SelectFilter::make('status')->options(StudentStatus::class)->default(StudentStatus::Active->value),
-                SelectFilter::make('years')->label('In residence')
-                    ->options(['4' => '4 school years or more', '5' => '5 school years or more', '6' => '6 school years or more'])
-                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn (Builder $q, $years) => $q->where(self::schoolYearsQuery(), '>=', (int) $years))),
-            ])
-            ->recordActions([
-                Action::make('evaluate')->label('Evaluation')->icon(Heroicon::OutlinedClipboardDocumentCheck)->color('gray')
-                    ->visible(fn () => StudentCourseEvaluation::canAccess())
-                    ->url(fn (Student $record) => StudentCourseEvaluation::getUrl(['student' => $record->id])),
-            ]);
+        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('registrar.view');
     }
 
-    /** Number of school years the student was enrolled here (old records left out). */
-    private static function schoolYearsQuery(): Builder
+    public function mount(): void
     {
-        return Enrollment::query()->join('terms', 'terms.id', '=', 'enrollments.term_id')
-            ->whereColumn('enrollments.student_id', 'students.id')->where('enrollments.is_old_record', false)
-            ->where('enrollments.status', '!=', EnrollmentStatus::Withdrawn->value)
-            ->selectRaw('count(distinct terms.school_year_id)');
+        $this->form->fill(['student_id' => $this->studentId, 'hide_units' => false, 'hide_gwa' => false]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->statePath('data')->components([
+            Section::make()->schema([
+                Select::make('student_id')->label('Student ID')
+                    ->placeholder('Search by student ID or name')
+                    ->searchable()
+                    ->live()
+                    ->getSearchResultsUsing(fn (string $search) => Student::query()
+                        ->where(fn (Builder $q) => $q->where('student_no', 'like', "%{$search}%")
+                            ->orWhere('last_name', 'like', "%{$search}%")->orWhere('first_name', 'like', "%{$search}%"))
+                        ->orderBy('last_name')->limit(20)->get()
+                        ->mapWithKeys(fn (Student $s) => [$s->id => "{$s->student_no} - {$s->full_name}"]))
+                    ->getOptionLabelUsing(fn ($value) => ($s = Student::find($value)) ? "{$s->student_no} - {$s->full_name}" : null)
+                    ->afterStateUpdated(fn ($state) => $this->studentId = $state ? (int) $state : null),
+                Grid::make(['default' => 1, 'md' => 2])->schema([
+                    Checkbox::make('hide_units')->label('Hide Units Required and Units Completion Information')->live(),
+                    Checkbox::make('hide_gwa')->label('Hide GWA Information')->live(),
+                ]),
+            ]),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('refresh')->label('Refresh Page')->icon(Heroicon::OutlinedArrowPath)->color('gray')
+                ->action(fn () => null),
+            Action::make('print')->label('Print Residence Status')->icon(Heroicon::OutlinedPrinter)->color('gray')
+                ->visible(fn () => $this->studentId !== null)
+                ->url(fn () => route('documents.residency-status', array_filter([
+                    'student' => $this->studentId,
+                    'hide_units' => ($this->data['hide_units'] ?? false) ? 1 : null,
+                    'hide_gwa' => ($this->data['hide_gwa'] ?? false) ? 1 : null,
+                ])), shouldOpenInNewTab: true),
+        ];
     }
 
     /** @return array<string, mixed> */
-    private function totals(Student $student): array
+    protected function getViewData(): array
     {
-        return $this->totals[$student->id] ??= app(ChecklistService::class)->build($student)['totals'];
+        $student = $this->studentId ? Student::query()->find($this->studentId) : null;
+        $status = $student ? app(ResidencyStatusService::class)->build($student) : null;
+
+        return [
+            'status' => $status,
+            'hideUnits' => (bool) ($this->data['hide_units'] ?? false),
+            'hideGwa' => (bool) ($this->data['hide_gwa'] ?? false),
+        ];
     }
 }

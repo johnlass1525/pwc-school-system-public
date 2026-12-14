@@ -32,12 +32,7 @@ class PaymentModificationService
             throw ValidationException::withMessages(['amount' => 'The amount must be above zero. To void the payment, cancel the OR.']);
         }
 
-        if ($line->kind === LineKind::Account && $line->enrollment) {
-            $room = round($this->ledger->balance($line->enrollment) + (float) $line->amount, 2);
-            if ($amount > $room) {
-                throw ValidationException::withMessages(['amount' => sprintf('The amount is more than the balance of %s (%s).', $line->enrollment->term->name, number_format($room, 2))]);
-            }
-        }
+        // No balance limit: the corrected amount may be more than the balance (the account then shows a credit / negative balance).
 
         return $this->apply($payment, 'amount', $reason, function () use ($payment, $line, $amount) {
             $old = ['line' => $line->description, 'amount' => (float) $line->amount, 'total' => (float) $payment->total];

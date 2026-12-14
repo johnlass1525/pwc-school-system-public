@@ -145,7 +145,21 @@ class RegistrarMenuPagesTest extends RegistrarTestCase
         $this->assertSame('BSED Major in English', $enrollment->student->fresh()->previous_course);
         $this->assertSame(1, StudentRecordChange::query()->count());
 
-        Livewire::test(ResidencyStatus::class)->assertCanSeeTableRecords([$enrollment->student->fresh()]);
+        // Residency Status: every subject taken in this school, whatever the remark (an INC earns no credit).
+        $student = $enrollment->student->fresh();
+        $enrollment->subjects()->whereHas('subject', fn ($q) => $q->where('code', 'IT102'))->update(['final_grade' => null, 'remark' => 'incomplete']);
+        app(EntranceDataService::class)->saveDocuments($student, ['Original PSA'], '2026-10-12');
+        $ungraded = $this->graded('Ungraded', 2.00, 2.00, ['program_id' => $this->program->id]);
+        $ungraded->subjects()->whereHas('subject', fn ($q) => $q->where('code', 'IT101'))->update(['final_grade' => null, 'remark' => null]);
+        Livewire::test(ResidencyStatus::class, ['studentId' => $ungraded->student_id])
+            ->assertSeeInOrder(['TOR ENTRIES FROM CURRENT SCHOOL', 'IT102'])->assertDontSee('IT101');
+        Livewire::test(ResidencyStatus::class, ['studentId' => $student->id])
+            ->assertSeeInOrder(['Message set for this user', 'Submitted: Original PSA (10/12/2026)', 'Course/Major', 'Total units required for this course',
+                'Total Credit Earned', '3.0', 'GWA', '1.50', 'UNDERGRADUATE', 'BSIT', 'TOR ENTRIES FROM CURRENT SCHOOL', 'IT101', '3', '1.5', 'Passed',
+                'IT102', '0', 'inc', 'INC', 'Total units completed for this semester', '3.0'])
+            ->fillForm(['hide_units' => true, 'hide_gwa' => true], 'form')
+            ->assertDontSee(['Total Credit Earned', 'Total units completed for this semester', 'GWA :']);
+        $this->get(route('documents.residency-status', ['student' => $student->id]))->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
     public function test_messages_schools_and_admission_requirements(): void
@@ -154,12 +168,38 @@ class RegistrarMenuPagesTest extends RegistrarTestCase
         $student = Student::factory()->create(['program_id' => $this->program->id, 'curriculum_id' => $this->curriculum->id,
             'entry_term_id' => $this->firstSem->id, 'grade_level_id' => $this->level('COL1')->id]);
 
+        // Message System: a message for one student, shown on the pages it targets while it is valid.
+        // User ID searches students (or employees) by ID or name.
+        $search = new \ReflectionMethod(MessageSystem::class, 'people');
+        $this->assertSame([$student->student_no => "{$student->student_no} - {$student->last_name}, {$student->first_name}"],
+            $search->invoke(null, 'student', $student->last_name));
+        $this->assertSame([], $search->invoke(null, 'employee', $student->last_name));
+        $other = Student::factory()->create();
         Livewire::test(MessageSystem::class)
-            ->callAction(TestAction::make('create')->table(), ['title' => 'Enrollment for 2nd semester', 'body' => 'Starts November 3.', 'department' => Department::College->value, 'is_active' => true])
-            ->assertHasNoActionErrors()
-            ->callAction(TestAction::make('create')->table(), ['title' => 'Grade school only', 'body' => 'x', 'department' => Department::Elementary->value, 'is_active' => true])
-            ->assertHasNoActionErrors();
-        $this->assertSame(['Enrollment for 2nd semester'], RegistrarMessage::query()->forStudent($student)->pluck('title')->all());
+            ->fillForm(['user_type' => 'student', 'user_no' => 'NOPE-1', 'starts_on' => '2026-12-01', 'body' => 'x', 'targets' => ['on_logon']], 'form')
+            ->call('add')
+            ->assertHasErrors(['data.user_no']);
+        Livewire::test(MessageSystem::class)
+            ->fillForm(['user_type' => 'student', 'user_no' => $student->student_no, 'starts_on' => '2026-12-01',
+                'body' => 'Please submit your Form 137.', 'targets' => ['on_logon', 'residency_status']], 'form')
+            ->call('add')
+            ->assertNotified('Message added');
+        RegistrarMessage::query()->create(['student_id' => $student->id, 'body' => 'Old notice', 'starts_on' => '2026-01-01', 'ends_on' => '2026-02-01',
+            'targets' => ['on_logon'], 'is_active' => true]);
+        $this->assertSame(['Please submit your Form 137.'], RegistrarMessage::query()->forStudent($student, 'residency_status')->get()->map->text()->all());
+        $this->assertSame([], RegistrarMessage::query()->forStudent($student, 'course_evaluation')->pluck('body')->all());
+        $this->assertSame([], RegistrarMessage::query()->forStudent($other, 'on_logon')->pluck('body')->all());
+
+        $student->refresh()->load('program');
+        $label = mb_strtoupper("{$student->student_no}({$student->last_name}, {$student->first_name}");
+        Livewire::test(MessageSystem::class)
+            ->assertSeeInOrder([$label, 'BSIT', 'Please submit your Form 137.', '12/1/2026 to -', 'On Logon', 'Residency Status'])
+            ->assertDontSee('Old notice')
+            ->filterTable('validity', ['include_invalid' => false, 'only_invalid' => true])
+            ->assertSee('Old notice')
+            ->assertDontSee('Please submit your Form 137.');
+        Livewire::test(MessageSystem::class)->callAction(TestAction::make('deleteInvalid')->table())->assertNotified('1 invalid message(s) deleted');
+        $this->assertSame(1, RegistrarMessage::query()->count());
 
         Livewire::test(SchoolsAccredited::class)
             ->callAction(TestAction::make('create')->table(), ['name' => 'Rizal Technological College', 'school_type' => 'college', 'is_active' => true])
@@ -189,6 +229,7 @@ class RegistrarMenuPagesTest extends RegistrarTestCase
             ->callAction(TestAction::make('documents')->table($student), ['documents' => ['Form 138'], 'admission_date' => '2026-06-10'])
             ->assertNotified('Admission documents saved');
         $this->assertSame(['Form 138'], $student->entranceData()->first()->documents_presented);
+        $this->assertSame(['Submitted: Form 138 (6/10/2026)'], RegistrarMessage::query()->forStudent($student, 'on_logon')->where('source', 'admission_documents')->pluck('body')->all());
         Livewire::test(AdmissionRequirementsReport::class)->assertSee('1 of 2');
     }
 }

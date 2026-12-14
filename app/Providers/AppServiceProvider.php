@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountActivity;
 use App\Modules\Accounts\Services\AccountService;
+use App\Modules\Accounting\Services\BooksPostingService;
+use App\Modules\Accounting\Support\BooksEvents;
 use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\HR\Models\FacultyEvaluation;
 use App\Modules\HR\Models\FacultyQuestionnaire;
@@ -29,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(SchoolTheme::class);
         $this->app->scoped(SystemParameters::class);
+        $this->app->scoped(BooksPostingService::class); // one queue of sources to post per request
         $this->app->scoped(NavigationManager::class, SchoolNavigation::class);
     }
 
@@ -59,6 +62,9 @@ class AppServiceProvider extends ServiceProvider
 
             return $user->hasRole('super_admin') ? true : null;
         });
+
+        // Books of accounts: assessments, ORs and fee adjustments post to the general journal automatically.
+        BooksEvents::register();
 
         // Shown as "Last sign-in" on User accounts.
         Event::listen(Login::class, function (Login $event): void {

@@ -65,6 +65,7 @@ class ProspectusService
 
         $subjects = $rows->map(fn (CurriculumSubject $r) => [
             'id' => $r->id,
+            'subject_id' => $r->subject_id,
             'order' => $r->sort_order,
             'code' => $r->subject->code,
             'term' => $r->term?->getLabel(),

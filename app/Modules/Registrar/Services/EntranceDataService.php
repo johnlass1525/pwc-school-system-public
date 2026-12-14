@@ -9,6 +9,7 @@ use App\Modules\Registrar\Models\AccreditedSchool;
 use App\Modules\Registrar\Models\AdmissionRequirement;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EntranceData;
+use App\Modules\Registrar\Models\RegistrarMessage;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Facades\Validator;
 
@@ -94,8 +95,37 @@ class EntranceDataService
             'documents_presented' => array_values(array_unique($documents)),
             'updated_by' => $by?->id,
         ])->save();
+        $this->postDocumentsMessage($entrance, $by);
 
         return $entrance;
+    }
+
+    /**
+     * Keep the student's "Submitted: Report Card, Good Moral (12/2/2026)" message in the Message System (Advising,
+     * Grade Releasing, Residency Status, On Logon) in step with the documents presented; removed when there are none.
+     */
+    public function postDocumentsMessage(EntranceData $entrance, ?User $by = null): void
+    {
+        $documents = array_values(array_filter($entrance->documents_presented ?? []));
+        $message = RegistrarMessage::query()->where('student_id', $entrance->student_id)
+            ->where('source', RegistrarMessage::SOURCE_ADMISSION_DOCUMENTS)->first();
+        if ($documents === []) {
+            $message?->delete();
+
+            return;
+        }
+
+        $date = $entrance->admission_date ?? today();
+        ($message ?? new RegistrarMessage([
+            'student_id' => $entrance->student_id,
+            'source' => RegistrarMessage::SOURCE_ADMISSION_DOCUMENTS,
+            'targets' => RegistrarMessage::DOCUMENT_TARGETS,
+            'is_active' => true,
+            'posted_by' => $by?->id,
+        ]))->fill([
+            'body' => 'Submitted: '.implode(', ', $documents).' ('.$date->format('n/j/Y').')',
+            'starts_on' => $date,
+        ])->save();
     }
 
     /**
@@ -141,6 +171,7 @@ class EntranceDataService
 
         $entrance = $this->forStudent($student);
         $entrance->fill([...$valid, 'student_id' => $student->id, 'updated_by' => $by?->id])->save();
+        $this->postDocumentsMessage($entrance, $by);
 
         return $entrance;
     }

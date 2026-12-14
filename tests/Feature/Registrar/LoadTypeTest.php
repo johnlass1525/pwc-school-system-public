@@ -132,7 +132,7 @@ class LoadTypeTest extends RegistrarTestCase
             ->fillForm(['student_id' => Student::factory()->create(['curriculum_id' => $curriculum->id])->id, 'term_id' => $this->firstSem->id, 'grade_level_id' => $this->level('COL2')->id, 'load_type' => 'irregular'])
             ->fillForm(['subject_ids' => [(string) $this->id('PROG3')]])
             ->call('create')
-            ->assertHasFormErrors(['subject_ids.0']); // disabled (prerequisite not passed) can't be submitted
+            ->assertHasFormErrors(['subject_ids']); // prerequisite not passed: can't be submitted
         $this->assertSame(1, Enrollment::query()->count());
         $this->assertNotNull(Curriculum::query()->first());
     }

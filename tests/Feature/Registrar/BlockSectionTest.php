@@ -74,7 +74,7 @@ class BlockSectionTest extends RegistrarTestCase
         $this->assertSame(1, $service->enroll(Student::factory()->create(), $this->firstSem, $this->level('COL1'), $program, $this->open, null, [$this->subjectId('ITCC 001')])->subjects()->count());
     }
 
-    public function test_irregular_students_take_subjects_from_non_block_sections(): void
+    public function test_irregular_students_take_subjects_any_section_schedules(): void
     {
         config(['curriculum.subjects_require_schedule' => true]);
         $this->schedule($this->block, 'ITCC 001', '08:00');
@@ -85,9 +85,9 @@ class BlockSectionTest extends RegistrarTestCase
         $service = app(EnrollmentService::class);
         $student = Student::factory()->create();
 
-        // Only what non-block sections offer.
+        // What any section offers, block or non-block (advising picks the section per subject, user request 2026-12-11).
         $offer = $service->offerableSubjects($student, $this->curriculum, $this->firstSem, $this->level('COL1'));
-        $this->assertSame(['GECC 001', 'NSTP 001'], $offer->map(fn ($o) => $o['line']->subject->code)->sort()->values()->all());
+        $this->assertSame(['GECC 001', 'ITCC 001', 'NSTP 001'], $offer->map(fn ($o) => $o['line']->subject->code)->sort()->values()->all());
 
         $enrollment = $service->enroll($student, $this->firstSem, $this->level('COL1'), $this->curriculum->program, $this->open, null, [$this->subjectId('GECC 001')]);
         $changes = app(ChangeOfSubjectsService::class);

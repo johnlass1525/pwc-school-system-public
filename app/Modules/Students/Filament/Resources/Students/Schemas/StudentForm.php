@@ -3,6 +3,7 @@
 namespace App\Modules\Students\Filament\Resources\Students\Schemas;
 
 use App\Modules\Registrar\Enums\ClassSchedule;
+use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\GradeLevel;
@@ -15,6 +16,7 @@ use App\Modules\Students\Enums\Sex;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\StudentService;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -52,7 +54,7 @@ class StudentForm
 
     private static function isSeniorHigh(mixed $programId): bool
     {
-        return filled($programId) && Program::query()->find($programId)?->department === \App\Modules\Registrar\Enums\Department::SeniorHigh;
+        return filled($programId) && Program::query()->find($programId)?->department === Department::SeniorHigh;
     }
 
     private static function entry(Get $get): ?EntryStatus
@@ -196,7 +198,7 @@ class StudentForm
                         // Regular or Evening set of the course; only used to narrow the curriculum list.
                         ToggleButtons::make('class_schedule')
                             ->label('Class')
-                            ->options(ClassSchedule::optionsFor(\App\Modules\Registrar\Enums\Department::College))
+                            ->options(ClassSchedule::optionsFor(Department::College))
                             ->enum(ClassSchedule::class)
                             ->default(ClassSchedule::Regular->value)
                             ->inline()
@@ -240,7 +242,7 @@ class StudentForm
                             ->inline()
                             ->required(),
                         DatePicker::make('admitted_on')->label('Date admitted')->default(now()),
-                        ...\App\Support\Forms\YearSemesterPicker::tap(\App\Support\Forms\YearSemesterPicker::make('entry_term_id', \App\Support\Forms\YearSemesterPicker::terms(), 'Admitted in (semester)'),
+                        ...YearSemesterPicker::tap(YearSemesterPicker::make('entry_term_id', YearSemesterPicker::terms(), 'Admitted in (semester)'),
                             fn (Select $term) => $term->default(fn () => Term::query()->where('enrollment_open', true)
                                 ->whereHas('schoolYear', fn ($q) => $q->where('is_current', true))
                                 ->orderByRaw("case when type = 'full_year' then 1 else 0 end")->value('id'))),

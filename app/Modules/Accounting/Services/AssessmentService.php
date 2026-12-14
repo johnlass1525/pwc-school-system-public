@@ -6,16 +6,21 @@ use App\Models\User;
 use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\FeeChargeTo;
-use App\Modules\Accounting\Models\AssessmentLine;
-use App\Modules\Students\Enums\EntryStatus;
 use App\Modules\Accounting\Models\Assessment;
+use App\Modules\Accounting\Models\AssessmentLine;
 use App\Modules\Accounting\Models\Fee;
 use App\Modules\Accounting\Models\FeeExcludedSubject;
 use App\Modules\Accounting\Models\PaymentScheme;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\GradeLevel;
+use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Modules\Students\Enums\EntryStatus;
+use App\Modules\Students\Models\Student;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +31,58 @@ use Illuminate\Validation\ValidationException;
  */
 class AssessmentService
 {
+    /** Set while estimate() runs: the subjects taken and whether the student is an old student (no saved enrollment). */
+    private ?Collection $estimateSubjects = null;
+
+    private bool $estimateOld = false;
+
     public function __construct(private ChangeOfSubjectsService $subjects) {}
+
+    /**
+     * Estimated assessment for an applicant or student (Admission > Courses Fees), not saved: the fees of the term's
+     * school year that apply to the course, year level and semester, for the subjects given, new or old student,
+     * by the same rules as compute(). Per subject: its tuition (units × the per-unit tuition rates) and hands-on fees.
+     *
+     * @param  Collection<int, Subject>  $subjects
+     * @return array{units: float, gross: float, tuition_total: float, rate: float, lines: array<int, array<string, mixed>>, subjects: array<int, array{tuition: float, hands_on: float}>}
+     */
+    public function estimate(Term $term, ?Program $program, GradeLevel $level, Collection $subjects, bool $oldStudent): array
+    {
+        $enrollment = new Enrollment(['term_id' => $term->id, 'program_id' => $program?->id, 'grade_level_id' => $level->id]);
+        $enrollment->setRelation('term', $term)->setRelation('gradeLevel', $level)->setRelation('program', $program)
+            ->setRelation('student', new Student(['entry_status' => EntryStatus::New]));
+        $carried = $subjects->map(fn (Subject $subject) => (new EnrollmentSubject)->setRelation('subject', $subject))->values();
+
+        $this->estimateSubjects = $carried;
+        $this->estimateOld = $oldStudent;
+        try {
+            $result = $this->compute($enrollment, null, []);
+            $fees = $this->applicableFees($enrollment);
+        } finally {
+            $this->estimateSubjects = null;
+            $this->estimateOld = false;
+        }
+
+        $rate = (float) $fees->filter(fn (Fee $fee) => $fee->basis === FeeBasis::PerUnit && $fee->isTuition() && ! $fee->is_optional)->sum('amount');
+        $excluded = FeeExcludedSubject::query()->where('school_year_id', $term->school_year_id)->pluck('subject_id')->all();
+        $handsOn = $fees->filter(fn (Fee $fee) => $fee->basis === FeeBasis::PerSubject && ! $fee->is_optional);
+        $perSubject = [];
+        foreach ($subjects as $subject) {
+            $perSubject[$subject->id] = [
+                'tuition' => in_array($subject->id, $excluded, true) ? 0.0 : round((float) $subject->units * $rate, 2),
+                'hands_on' => round((float) $handsOn->filter(fn (Fee $fee) => $fee->coversSubject($subject))->sum('amount'), 2),
+            ];
+        }
+
+        return [
+            'units' => $result['units'],
+            'gross' => $result['gross'],
+            'tuition_total' => $result['tuition_total'],
+            'rate' => $rate,
+            'lines' => $result['lines'],
+            'subjects' => $perSubject,
+        ];
+    }
 
     /**
      * Active fees of the enrollment's school year that match its department, course / strand, grade level,
@@ -76,6 +132,10 @@ class AssessmentService
     /** Enrolled here in an earlier term (old student). */
     public function isOldStudent(Enrollment $enrollment): bool
     {
+        if ($this->estimateSubjects !== null) {
+            return $this->estimateOld;
+        }
+
         return Enrollment::query()->where('student_id', $enrollment->student_id)->where('term_id', '<', $enrollment->term_id)->exists();
     }
 
@@ -120,6 +180,10 @@ class AssessmentService
     /** @return Collection<int, EnrollmentSubject> subjects carried (dropped / withdrawn left out) */
     public function carriedSubjects(Enrollment $enrollment): Collection
     {
+        if ($this->estimateSubjects !== null) {
+            return $this->estimateSubjects;
+        }
+
         return $this->subjects->active($enrollment);
     }
 
@@ -186,7 +250,7 @@ class AssessmentService
             ?? Assessment::query()->where('enrollment_id', $enrollment->id)->first()?->optional_fee_ids
             ?? []);
         $fees = $this->applicableFees($enrollment);
-        $earlier = $fees->contains(fn (Fee $fee) => $fee->yearly) ? $this->chargedEarlierThisYear($enrollment) : [];
+        $earlier = $this->estimateSubjects === null && $fees->contains(fn (Fee $fee) => $fee->yearly) ? $this->chargedEarlierThisYear($enrollment) : [];
         $once = [];
         $lines = [];
 

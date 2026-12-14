@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\LineKind;
 use App\Modules\Accounting\Enums\PaymentMethod;
+use App\Modules\Accounting\Filament\Pages\Assessment;
 use App\Modules\Accounting\Filament\Pages\InstallmentFees;
 use App\Modules\Accounting\Filament\Pages\OtherSchoolFees;
 use App\Modules\Accounting\Models\Fee;
@@ -164,11 +165,21 @@ class CashierPaymentPagesTest extends RegistrarTestCase
         $enrollment = $this->assessed($student);
         $ledger = collect(app(LedgerService::class)->entries($enrollment));
         $this->assertSame([100.0, 150.0], $ledger->whereIn('particulars', ['Publication', 'School ID'])->pluck('debit')->sort()->values()->all());
-        $this->assertTrue($ledger->contains(fn ($r) => str_starts_with($r['particulars'], 'B-2 School ID') && $r['credit'] === 150.0));
+        $this->assertTrue($ledger->contains(fn ($r) => $r['particulars'] === 'B-2 - Cash' && $r['credit'] === 150.0));
         $this->assertSame(4500.0 + 1500.0, app(LedgerService::class)->account($enrollment)['balance']); // not part of the balance
 
+        // Three fees on one OR: three debits, one credit for their total under the OR number.
+        app(PaymentService::class)->record($student, $this->receipt('B-3'), 0, $this->firstSem->id, [
+            ['description' => 'Transcript', 'amount' => 200], ['description' => 'Certification', 'amount' => 100], ['description' => 'Diploma', 'amount' => 300],
+        ]);
+        $ledger = collect(app(LedgerService::class)->entries($enrollment));
+        $this->assertSame([200.0, 100.0, 300.0], $ledger->whereIn('particulars', ['Transcript', 'Certification', 'Diploma'])->pluck('debit')->values()->all());
+        $credits = $ledger->filter(fn ($r) => str_starts_with($r['particulars'], 'B-3'));
+        $this->assertSame([['B-3 - Cash', 600.0]], $credits->map(fn ($r) => [$r['particulars'], $r['credit']])->values()->all());
+        $this->assertSame(4500.0 + 1500.0, app(LedgerService::class)->account($enrollment)['balance']);
+
         $this->actingAs($this->userWithRole('accountant'));
-        Livewire::withQueryParams(['student' => $student->id])->test(\App\Modules\Accounting\Filament\Pages\Assessment::class)
+        Livewire::withQueryParams(['student' => $student->id])->test(Assessment::class)
             ->assertSee('Other fees paid this term')
             ->assertSee('B-2')
             ->assertSee('School ID')

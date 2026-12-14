@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Filament\Pages;
 
 use App\Modules\Accounting\Enums\LineKind;
 use App\Modules\Accounting\Enums\PaymentMethod;
+use App\Modules\Accounting\Filament\PaymentMenu;
 use App\Modules\Accounting\Models\Assessment;
 use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounting\Models\PaymentLine;
@@ -49,9 +50,9 @@ class PaymentModification extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
+    protected static ?string $navigationParentItem = PaymentMenu::LABEL;
 
-    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['modifications'];
+    protected static ?int $navigationSort = PaymentMenu::SORT['modifications'];
 
     protected static ?string $navigationLabel = 'Modifications';
 
@@ -65,7 +66,7 @@ class PaymentModification extends Page implements HasTable
     /** Listed under Fees & Assessment > Payment. */
     public static function getNavigationItems(): array
     {
-        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
+        return [PaymentMenu::parent(), ...parent::getNavigationItems()];
     }
 
     public static function canAccess(): bool
@@ -197,7 +198,9 @@ class PaymentModification extends Page implements HasTable
 
     private function lineField(): Select
     {
-        return Select::make('line_id')->label('Payment line')->options(fn () => $this->lineOptions())->required()
+        // Shown (and required) only when the OR has more than one line; with one line, line() takes it. A hidden
+        // required field would fail validation with no message on screen, so Save would seem to do nothing.
+        return Select::make('line_id')->label('Payment line')->options(fn () => $this->lineOptions())->required(fn () => count($this->lineOptions()) > 1)
             ->default(fn () => count($this->lineOptions()) === 1 ? array_key_first($this->lineOptions()) : null)
             ->visible(fn () => count($this->lineOptions()) > 1)->dehydratedWhenHidden();
     }
@@ -276,7 +279,7 @@ class PaymentModification extends Page implements HasTable
             ->fillForm(fn () => ['enrollment_id' => count($this->assessedTerms()) === 1 ? array_key_first($this->assessedTerms()) : null])
             ->schema([
                 ...YearSemesterPicker::tap(YearSemesterPicker::make('enrollment_id', YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
-                        ->whereIn('id', array_keys($this->assessedTerms()))->get())),
+                    ->whereIn('id', array_keys($this->assessedTerms()))->get())),
                     fn (Select $semester) => $semester->required()->live()->helperText('The OR\'s terms that are assessed.')),
                 Select::make('payment_scheme_id')->label('Correct payment mode')->placeholder('Full payment')
                     ->options(fn (Get $get) => ($e = Enrollment::query()->with('term')->find($get('enrollment_id')))

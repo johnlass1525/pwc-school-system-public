@@ -4,33 +4,36 @@ namespace App\Modules\Accounting\Filament\Resources\FeeAdjustments;
 
 use App\Modules\Accounting\Enums\AdjustmentType;
 use App\Modules\Accounting\Enums\DiscountBasis;
+use App\Modules\Accounting\Filament\PaymentMenu;
 use App\Modules\Accounting\Models\EducationalAssistance;
 use App\Modules\Accounting\Models\FeeAdjustment;
 use App\Modules\Accounting\Services\FeeAdjustmentService;
-use Filament\Forms\Components\ToggleButtons;
-use Filament\Schemas\Components\Text;
-use Filament\Schemas\Components\View;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Students\Models\Student;
+use App\Support\Forms\YearSemesterPicker;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
-use App\Support\Forms\YearSemesterPicker;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /** Fee adjustments: discounts, scholarships / educational plans, added charges and refunds on a term account. */
@@ -42,9 +45,9 @@ class FeeAdjustmentResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?string $navigationParentItem = \App\Modules\Accounting\Filament\PaymentMenu::LABEL;
+    protected static ?string $navigationParentItem = PaymentMenu::LABEL;
 
-    protected static ?int $navigationSort = \App\Modules\Accounting\Filament\PaymentMenu::SORT['fee_adjustments'];
+    protected static ?int $navigationSort = PaymentMenu::SORT['fee_adjustments'];
 
     protected static ?string $navigationLabel = 'Fee Adjustments';
 
@@ -63,12 +66,12 @@ class FeeAdjustmentResource extends Resource
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public static function prepare(array $data, ?FeeAdjustment $record, \Filament\Actions\Action $action): array
+    public static function prepare(array $data, ?FeeAdjustment $record, Action $action): array
     {
         try {
             return app(FeeAdjustmentService::class)->prepare($data, $record);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            \Filament\Notifications\Notification::make()->danger()->title('Not saved')->body(collect($e->errors())->flatten()->first())->send();
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title('Not saved')->body(collect($e->errors())->flatten()->first())->send();
             $action->halt();
         }
 
@@ -123,7 +126,7 @@ class FeeAdjustmentResource extends Resource
     /** Listed under Fees & Assessment > Payment. */
     public static function getNavigationItems(): array
     {
-        return [\App\Modules\Accounting\Filament\PaymentMenu::parent(), ...parent::getNavigationItems()];
+        return [PaymentMenu::parent(), ...parent::getNavigationItems()];
     }
 
     public static function form(Schema $schema): Schema

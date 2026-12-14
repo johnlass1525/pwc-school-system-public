@@ -11,6 +11,7 @@ use App\Modules\Accounting\Models\PaymentLine;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Models\Student;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -85,9 +86,9 @@ class LedgerService
     /**
      * Ledger lines of a term account in date order with the running balance, like the old system:
      * one debit per fee category, payments as "OR no. description - method" with who collected it,
-     * non-tuition sales as a debit then the OR that paid it.
+     * non-tuition fees as one debit each, then one credit "OR no. - method" for the total that OR paid for them.
      *
-     * @return array<int, array{date: ?\Carbon\CarbonInterface, particulars: string, collected_by: ?string, debit: float, credit: float, balance: float, cancelled: bool, tuition: bool}>
+     * @return array<int, array{date: ?CarbonInterface, particulars: string, collected_by: ?string, debit: float, credit: float, balance: float, cancelled: bool, tuition: bool}>
      */
     public function entries(Enrollment $enrollment, float $opening = 0.0): array
     {
@@ -115,17 +116,26 @@ class LedgerService
         $lines = PaymentLine::query()->with('payment.receiver')->where('enrollment_id', $enrollment->id)->get()
             ->merge($this->otherPayments($enrollment));
 
-        foreach ($lines as $line) {
+        foreach ($lines->where('kind', '!=', LineKind::Other) as $line) {
             $p = $line->payment;
             $cancelled = $p->isCancelled();
             $label = "{$p->or_no} {$line->description} - {$p->method->getLabel()}".($cancelled ? ' (cancelled)' : '');
-            if ($line->kind === LineKind::Other) {
-                $rows[] = $row($p->paid_on, $line->description, (float) $line->amount, 0, 9, null, false, $cancelled);
-            }
-            $rows[] = $row($p->paid_on, $label, 0, (float) $line->amount, 10, $p->receiver?->name, $line->kind !== LineKind::Other, $cancelled);
+            $rows[] = $row($p->paid_on, $label, 0, (float) $line->amount, 10, $p->receiver?->name, true, $cancelled);
         }
 
-        usort($rows, fn ($a, $b) => [$a['date']?->toDateString(), $a['order']] <=> [$b['date']?->toDateString(), $b['order']]);
+        // Non-tuition fees: each fee is a debit; the OR that paid them is one credit for their total.
+        foreach ($lines->where('kind', LineKind::Other)->groupBy('payment_id') as $paid) {
+            $p = $paid->first()->payment;
+            $cancelled = $p->isCancelled();
+            foreach ($paid as $line) {
+                $rows[] = $row($p->paid_on, $line->description, (float) $line->amount, 0, 9, null, false, $cancelled) + ['seq' => [$p->id, 0]];
+            }
+            $label = "{$p->or_no} - {$p->method->getLabel()}".($cancelled ? ' (cancelled)' : '');
+            $rows[] = $row($p->paid_on, $label, 0, round((float) $paid->sum('amount'), 2), 9, $p->receiver?->name, false, $cancelled) + ['seq' => [$p->id, 1]];
+        }
+
+        // An OR's fees are listed right above its credit.
+        usort($rows, fn ($a, $b) => [$a['date']?->toDateString(), $a['order'], $a['seq'] ?? []] <=> [$b['date']?->toDateString(), $b['order'], $b['seq'] ?? []]);
 
         $balance = $opening;
         foreach ($rows as &$r) {
@@ -133,7 +143,7 @@ class LedgerService
                 $balance = round($balance + $r['debit'] - $r['credit'], 2);
             }
             $r['balance'] = $balance;
-            unset($r['order']);
+            unset($r['order'], $r['seq']);
         }
 
         return $rows;

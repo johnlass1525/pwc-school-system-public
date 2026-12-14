@@ -3,10 +3,8 @@
 namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
 use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
+use App\Modules\Accounting\Services\EnrollmentClearanceService;
 use App\Modules\Accounts\Support\ChecksPageAccess;
-use App\Support\Filament\InSidebarSection;
-use Filament\Navigation\NavigationItem;
-use App\Support\Forms\YearSemesterPicker;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\LoadType;
@@ -14,6 +12,7 @@ use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ListEnrollments;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\ViewEnrollment;
 use App\Modules\Registrar\Filament\Resources\Enrollments\RelationManagers\SubjectsRelationManager;
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\GradeLevel;
@@ -23,16 +22,23 @@ use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Registrar\Services\ProspectusService;
+use App\Modules\Students\Enums\Regularity;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Students\Models\Student;
+use App\Support\Filament\InSidebarSection;
+use App\Support\Forms\YearSemesterPicker;
+use Closure;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Forms\Components\ViewField;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section as SchemaSection;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -122,24 +128,24 @@ class EnrollmentResource extends Resource
                                     $set('grade_level_id', $student->grade_level_id);
                                 }
                                 if ($student?->regularity) {
-                                    $set('load_type', $student->regularity === \App\Modules\Students\Enums\Regularity::Irregular ? LoadType::Irregular->value : LoadType::Block->value);
+                                    $set('load_type', $student->regularity === Regularity::Irregular ? LoadType::Irregular->value : LoadType::Block->value);
                                 }
                                 self::fillProgramFromStudent($get, $set);
                                 self::fitTerm($get, $set);
                             })
                             ->helperText('Search by student no. or name. Register new students under Admission → Registration first.'),
                         // Enrollment flow: downpayment (cashier) or promissory note comes first.
-                        \Filament\Schemas\Components\Text::make(function (Get $get) {
+                        Text::make(function (Get $get) {
                             $student = self::student($get);
                             $term = $get('term_id') ? Term::query()->find($get('term_id')) : null;
 
-                            return $student && $term ? $term->name.': '.app(\App\Modules\Accounting\Services\EnrollmentClearanceService::class)->summary($student, $term) : '';
+                            return $student && $term ? $term->name.': '.app(EnrollmentClearanceService::class)->summary($student, $term) : '';
                         })
                             ->color(function (Get $get) {
                                 $student = self::student($get);
                                 $term = $get('term_id') ? Term::query()->find($get('term_id')) : null;
 
-                                return $student && $term && app(\App\Modules\Accounting\Services\EnrollmentClearanceService::class)->problem($student, $term) ? 'danger' : 'success';
+                                return $student && $term && app(EnrollmentClearanceService::class)->problem($student, $term) ? 'danger' : 'success';
                             })
                             ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('student_id') && $get('term_id') && config('fees.require_downpayment')),
                     ]),
@@ -189,7 +195,7 @@ class EnrollmentResource extends Resource
                             ->required(fn (Get $get) => (bool) self::level($get)?->department->requiresProgram())
                             ->helperText(fn (Get $get) => ($s = self::student($get))?->curriculum_id && (int) $get('curriculum_id') !== (int) $s->curriculum_id
                                 ? "Changes the student's curriculum (currently {$s->curriculum?->name})."
-                                : "Subjects are loaded from this curriculum for the year level and semester.")
+                                : 'Subjects are loaded from this curriculum for the year level and semester.')
                             ->live()
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshChosenSubjects($get, $set)),
                         Select::make('section_id')
@@ -217,33 +223,36 @@ class EnrollmentResource extends Resource
                                 self::refreshChosenSubjects($get, $set);
                             })
                             ->helperText(fn (Get $get) => self::isIrregular($get)
-                                ? 'Tick the subjects the student will take. Back subjects from other year levels are listed too; subjects whose prerequisites are not yet passed cannot be ticked.'
+                                ? 'Click a subject to choose its section and schedule. Back subjects from other year levels are listed too; subjects whose prerequisites are not yet passed cannot be chosen.'
                                 : 'All subjects of the year level and semester in the curriculum are enrolled.'),
-                        CheckboxList::make('subject_ids')
+                        // Advising: click a subject to choose the section (and schedule) the student takes it in.
+                        Hidden::make('subject_sections')->default([]),
+                        ViewField::make('subject_ids')
                             ->label('Subjects to enroll')
-                            ->options(fn (Get $get) => self::offer($get)->mapWithKeys(fn ($o) => [
-                                $o['line']->subject_id => "{$o['line']->subject->code} - {$o['line']->subject->name} · ".number_format((float) $o['line']->subject->units, 1).' units',
-                            ])->all())
-                            ->descriptions(fn (Get $get) => self::offer($get)->mapWithKeys(fn ($o) => [
-                                $o['line']->subject_id => trim(ProspectusService::yearLabel($o['line']->gradeLevel)
-                                    .($o['line']->term ? " · {$o['line']->term->getLabel()}" : '')
-                                    .($o['unmet'] ? " · needs {$o['unmet']}" : '')),
-                            ])->all())
-                            ->disableOptionWhen(fn (string $value, Get $get) => (self::offer($get)->firstWhere(fn ($o) => (string) $o['line']->subject_id === $value)['unmet'] ?? '') !== '')
-                            ->bulkToggleable()
-                            ->columns(2)
+                            ->view('registrar::enrollment-advising')
+                            ->default([])
+                            ->viewData(fn (Get $get) => self::advising($get))
                             ->visible(fn (Get $get) => self::isIrregular($get))
                             ->required(fn (Get $get) => self::isIrregular($get))
-                            ->live()
-                            ->helperText(function (Get $get) {
-                                $units = self::offer($get)->whereIn('line.subject_id', array_map('intval', (array) $get('subject_ids')))->sum(fn ($o) => (float) $o['line']->subject->units);
-                                $max = self::maxLoad($get);
-                                $text = 'Total: '.number_format($units, 1).' units'.($max !== null ? ' of the maximum '.number_format($max, 1).' units' : '');
+                            ->validationMessages(['required' => 'Choose at least one subject.'])
+                            ->rules([fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get) {
+                                // Subjects whose prerequisites are not yet passed can't be enrolled.
+                                $allowed = self::offer($get)->where('unmet', '')->map(fn ($o) => (string) $o['line']->subject_id)->all();
+                                if (array_diff(array_map('strval', (array) $value), $allowed) !== []) {
+                                    $fail('A chosen subject can\'t be taken this semester (prerequisite not yet passed, or not offered).');
 
-                                return $max !== null && $units > $max
-                                    ? new \Illuminate\Support\HtmlString('<span style="color:#b91c1c;font-weight:600">'.e($text).' — over the maximum load. Remove subjects to enroll.</span>')
-                                    : $text;
-                            }),
+                                    return;
+                                }
+                                if (! self::schedulesRequired($get)) {
+                                    return;
+                                }
+                                $sections = (array) $get('subject_sections');
+                                $missing = self::offer($get)->filter(fn ($o) => in_array((string) $o['line']->subject_id, array_map('strval', (array) $value), true) && empty($sections[$o['line']->subject_id]))
+                                    ->map(fn ($o) => $o['line']->subject->code);
+                                if ($missing->isNotEmpty()) {
+                                    $fail('Choose the section of '.$missing->implode(', ').'.');
+                                }
+                            }]),
                     ]),
             ]);
     }
@@ -274,15 +283,16 @@ class EnrollmentResource extends Resource
             return collect();
         }
 
-        // Computed once per request for the same choices (the form asks several times).
-        $key = implode('|', [$student->id, $term->id, $curriculum->id, $get('grade_level_id')]);
+        // Computed once per request for the same choices (the form asks several times). Kept on the request, not in a
+        // static property, so it never outlives the request (a static cache leaked between tests).
+        $key = 'enrollment-offer:'.implode('|', [$student->id, $term->id, $curriculum->id, $get('grade_level_id')]);
+        $cache = request()->attributes;
+        if (! $cache->has($key)) {
+            $cache->set($key, app(EnrollmentService::class)->offerableSubjects($student, $curriculum, $term, self::level($get)));
+        }
 
-        return self::$offerCache[$key] ??= app(EnrollmentService::class)
-            ->offerableSubjects($student, $curriculum, $term, self::level($get));
+        return $cache->get($key);
     }
-
-    /** @var array<string, Collection> */
-    private static array $offerCache = [];
 
     /** Maximum units for the chosen year level and semester (the curriculum's block load). */
     private static function maxLoad(Get $get): ?float
@@ -294,12 +304,66 @@ class EnrollmentResource extends Resource
         return $term && $level ? app(EnrollmentService::class)->maxLoad($level, $term, $curriculum) : null;
     }
 
-    /** Irregular: pre-tick the student's own year-level subjects that can be taken. */
+    /**
+     * Irregular: pre-tick the student's own year-level subjects that can be taken, unless each subject needs a
+     * section with its class schedule (then each is chosen with its section on the advising popup).
+     */
     private static function refreshChosenSubjects(Get $get, Set $set): void
     {
-        $set('subject_ids', self::isIrregular($get)
+        $set('subject_sections', []);
+        $set('subject_ids', self::isIrregular($get) && ! self::schedulesRequired($get)
             ? self::offer($get)->filter(fn ($o) => $o['own_level'] && $o['unmet'] === '')->map(fn ($o) => (string) $o['line']->subject_id)->values()->all()
             : []);
+    }
+
+    /** Senior High / College subjects need a class schedule (a section offering them) this semester. */
+    private static function schedulesRequired(Get $get): bool
+    {
+        return EnrollmentService::requiresSchedule(self::level($get));
+    }
+
+    /**
+     * Rows of the advising list: every subject the student may take, the section chosen for it and its schedule.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, units: float, max: ?float, schedulesRequired: bool}
+     */
+    private static function advising(Get $get): array
+    {
+        $chosen = array_map('strval', (array) $get('subject_ids'));
+        $sections = (array) $get('subject_sections');
+        $picked = Section::query()->whereIn('id', array_filter($sections))->get()->keyBy('id');
+        $termId = (int) $get('term_id');
+        $meetings = ClassSchedule::query()->with('room')->where('term_id', $termId)
+            ->whereIn('section_id', $picked->keys())->get();
+        $sectionCounts = ClassSchedule::query()->where('term_id', $termId)
+            ->whereIn('subject_id', self::offer($get)->map(fn ($o) => $o['line']->subject_id))
+            ->selectRaw('subject_id, count(distinct section_id) as sections')->groupBy('subject_id')->pluck('sections', 'subject_id');
+
+        $rows = self::offer($get)->map(function ($o) use ($chosen, $sections, $picked, $meetings, $sectionCounts) {
+            $id = $o['line']->subject_id;
+            $section = $picked->get((int) ($sections[$id] ?? 0));
+
+            return [
+                'id' => $id,
+                'code' => $o['line']->subject->code,
+                'name' => $o['line']->subject->name,
+                'units' => (float) $o['line']->subject->units,
+                'year' => trim(ProspectusService::yearLabel($o['line']->gradeLevel).($o['line']->term ? " · {$o['line']->term->getLabel()}" : '')),
+                'unmet' => $o['unmet'],
+                'chosen' => in_array((string) $id, $chosen, true),
+                'section' => $section?->name,
+                'schedule' => $section ? $meetings->where('section_id', $section->id)->where('subject_id', $id)
+                    ->map(fn ($m) => trim($m->schedule_text.($m->room ? ' · '.$m->room->code : '')))->implode(' / ') : null,
+                'sections' => (int) ($sectionCounts[$id] ?? 0),
+            ];
+        })->values()->all();
+
+        return [
+            'rows' => $rows,
+            'units' => round(collect($rows)->where('chosen', true)->sum('units'), 1),
+            'max' => self::maxLoad($get),
+            'schedulesRequired' => self::schedulesRequired($get),
+        ];
     }
 
     private static function student(Get $get): ?Student

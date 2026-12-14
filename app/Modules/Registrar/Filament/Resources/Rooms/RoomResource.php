@@ -5,6 +5,7 @@ namespace App\Modules\Registrar\Filament\Resources\Rooms;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\RoomType;
 use App\Modules\Registrar\Models\Room;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -30,24 +31,25 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
-use App\Support\Filament\InSidebarSection;
 
 /** Room inventory: location, type, inspection, use for classes, and capacity. */
 class RoomResource extends Resource
 {
-    use InSidebarSection;
     use ChecksPageAccess;
+    use InSidebarSection;
 
     protected static ?string $model = Room::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHomeModern;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Registrar';
+    protected static string|UnitEnum|null $navigationGroup = 'Enrollment';
 
-    /** In the Registrar setup dropdown of the Registrar menu (SidebarSection). */
-    protected static ?string $navigationParentItem = 'Registrar setup';
+    /** Maintenance in the Rooms Monitoring dropdown of the Enrollment menu (SidebarSection; user request 2026-12-11). */
+    protected static ?string $navigationParentItem = 'Rooms Monitoring';
 
-    protected static ?int $navigationSort = 50;
+    protected static ?string $navigationLabel = 'Maintenance';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'code';
 

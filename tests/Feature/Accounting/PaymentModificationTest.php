@@ -76,8 +76,10 @@ class PaymentModificationTest extends RegistrarTestCase
         $line = $this->account->lines->sole();
         $ledger = app(LedgerService::class);
 
-        // Amount: up to the balance; the OR total follows.
-        $this->refused(fn () => $this->service->changeAmount($this->account, $line, 3000.01, 'Encoded wrong amount'), 'amount');
+        // Amount: may go over the balance (a negative balance); the OR total follows.
+        $this->refused(fn () => $this->service->changeAmount($this->account, $line, 0, 'Encoded wrong amount'), 'amount');
+        $this->assertSame('3500.00', $this->service->changeAmount($this->account, $line, 3500, 'Encoded 1,000 instead of 3,500')->total);
+        $this->assertSame(-500.0, $ledger->balance($this->enrollment));
         $this->assertSame('1500.00', $this->service->changeAmount($this->account, $line, 1500, 'Encoded 1,000 instead of 1,500')->total);
         $this->assertSame(1500.0, $ledger->balance($this->enrollment));
 
@@ -113,7 +115,7 @@ class PaymentModificationTest extends RegistrarTestCase
         app(PaymentService::class)->cancel($this->account, 'Duplicate');
         $this->refused(fn () => $this->service->changeDate($this->account->fresh(), today()->toDateString(), 'Wrong date'), 'reason');
 
-        $this->assertSame(['amount', 'date', 'or_no_downpayment', 'or_no', 'payment_info', 'schedule', 'term', 'mode'],
+        $this->assertSame(['amount', 'amount', 'date', 'or_no_downpayment', 'or_no', 'payment_info', 'schedule', 'term', 'mode'],
             PaymentModification::query()->orderBy('id')->pluck('operation')->all());
         $this->assertEquals(['amount' => 1000, 'line' => 'Tuition', 'total' => 1000], PaymentModification::query()->first()->old_values);
     }
@@ -126,6 +128,12 @@ class PaymentModificationTest extends RegistrarTestCase
             ->callAction('changeDate', data: ['paid_on' => today()->subDays(2)->toDateString(), 'reason' => 'Wrong date encoded'])
             ->assertHasNoActionErrors()
             ->assertSee('Wrong date encoded');
+
+        Livewire::withQueryParams(['or' => 'A-1'])->test(ModificationPage::class)
+            ->callAction('changeAmount', data: ['amount' => 1500, 'reason' => 'Encoded 1,000 instead of 1,500'])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Amount paid changed');
+        $this->assertSame('1500.00', $this->account->fresh()->total);
 
         $this->assertSame(today()->subDays(2)->toDateString(), $this->account->fresh()->paid_on->toDateString());
 

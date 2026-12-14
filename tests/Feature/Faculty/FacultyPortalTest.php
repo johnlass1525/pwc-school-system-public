@@ -56,6 +56,41 @@ class FacultyPortalTest extends RegistrarTestCase
         }
     }
 
+    public function test_administration_and_faculty_share_a_sign_in(): void
+    {
+        $adminLogin = route('filament.admin.auth.login');
+        $facultyLogin = route('filament.faculty.auth.login');
+
+        // Signed in on Faculty with an account that may also use Administration: the Administration tab opens it.
+        $both = $this->userWithRole('super_admin');
+        $both->assignRole('teacher');
+        $this->actingAs($both, 'faculty');
+        $this->get($adminLogin)->assertRedirect(url('/admin'));
+        $this->assertAuthenticatedAs($both, 'web');
+        $this->get(url('/admin'))->assertOk();
+
+        // And the other way round.
+        auth()->guard('faculty')->logout();
+        $this->get($facultyLogin)->assertRedirect();
+        $this->assertAuthenticatedAs($both, 'faculty');
+
+        // An inactive account is not carried over to Administration.
+        auth()->guard('web')->logout();
+        auth()->guard('faculty')->logout();
+        $inactive = $this->userWithRole('teacher');
+        $this->actingAs($inactive, 'faculty');
+        $inactive->update(['is_active' => false]);
+        $this->get($adminLogin)->assertOk()->assertSee('Welcome back');
+        $this->assertGuest('web');
+
+        // A registrar (no teacher role) still gets the Faculty sign-in form.
+        auth()->guard('faculty')->logout();
+        $registrar = $this->userWithRole('registrar');
+        $this->actingAs($registrar, 'web');
+        $this->get($facultyLogin)->assertOk()->assertSee('Faculty Portal');
+        $this->assertGuest('faculty');
+    }
+
     public function test_other_roles_and_inactive_teachers_cannot_open_the_faculty_workspace(): void
     {
         $workspace = FacultyWorkspace::getUrl(panel: 'faculty');

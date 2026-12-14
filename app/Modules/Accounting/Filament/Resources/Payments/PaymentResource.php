@@ -4,7 +4,7 @@ namespace App\Modules\Accounting\Filament\Resources\Payments;
 
 use App\Modules\Accounting\Enums\PaymentMethod;
 use App\Modules\Accounting\Enums\PaymentStatus;
-use App\Modules\Accounting\Filament\Pages\Payment as PaymentPage;
+use App\Modules\Accounting\Filament\Pages\PaymentModification;
 use App\Modules\Accounting\Filament\PaymentMenu;
 use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounting\Services\PaymentService;
@@ -13,7 +13,6 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
-use Filament\Resources\Pages\ManageRecords;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -108,8 +107,8 @@ class PaymentResource extends Resource
                     ->visible(fn () => auth()->user()->can('fees.collect'))
                     ->url(fn (Payment $record) => route('fees-documents.receipt', $record), shouldOpenInNewTab: true),
                 Action::make('modify')->label('Modify')->icon(Heroicon::OutlinedPencilSquare)->color('gray')
-                    ->visible(fn (Payment $record) => ! $record->isCancelled() && \App\Modules\Accounting\Filament\Pages\PaymentModification::canAccess())
-                    ->url(fn (Payment $record) => \App\Modules\Accounting\Filament\Pages\PaymentModification::getUrl(['or' => $record->or_no])),
+                    ->visible(fn (Payment $record) => ! $record->isCancelled() && PaymentModification::canAccess())
+                    ->url(fn (Payment $record) => PaymentModification::getUrl(['or' => $record->or_no])),
                 Action::make('cancel')->label('Cancel OR')->icon(Heroicon::OutlinedXCircle)->color('danger')
                     ->visible(fn (Payment $record) => ! $record->isCancelled() && auth()->user()->can('fees.cancel'))
                     ->requiresConfirmation()

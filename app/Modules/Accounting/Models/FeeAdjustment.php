@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Models;
 
 use App\Models\User;
 use App\Modules\Accounting\Enums\AdjustmentType;
+use App\Modules\Accounting\Enums\DiscountBasis;
 use App\Modules\Accounting\Policies\FeeAdjustmentPolicy;
 use App\Modules\Registrar\Models\Enrollment;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -23,7 +24,7 @@ class FeeAdjustment extends Model implements AuditableContract
 
     protected function casts(): array
     {
-        return ['type' => AdjustmentType::class, 'amount' => 'decimal:2', 'percent' => 'decimal:4', 'adjusted_on' => 'date', 'basis' => \App\Modules\Accounting\Enums\DiscountBasis::class];
+        return ['type' => AdjustmentType::class, 'amount' => 'decimal:2', 'percent' => 'decimal:4', 'adjusted_on' => 'date', 'basis' => DiscountBasis::class];
     }
 
     public function enrollment(): BelongsTo

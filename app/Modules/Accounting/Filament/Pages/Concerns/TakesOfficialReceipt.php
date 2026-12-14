@@ -8,6 +8,7 @@ use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Students\Models\Student;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
@@ -78,7 +79,7 @@ trait TakesOfficialReceipt
             });
     }
 
-    /** @return array<int, \Filament\Forms\Components\Field> */
+    /** @return array<int, Field> */
     protected function receiptFields(): array
     {
         $isCheck = fn (Get $get) => $this->paymentMethod($get) === PaymentMethod::Check;

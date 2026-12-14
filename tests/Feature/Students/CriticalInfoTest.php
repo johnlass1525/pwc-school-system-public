@@ -2,10 +2,15 @@
 
 namespace Tests\Feature\Students;
 
+use App\Modules\Accounting\Enums\FeeBasis;
+use App\Modules\Accounting\Enums\FeeCategory;
+use App\Modules\Accounting\Models\Fee;
+use App\Modules\Accounting\Services\AssessmentService;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Resources\Enrollments\Pages\CreateEnrollment;
+use App\Modules\Registrar\Models\Grade;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Students\Enums\EntryStatus;
 use App\Modules\Students\Enums\Regularity;
@@ -99,6 +104,40 @@ class CriticalInfoTest extends RegistrarTestCase
         $this->assertSame($this->firstSem->name, $log->new_values['enrollment']);
     }
 
+    public function test_current_semester_with_grades_can_be_corrected_and_its_tuition_follows_the_new_course(): void
+    {
+        $bsit = $this->program('BSIT', Department::College);
+        $evening = $this->program('BSIT - EP', Department::College);
+        $c1 = $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['ITCC 001'], $bsit);
+        $c2 = $this->curriculum($this->level('COL1'), TermType::FirstSemester, ['ITCC 002'], $evening);
+        foreach ([[$bsit, 791.03], [$evening, 550]] as [$program, $rate]) {
+            Fee::query()->create(['school_year_id' => $this->year->id, 'category' => FeeCategory::Tuition,
+                'name' => 'Tuition', 'basis' => FeeBasis::PerUnit, 'amount' => $rate, 'department' => Department::College, 'program_id' => $program->id]);
+        }
+        $s = Student::factory()->create(['curriculum_id' => $c1->id]);
+        $enrollment = app(EnrollmentService::class)->enroll($s, $this->firstSem, $this->level('COL1'), $bsit);
+        Grade::query()->create(['enrollment_subject_id' => $enrollment->subjects()->first()->id, 'period' => 'prelim', 'grade' => 1.5]);
+        $tuition = fn () => collect(app(AssessmentService::class)->compute($enrollment->fresh())['lines'])
+            ->firstWhere('category', FeeCategory::Tuition)['description'];
+        $this->assertStringContainsString('791.03', $tuition());
+
+        // The form offers the current semester even with grades.
+        $this->actingAs($this->userWithRole('registrar'));
+        Livewire::test(ChangeCriticalInfo::class)
+            ->fillForm(['student_id' => $s->id])
+            ->mountAction('changeCourse')
+            ->assertFormFieldExists('enrollment_id', fn ($field) => array_key_exists($enrollment->id, $field->getOptions()));
+
+        $this->service()->changeCourse($s->fresh(), $c2, 'Moved to the evening program', $enrollment);
+        $this->assertSame([$evening->id, $c2->id], [$enrollment->fresh()->program_id, $enrollment->fresh()->curriculum_id]);
+        $this->assertSame(1, $enrollment->subjects()->whereHas('grades')->count()); // grades and subjects kept
+        $this->assertStringContainsString('550.00', $tuition());
+
+        // A past semester with grades stays locked.
+        $this->firstSem->update(['is_current' => false]);
+        $this->rejects(fn () => $this->service()->changeCourse($s->fresh(), $c1, 'Back to regular', $enrollment), 'enrollment_id', 'past semester');
+    }
+
     public function test_enrolling_updates_year_level_and_the_enroll_form_starts_from_the_record(): void
     {
         $bsit = $this->program('BSIT', Department::College);
@@ -172,7 +211,7 @@ class CriticalInfoTest extends RegistrarTestCase
     {
         $this->actingAs($this->userWithRole('registrar'));
         $html = $this->get('/admin')->assertOk()->getContent();
-        foreach (['Admission', 'Registration', 'Change critical info.'] as $text) {
+        foreach (['Admission', 'Registration', "Change Student&#039;s Critical Information"] as $text) {
             $this->assertStringContainsString($text, $html, $text);
         }
         $this->get(StudentResource::getUrl('create'))->assertOk()->assertSee('Registration');
@@ -185,6 +224,6 @@ class CriticalInfoTest extends RegistrarTestCase
         // Teachers can view students but not change the school record.
         $this->actingAs($this->userWithRole('teacher'));
         $this->get(ChangeCriticalInfo::getUrl())->assertForbidden();
-        $this->get('/admin')->assertDontSee('Change critical info.');
+        $this->get('/admin')->assertDontSee("Change Student's Critical Information");
     }
 }

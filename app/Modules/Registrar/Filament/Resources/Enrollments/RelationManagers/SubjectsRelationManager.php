@@ -9,18 +9,20 @@ use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Services\ChangeOfSubjectsService;
 use App\Modules\Registrar\Services\EnrollmentService;
 use App\Modules\Registrar\Services\GradingService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
-use Filament\Tables\Columns\IconColumn;
-use Illuminate\Validation\ValidationException;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /** The student's subject load for this enrollment, with period grades and final grade. */
 class SubjectsRelationManager extends RelationManager
@@ -47,8 +49,8 @@ class SubjectsRelationManager extends RelationManager
         return $line?->options->mapWithKeys(fn (Subject $s) => [$s->id => "{$s->code} - {$s->name}"])->all() ?? [];
     }
 
-    /** @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, ClassSchedule>> subject id => schedules */
-    private function schedules(): \Illuminate\Support\Collection
+    /** @return Collection<int, Collection<int, ClassSchedule>> subject id => schedules */
+    private function schedules(): Collection
     {
         return $this->scheduleCache ??= ClassSchedule::query()
             ->with('room')
@@ -59,7 +61,7 @@ class SubjectsRelationManager extends RelationManager
             ->groupBy('subject_id');
     }
 
-    private ?\Illuminate\Support\Collection $scheduleCache = null;
+    private ?Collection $scheduleCache = null;
 
     public function table(Table $table): Table
     {
@@ -94,7 +96,7 @@ class SubjectsRelationManager extends RelationManager
                 TextColumn::make('schedule')
                     ->label('Schedule')
                     ->state(fn (EnrollmentSubject $record) => ($record->section_id
-                            ? app(\App\Modules\Registrar\Services\ChangeOfSubjectsService::class)->schedules($this->enrollment(), $record->subject_id, $record->section_id)->load('room')
+                            ? app(ChangeOfSubjectsService::class)->schedules($this->enrollment(), $record->subject_id, $record->section_id)->load('room')
                             : $this->schedules()->get($record->subject_id))
                         ?->map(fn (ClassSchedule $s) => ($record->section_id ? $record->section?->name.' · ' : '').trim("{$s->schedule_text}".($s->room ? " · {$s->room->code}" : '')))
                         ->all())

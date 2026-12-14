@@ -2,14 +2,16 @@
 
 namespace App\Modules\Students\Filament\Resources\Students\Pages;
 
-use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Registrar\Enums\DocumentType;
 use App\Modules\Registrar\Filament\Actions\IssueDocumentAction;
+use App\Modules\Registrar\Services\SchoolFormService;
+use App\Modules\Students\Filament\Pages\ChangeCriticalInfo;
+use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
-use Filament\Support\Icons\Heroicon;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Support\Icons\Heroicon;
 
 class ViewStudent extends ViewRecord
 {
@@ -27,8 +29,8 @@ class ViewStudent extends ViewRecord
                 ->label('Change critical info.')
                 ->icon(Heroicon::OutlinedShieldExclamation)
                 ->color('gray')
-                ->visible(fn () => \App\Modules\Students\Filament\Pages\ChangeCriticalInfo::canAccess())
-                ->url(fn () => \App\Modules\Students\Filament\Pages\ChangeCriticalInfo::getUrl(['student' => $this->record->id])),
+                ->visible(fn () => ChangeCriticalInfo::canAccess())
+                ->url(fn () => ChangeCriticalInfo::getUrl(['student' => $this->record->id])),
             Action::make('checklist')
                 ->label('Curriculum checklist')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
@@ -44,7 +46,7 @@ class ViewStudent extends ViewRecord
                         ->label($label)
                         ->icon(Heroicon::OutlinedDocumentText)
                         ->visible(fn () => auth()->user()->can('registrar.documents')
-                            && array_key_exists($level, app(\App\Modules\Registrar\Services\SchoolFormService::class)->sf10Levels($this->record)))
+                            && array_key_exists($level, app(SchoolFormService::class)->sf10Levels($this->record)))
                         ->url(fn () => route('documents.sf10', ['student' => $this->record, 'level' => $level]), shouldOpenInNewTab: true))
                     ->values()->all(),
             ])

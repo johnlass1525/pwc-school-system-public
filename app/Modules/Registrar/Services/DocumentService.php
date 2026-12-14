@@ -123,6 +123,18 @@ class DocumentService
         return $this->pdf('registrar::pdf.checklist', app(ChecklistService::class)->build($student));
     }
 
+    /** Residency Status (every subject taken in this school); units and GWA can be left out. */
+    public function residencyStatusPdf(Student $student, bool $hideUnits, bool $hideGwa): DomPdf
+    {
+        return $this->pdf('registrar::pdf.residency-status', [
+            ...app(ResidencyStatusService::class)->build($student),
+            'sign' => app(SignatoryService::class)->forStudent($student),
+            'printedBy' => auth()->user()?->name,
+            'hideUnits' => $hideUnits,
+            'hideGwa' => $hideGwa,
+        ]);
+    }
+
     /** All report cards of a section for one term, one card per page. */
     public function sectionReportCardsPdf(Section $section, Term $term): DomPdf
     {

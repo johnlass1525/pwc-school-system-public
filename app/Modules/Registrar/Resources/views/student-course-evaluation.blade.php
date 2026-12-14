@@ -27,6 +27,10 @@
         @media (max-width: 768px) { .re-header { grid-template-columns: 1fr; } }
     </style>
 
+    @if ($evaluation)
+        @include('registrar::user-messages', ['messages' => \App\Modules\Registrar\Models\RegistrarMessage::query()->forStudent($evaluation['student'], 'course_evaluation')->get()->map->text()->all()])
+    @endif
+
     {{ $this->form }}
 
     @if ($evaluation)

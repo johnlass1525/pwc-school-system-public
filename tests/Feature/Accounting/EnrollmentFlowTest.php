@@ -122,7 +122,7 @@ class EnrollmentFlowTest extends RegistrarTestCase
         $rows = app(LedgerService::class)->entries($enrollment);
         $this->assertSame(['Tuition Fee', 'Miscellaneous Fee', 'Other Charges'], array_slice(array_column($rows, 'particulars'), 0, 3));
         $this->assertContains('68059 Enrollment/downpayment - Cash', array_column($rows, 'particulars'));
-        $this->assertContains('73509 Sales (Non-Food) - Cash', array_column($rows, 'particulars'));
+        $this->assertContains('73509 - Cash', array_column($rows, 'particulars'));
         $this->assertSame(7947.0, end($rows)['balance']);
 
         $pdf = $this->get(route('fees-documents.assessment', $enrollment));
@@ -133,7 +133,7 @@ class EnrollmentFlowTest extends RegistrarTestCase
             ->assertSee('68059 Enrollment/downpayment - Cash')
             ->assertSee('7,947.00')
             ->fillForm(['show' => 'non_tuition'])
-            ->assertSee('73509 Sales (Non-Food) - Cash')
+            ->assertSee('73509 - Cash')
             ->assertDontSee('68059 Enrollment/downpayment - Cash');
     }
 

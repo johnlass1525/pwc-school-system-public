@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Filament\Pages;
 
+use App\Modules\Accounting\Filament\PaymentMenu;
 use App\Modules\Accounting\Models\Assessment as AssessmentModel;
 use App\Modules\Accounting\Models\PaymentScheme;
 use App\Modules\Accounting\Services\AssessmentService;
@@ -54,8 +55,8 @@ class Assessment extends Page
     {
         return [
             ...parent::getNavigationItems(),
-            \App\Modules\Accounting\Filament\PaymentMenu::parent(),
-            \App\Modules\Accounting\Filament\PaymentMenu::link('Re-print Student Assessment', 'reprint_assessment', static::getUrl(), fn (): bool => false),
+            PaymentMenu::parent(),
+            PaymentMenu::link('Re-print Student Assessment', 'reprint_assessment', static::getUrl(), fn (): bool => false),
         ];
     }
 

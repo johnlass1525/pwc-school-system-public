@@ -37,13 +37,28 @@ class FeePagesTest extends RegistrarTestCase
         // College page: College fees and fees for all departments; courses and year levels of College only.
         Livewire::test(ManageCollegeFees::class)
             ->set('activeTab', FeeCategory::Miscellaneous->value)
+            // Course / strand starts blank: the fees of every College course.
+            ->assertCanSeeTableRecords([$college, $collegeYear, $bsitFee])
+            ->assertCanNotSeeTableRecords([$jhs, $shs])
+            ->filterTable('program_id', FeeResource::DEFAULT_LIST)
             ->assertCanSeeTableRecords([$college, $collegeYear])
-            ->assertCanNotSeeTableRecords([$jhs, $shs, $bsitFee])
+            ->assertCanNotSeeTableRecords([$bsitFee])
             ->filterTable('program_id', (string) $bsit->id)
             ->assertCanSeeTableRecords([$bsitFee]);
         Livewire::test(ManageCollegeFees::class)
             ->set('activeTab', FeeCategory::OtherSchoolFee->value)
             ->assertCanSeeTableRecords([$everyone]);
+        // The Course column beside the fee name: the fee's course, "All courses" for the default list.
+        Livewire::test(ManageCollegeFees::class)
+            ->set('activeTab', FeeCategory::Miscellaneous->value)
+            ->assertTableColumnVisible('program.code')
+            ->assertSeeInOrder(['Fee name', 'Course', 'Fee', 'College library', 'All courses', 'BSIT lab', 'BSIT'])
+            // Year level subtotal of "All year": BSIT lab + College library (the 1st year ID fee is in its own group).
+            ->assertSeeInOrder(['All year', '200.00', '1st Year College', '100.00'])
+            ->filterTable('program_id', (string) $bsit->id)
+            ->assertTableColumnFormattedStateSet('program.code', 'BSIT', $bsitFee)
+            ->searchTable('BSIT')
+            ->assertCanSeeTableRecords([$bsitFee]);
         $this->assertArrayHasKey($bsit->id, FeeResource::courseOptions(FeeResource::COLLEGE));
         $this->assertArrayNotHasKey($stem->id, FeeResource::courseOptions(FeeResource::COLLEGE));
         $this->assertArrayNotHasKey((string) $this->level('G7')->id, FeeResource::yearLevelOptions(scope: FeeResource::COLLEGE));

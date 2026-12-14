@@ -14,6 +14,7 @@ use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\RegistrarMessage;
 use App\Modules\Registrar\Models\SchoolYear;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
@@ -32,6 +33,26 @@ use Tests\Feature\Registrar\RegistrarTestCase;
 
 class StudentPortalTest extends RegistrarTestCase
 {
+    public function test_message_system_messages_show_after_login_and_on_the_dashboard(): void
+    {
+        $student = Student::factory()->create();
+        $student->forceFill(['portal_password' => 'student-pass-2026'])->save();
+        RegistrarMessage::query()->create(['student_id' => $student->id, 'body' => 'Lacking: Form 137 and Good Moral.', 'starts_on' => today()->subDay(),
+            'targets' => ['on_logon'], 'is_active' => true]);
+        RegistrarMessage::query()->create(['student_id' => $student->id, 'body' => 'TOR request ready.', 'starts_on' => today()->subDay(),
+            'targets' => ['tor'], 'is_active' => true]);
+        RegistrarMessage::query()->create(['student_id' => $student->id, 'body' => 'Expired notice.', 'starts_on' => today()->subMonth(),
+            'ends_on' => today()->subDay(), 'targets' => ['on_logon'], 'is_active' => true]);
+        RegistrarMessage::query()->create(['student_id' => Student::factory()->create()->id, 'body' => 'Someone else.', 'starts_on' => today()->subDay(),
+            'targets' => ['on_logon'], 'is_active' => true]);
+
+        $this->post(route('student-portal.authenticate'), ['username' => $student->student_no, 'password' => 'student-pass-2026'])
+            ->assertRedirect(route('student-portal.home'));
+        $this->get(route('student-portal.home'))->assertOk()
+            ->assertSee(['Messages from the Registrar', 'Lacking: Form 137 and Good Moral.', 'TOR request ready.'])
+            ->assertDontSee(['Expired notice.', 'Someone else.']);
+    }
+
     public function test_student_signs_in_with_separate_credentials_and_can_open_every_portal_page(): void
     {
         $student = Student::factory()->create();

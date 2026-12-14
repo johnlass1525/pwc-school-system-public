@@ -7,6 +7,7 @@ use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
 use App\Support\Filament\InSidebarSection;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use UnitEnum;
@@ -65,7 +66,7 @@ abstract class ChangeOfSubjectsPage extends Page
         ];
     }
 
-    /** @return array<int, \Filament\Schemas\Components\Component> student details and current load */
+    /** @return array<int, Component> student details and current load */
     protected function studentAndLoad(): array
     {
         return [

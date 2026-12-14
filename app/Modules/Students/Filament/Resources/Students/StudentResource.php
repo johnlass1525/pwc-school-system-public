@@ -14,7 +14,7 @@ use App\Modules\Students\Filament\Resources\Students\Schemas\StudentForm;
 use App\Modules\Students\Filament\Resources\Students\Schemas\StudentInfolist;
 use App\Modules\Students\Filament\Resources\Students\Tables\StudentsTable;
 use App\Modules\Students\Models\Student;
-use BackedEnum;
+use App\Support\Filament\SidebarSection;
 use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -31,11 +31,12 @@ class StudentResource extends Resource
 
     protected static ?string $model = Student::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;
-
     protected static string|UnitEnum|null $navigationGroup = 'Admission';
 
-    protected static ?string $navigationLabel = 'Student records';
+    /** In the Admission menu's Student's Info Mgmt dropdown. */
+    protected static ?string $navigationParentItem = "Student's Info Mgmt";
+
+    protected static ?string $navigationLabel = 'View/Edit Information';
 
     protected static ?int $navigationSort = 1;
 
@@ -75,25 +76,28 @@ class StudentResource extends Resource
         ];
     }
 
-    /** Admission menu: "Registration" (new student) and "Student records" (the list). */
+    /**
+     * Admission menu: "Registration" (new student, a menu item of its own) and "View/Edit Information" (the list, in the
+     * Student's Info Mgmt dropdown).
+     */
     public static function getNavigationItems(): array
     {
-        $items = parent::getNavigationItems();
+        $base = static::getRouteBaseName();
+        $items = array_map(fn (NavigationItem $item) => $item
+            ->isActiveWhen(fn () => request()->routeIs("{$base}.*") && ! request()->routeIs("{$base}.create")), parent::getNavigationItems());
+        $items = [SidebarSection::parent(static::getNavigationParentItem()), ...$items];
         if (! auth()->user()?->can('create', Student::class)) {
             return $items;
         }
-
-        $base = static::getRouteBaseName();
 
         return [
             NavigationItem::make('Registration')
                 ->group(static::getNavigationGroup())
                 ->icon(Heroicon::OutlinedUserPlus)
-                ->sort(1)
+                ->sort(50)
                 ->url(static::getUrl('create'))
                 ->isActiveWhen(fn () => request()->routeIs("{$base}.create")),
-            ...array_map(fn (NavigationItem $item) => $item->sort(2)
-                ->isActiveWhen(fn () => request()->routeIs("{$base}.*") && ! request()->routeIs("{$base}.create")), $items),
+            ...$items,
         ];
     }
 
