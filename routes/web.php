@@ -62,8 +62,6 @@ Route::prefix('parent')->name('parent-portal.')
     ->middleware(['panel:parent', 'cache.headers:private;no_store'])->controller(ParentPortalController::class)->group(function () {
         Route::get('login', 'login')->name('login');
         Route::post('login', 'authenticate')->middleware('throttle:10,1,parent-portal-login')->name('authenticate');
-        Route::get('setup/link/{guardian}/{token}', 'verifySetupLink')->whereNumber('guardian')->where('token', '[A-Za-z0-9]{48}')
-            ->middleware('throttle:20,1,parent-portal-setup-link')->name('setup-link');
         Route::get('setup', 'setup')->name('setup');
         Route::post('setup', 'completeSetup')->middleware('throttle:10,1,parent-portal-setup')->name('complete-setup');
 

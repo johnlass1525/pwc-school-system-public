@@ -25,7 +25,7 @@
         <x-filament::button type="submit">Sign in</x-filament::button>
     </form>
     @if ($isParentPortal)
-        <p class="portal-meta">Use the private setup link from the school to choose your password before your first sign-in.</p>
+        <p class="portal-meta">For your first sign-in or after a reset, use the temporary username and password from the school. You’ll then choose your own login details.</p>
     @else
         <p class="portal-meta">For your first sign-in, open your private setup link and use your student ID in both fields. After a password reset, use your current username and the temporary password from the school.</p>
     @endif

@@ -6,12 +6,10 @@ use App\Modules\Students\Enums\StudentPortalPage;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Services\ParentPortalAccounts;
 use App\Modules\Students\Services\StudentPortalService;
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -25,7 +23,7 @@ class ParentPortalController
     {
         $guardian = Auth::guard('parent')->user();
 
-        return $guardian instanceof Guardian && $guardian->portal_enabled && $guardian->portalStudents()->exists()
+        return $guardian instanceof Guardian && $guardian->portal_enabled && ! $guardian->portal_requires_setup && $guardian->portalStudents()->exists()
             ? redirect()->route('parent-portal.home')
             : view('students::portal.login', ['isParentPortal' => true]);
     }
@@ -34,30 +32,36 @@ class ParentPortalController
     {
         $data = $request->validate([
             'username' => ['required', 'string', 'max:50'],
-            'password' => ['required', 'string', 'max:72'],
+            'password' => ['required', 'string', ParentPortalAccounts::passwordCharacters()],
         ]);
         $guard = Auth::guard('parent');
-        if (! $guard->attempt([
-            'portal_username' => Str::lower(trim($data['username'])),
+        $request->session()->forget(self::SETUP_SESSION);
+        $guardian = $this->accounts->findForLogin($data['username']);
+
+        if ($guardian?->portal_requires_setup) {
+            $pending = $this->accounts->attemptSetup($guardian, $data['password']);
+            if ($pending !== null) {
+                $guard->logout();
+                $request->session()->forget('password_hash_parent');
+                $request->session()->regenerate(destroy: true);
+                $request->session()->put(self::SETUP_SESSION, [
+                    'guardian' => $pending->id,
+                    'proof' => $this->accounts->setupProof($pending),
+                ]);
+
+                return redirect()->route('parent-portal.setup');
+            }
+        } elseif ($guard->attempt([
+            'portal_username' => ParentPortalAccounts::normalizeUsername($data['username']),
             'portal_enabled' => true,
+            'portal_requires_setup' => false,
             'password' => $data['password'],
             fn (Builder $query): Builder => $query->whereHas('portalStudents'),
         ])) {
-            throw ValidationException::withMessages(['username' => 'The username or password is incorrect.']);
+            return $this->startSession($request, $guard->user());
         }
 
-        return $this->startSession($request, $guard->user());
-    }
-
-    public function verifySetupLink(Request $request, Guardian $guardian, string $token): RedirectResponse
-    {
-        $proof = hash('sha256', $token);
-        abort_unless($this->accounts->canCompleteSetup($guardian, $proof), 404);
-
-        $request->session()->regenerate(destroy: true);
-        $request->session()->put(self::SETUP_SESSION, ['guardian' => $guardian->id, 'proof' => $proof]);
-
-        return redirect()->route('parent-portal.setup')->header('Referrer-Policy', 'no-referrer');
+        throw ValidationException::withMessages(['username' => 'The username or password is incorrect, or the temporary credentials need to be reset.']);
     }
 
     public function setup(Request $request): View|RedirectResponse
@@ -68,7 +72,7 @@ class ParentPortalController
             return redirect()->route('parent-portal.login');
         }
 
-        return view('students::portal.parent-setup', ['guardian' => $guardian]);
+        return view('students::portal.parent-setup');
     }
 
     public function completeSetup(Request $request): RedirectResponse
@@ -79,16 +83,10 @@ class ParentPortalController
         }
 
         $data = $request->validate([
-            'password' => ['required', 'string', 'min:10', 'confirmed', function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && strlen($value) > 72) {
-                    $fail('Choose a shorter password (72 bytes maximum).');
-                }
-                if (is_string($value) && str_contains($value, "\0")) {
-                    $fail('The password contains an invalid character.');
-                }
-            }],
+            'username' => ['required', 'string', 'max:50'],
+            'password' => ['required', 'string', 'min:'.ParentPortalAccounts::MIN_PERSONAL_PASSWORD_LENGTH, 'confirmed', 'different:username', ParentPortalAccounts::passwordCharacters()],
         ]);
-        $guardian = $this->accounts->completeSetup($pending['guardian'], $pending['proof'], $data['password']);
+        $guardian = $this->accounts->completeSetup($pending['guardian'], $pending['proof'], $data['username'], $data['password']);
         if ($guardian === null) {
             $request->session()->forget(self::SETUP_SESSION);
 
@@ -103,7 +101,7 @@ class ParentPortalController
     public function show(Request $request, StudentPortalService $portal, StudentPortalPage $screen = StudentPortalPage::Enrollment): View|RedirectResponse
     {
         $guardian = $request->user('parent');
-        if (! $guardian instanceof Guardian || ! $guardian->portal_enabled) {
+        if (! $guardian instanceof Guardian || ! $guardian->portal_enabled || $guardian->portal_requires_setup) {
             return $this->logout($request);
         }
 
