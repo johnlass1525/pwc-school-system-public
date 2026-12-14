@@ -9,6 +9,7 @@ use App\Modules\HR\Enums\PayBasis;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
+use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
@@ -17,8 +18,10 @@ use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\RelationManagers\LinesRelationManager;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayrollLine;
+use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\ContributionService;
+use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\RemittanceService;
 use Illuminate\Validation\ValidationException;
@@ -141,6 +144,53 @@ class PayrollTest extends HrTestCase
         $this->actingAs($this->userWithRole('registrar'));
         $this->get(PayrollRunResource::getUrl())->assertForbidden();
         $this->get(route('payroll-documents.payslip', $line))->assertForbidden();
+    }
+
+    public function test_payroll_setup_rates_are_effective_dated(): void
+    {
+        $this->actingAs($officer = $this->userWithRole('payroll_officer'));
+        $rates = app(PayrollRateService::class);
+        $this->assertSame(0.05, (float) $rates->get('sss', '2026-12-31')['ee_rate']);
+        $this->assertCount(6, $rates->get('tax', '2026-12-31')['brackets']);
+
+        // New SSS rates from January 2027, entered as percents on the page.
+        $this->get(PayrollSetup::getUrl())->assertOk()->assertSee('SSS contribution table in effect today')->assertSee('Starting rates');
+        Livewire::test(PayrollSetup::class)
+            ->set('data.sss.ee_rate', 6)->set('data.sss.effective_from', '2027-01-01')->set('data.sss.remarks', 'New SSS table')
+            ->call('saveKind', 'sss')->assertNotified('SSS rates saved');
+        $this->assertSame([0.05, 0.06], [(float) app(PayrollRateService::class)->get('sss', '2026-12-31')['ee_rate'], (float) app(PayrollRateService::class)->get('sss', '2027-01-15')['ee_rate']]);
+
+        // A new tax table, and a bad one is refused.
+        Livewire::test(PayrollSetup::class)
+            ->set('data.tax.brackets', [['over' => 0, 'base' => 0, 'rate' => 0], ['over' => 20000, 'base' => 0, 'rate' => 10]])
+            ->set('data.tax.effective_from', '2027-01-01')->call('saveKind', 'tax')->assertNotified('Withholding tax rates saved');
+        Livewire::test(PayrollSetup::class)
+            ->set('data.tax.brackets', [['over' => 5000, 'base' => 0, 'rate' => 10]])
+            ->set('data.tax.effective_from', '2027-02-01')->call('saveKind', 'tax')->assertNotified('Not saved');
+        $this->assertSame(2, PayrollRate::query()->where('kind', 'tax')->count());
+
+        // December keeps the old rates; January uses the new ones.
+        $service = app(PayrollService::class);
+        $december = $service->generate(2026, 12, 2);
+        $january = $service->generate(2027, 1, 2);
+        $this->assertEquals([1250, 1.2], [(float) $december->lines()->where('employee_id', $this->ana->id)->value('sss_ee'), (float) $december->lines()->where('employee_id', $this->ana->id)->value('withholding_tax')]);
+        $janAna = $january->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([1500, 0], [(float) $janAna->sss_ee, (float) $janAna->withholding_tax]);
+
+        // Rates covered by posted payroll can't change or be removed.
+        $service->post($december, $this->userWithRole('accountant'));
+        Livewire::test(PayrollSetup::class)->set('data.philhealth.effective_from', '2026-12-01')->call('saveKind', 'philhealth')->assertNotified('Not saved');
+        $this->expectValidation(fn () => $rates->delete(PayrollRate::query()->where('kind', 'tax')->oldest('effective_from')->first()), "can't be removed");
+        Livewire::test(PayrollSetup::class)->call('removeVersion', PayrollRate::query()->where('kind', 'tax')->latest('effective_from')->value('id'))->assertNotified('Rates removed');
+
+        // The school head sees the tables but can't change them; others can't open the page.
+        $this->actingAs($this->userWithRole('school_head'));
+        $this->get(PayrollSetup::getUrl())->assertOk();
+        Livewire::test(PayrollSetup::class)->call('saveKind', 'sss')->assertForbidden();
+        $this->actingAs($this->userWithRole('cashier'));
+        $this->get(PayrollSetup::getUrl())->assertForbidden();
+        $this->actingAs($officer);
+        $this->get('/admin')->assertSee('Payroll Setup');
     }
 
     private function expectValidation(callable $call, string $message): void

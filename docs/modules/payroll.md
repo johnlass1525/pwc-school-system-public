@@ -1,7 +1,7 @@
 # Payroll Module
 
 Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `database/migrations/payroll/`, tests in
-`tests/Feature/Payroll/`, rates in `config/payroll.php`. Pay frequency: **semi-monthly** (user decision 2026-12-14):
+`tests/Feature/Payroll/`, rates on the **Payroll Setup** page (`payroll_rates`; defaults in `config/payroll.php`). Pay frequency: **semi-monthly** (user decision 2026-12-14):
 1st cut-off the 1st-15th (paid the 15th), 2nd cut-off the 16th-end of month (paid the last day).
 
 ## Data
@@ -14,6 +14,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
   `adjustments` (one-off items entered on the run). Audited.
+- **payroll_rates**: Payroll Setup tables, effective-dated: kind (sss / philhealth / pagibig / tax / general),
+  effective from, settings (json; rates as fractions), remarks, saved by. Audited, soft deletes. Started with the
+  config values (SSS 2025-01-01, PhilHealth 2024-01-01, Pag-IBIG 2024-02-01, tax and general 2023-01-01).
 
 ## Rules (`PayrollService`, `ContributionService`)
 - Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
@@ -39,8 +42,11 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   Dr SSS / PhilHealth / Pag-IBIG Contributions (ER shares); Cr SSS / PhilHealth / Pag-IBIG Payable (EE + ER), Cr
   Withholding Tax Payable, Cr Other Payroll Deductions Payable, Cr Salaries Payable (net). **Reopen** (reason
   required) reverses that entry and makes the run a draft again.
-- Rates in `config/payroll.php` change by law: update them there (and this file) when SSS, PhilHealth, Pag-IBIG or
-  BIR tables change.
+- Rates come from Payroll Setup (`PayrollRateService`): the version of each table in effect on the run's period end
+  (`ContributionService::on()`), else `config/payroll.php`. Saving makes a new version from a date (replacing one
+  starting that same day), so earlier payroll keeps its rates; a date covered by posted payroll is refused, and so
+  is removing a version posted payroll used. General settings (contributions on, minimum pay for contributions,
+  working days per year, hours per day) are versioned the same way.
 
 ## Screens (sidebar group Payroll)
 - **Payroll Runs**: list of runs; **New payroll** (month, year, cut-off) computes every employee. A run shows the
@@ -50,8 +56,13 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Pay Items**: recurring allowances and deductions per employee.
 - **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
+- **Payroll Setup**: a tab each for SSS (salary credit range and step, EE / ER %, EC; shows the resulting
+  contribution table), PhilHealth (rate, floor, ceiling), Pag-IBIG (maximum fund salary, EE / ER %, low-pay rate),
+  Withholding tax (semi-monthly brackets: over, fixed tax, % of excess) and General. Each tab lists its versions
+  (current / upcoming, remarks, saved by; Remove) and a **Save new rates** form with effective date and remarks.
 
 ## Permissions
 `payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items),
-`payroll.post` (post and reopen). Roles: payroll_officer view + manage; accountant view + post; school head view.
-Pages: payroll.runs, payroll.pay_items, payroll.remittances.
+`payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables). Roles: payroll_officer view + manage
++ setup; accountant view + post + setup; school head view. Pages: payroll.runs, payroll.pay_items,
+payroll.remittances, payroll.setup.

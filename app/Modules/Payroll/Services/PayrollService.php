@@ -219,9 +219,10 @@ class PayrollService
         $to = $run->period_to->copy();
         $rate = (float) $contract->rate;
         $basis = $contract->pay_basis;
-        $hoursPerDay = (float) config('payroll.hours_per_day', 8);
+        $general = $this->contributions->on($run->period_to)->general();
+        $hoursPerDay = (float) ($general['hours_per_day'] ?? config('payroll.hours_per_day', 8));
         $dailyRate = match ($basis) {
-            PayBasis::Monthly => $rate * 12 / (float) config('payroll.working_days_per_year', 261),
+            PayBasis::Monthly => $rate * 12 / (float) ($general['working_days_per_year'] ?? config('payroll.working_days_per_year', 261)),
             PayBasis::Daily => $rate,
             PayBasis::Hourly => $rate * $hoursPerDay,
         };
@@ -260,21 +261,22 @@ class PayrollService
         $gross = round($basic - $absence + $earnings->sum('amount'), 2);
 
         // Contributions on the month's pay: monthly-paid by the rate; others by both cut-offs' basic pay.
-        $split = config('payroll.contributions_on') === 'split';
+        $contributions = $this->contributions->on($run->period_to);
+        $split = $general['contributions_on'] === 'split';
         $sss = $philhealth = $pagibig = ['ee' => 0.0, 'er' => 0.0, 'ec' => 0.0];
         $monthly = null;
         if ($split || $run->cutoff === 2) {
             $monthly = $basis === PayBasis::Monthly ? $rate : ($split ? $basic * 2 : $basic + $this->firstCutoffBasic($run, $employee));
         }
-        if ($monthly !== null && $monthly >= (float) config('payroll.contributions_min_compensation', 0)) {
+        if ($monthly !== null && $monthly >= (float) $general['contributions_min_compensation']) {
             $share = fn (array $c) => $split ? array_map(fn ($v) => round($v / 2, 2), $c) : $c;
-            $sss = $share($this->contributions->sss($monthly) + ['ec' => 0.0]);
-            $philhealth = $share($this->contributions->philhealth($monthly)) + ['ec' => 0.0];
-            $pagibig = $share($this->contributions->pagibig($monthly)) + ['ec' => 0.0];
+            $sss = $share($contributions->sss($monthly));
+            $philhealth = $share($contributions->philhealth($monthly)) + ['ec' => 0.0];
+            $pagibig = $share($contributions->pagibig($monthly)) + ['ec' => 0.0];
         }
         $employeeShare = round($sss['ee'] + $philhealth['ee'] + $pagibig['ee'], 2);
         $taxable = max(0, round($gross - $earnings->where('taxable', false)->sum('amount') - $employeeShare, 2));
-        $tax = $this->contributions->withholdingTax($taxable);
+        $tax = $contributions->withholdingTax($taxable);
         $other = round((float) $otherDeductions->sum('amount'), 2);
 
         return [

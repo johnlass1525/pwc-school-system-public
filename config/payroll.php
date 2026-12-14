@@ -1,7 +1,8 @@
 <?php
 
 /*
- * Payroll rates (Philippines). Update when SSS, PhilHealth, Pag-IBIG or BIR tables change, and note it in
+ * Default payroll rates (Philippines), used until a table is saved on Payroll Setup (payroll_rates) and for dates before
+ * its first version. Change rates on that page, not here; see
  * docs/modules/payroll.md. Amounts in pesos.
  */
 return [

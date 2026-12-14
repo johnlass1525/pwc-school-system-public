@@ -38,7 +38,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'books' => ['view', 'manage'],
         // Payroll. view: runs, payslips, remittance reports; manage: generate, recompute, adjust, pay items;
         // post: post a payroll to the books and reopen it
-        'payroll' => ['view', 'manage', 'post'],
+        // setup: change the contribution and tax tables (Payroll Setup)
+        'payroll' => ['view', 'manage', 'post', 'setup'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */
@@ -48,9 +49,9 @@ class RolesAndPermissionsSeeder extends Seeder
         'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave', 'fees.view', 'fees.assess'],
         'teacher' => ['students.view', 'registrar.view', 'registrar.grades', 'hr.file_own_leave'],
         'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.view', 'fees.collect', 'fees.promissory'],
-        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*', 'books.*', 'payroll.view', 'payroll.post'],
+        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*', 'books.*', 'payroll.view', 'payroll.post', 'payroll.setup'],
         'hr_officer' => ['hr.*'],
-        'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave', 'payroll.view', 'payroll.manage'],
+        'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave', 'payroll.view', 'payroll.manage', 'payroll.setup'],
     ];
 
     /**
@@ -60,7 +61,7 @@ class RolesAndPermissionsSeeder extends Seeder
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
-        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.remittances'],
+        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.remittances', 'payroll.setup'],
         'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary'],
         'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.or_register', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring'],
