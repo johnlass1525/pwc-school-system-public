@@ -4,16 +4,21 @@ namespace App\Modules\Payroll\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Payroll\Exports\BankFileExport;
+use App\Modules\Payroll\Exports\BankFileWorkbook;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
+use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\RemittanceService;
 use App\Modules\Registrar\Services\DocumentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Excel as ExcelFormat;
+use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Payroll printouts: payslip, all payslips and register of a run, and the monthly remittance reports. */
@@ -43,6 +48,21 @@ class PayrollDocumentController extends Controller
         abort_unless(PayrollRunResource::canAccess(), 403);
 
         return $this->pdf('payroll::pdf.register', ['run' => $run, 'lines' => $this->lines($run)], "payroll-register-{$run->period_year}-{$run->period_month}-{$run->cutoff}.pdf", 'landscape');
+    }
+
+    /** Bank payroll file of a posted run: Excel (credits + summary sheet) or CSV (credits only). Logged. */
+    public function bankFile(Request $request, PayrollRun $run, BankFileService $bank): Response
+    {
+        abort_unless(PayrollRunResource::canAccess(), 403);
+        abort_unless($run->isPosted(), 404);
+        $format = $request->query('format') === 'csv' ? 'csv' : 'xlsx';
+        $file = $bank->build($run);
+        $bank->logExport($run, $format, $file, $request->user());
+        $name = 'bank-payroll-'.($run->isThirteenthMonth() ? "{$run->period_year}-13th-month" : "{$run->period_year}-".str_pad((string) $run->period_month, 2, '0', STR_PAD_LEFT)."-{$run->cutoff}");
+
+        return $format === 'csv'
+            ? Excel::download(new BankFileExport($file['credits']), "{$name}.csv", ExcelFormat::CSV, ['Content-Type' => 'text/csv'])
+            : Excel::download(new BankFileWorkbook($run, $file), "{$name}.xlsx");
     }
 
     public function remittance(Request $request): Response

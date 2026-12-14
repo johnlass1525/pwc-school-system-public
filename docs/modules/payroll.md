@@ -75,6 +75,13 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Pay Items**: recurring allowances and deductions per employee.
+- **Bank file** (on a posted run, added 2026-12-14; user chose a generic layout, no specific bank): Excel (sheet
+  "Payroll credits": No., Account no., Employee no., Last / First / Middle name, Amount, no total row; sheet
+  "Summary": payroll, credit date = pay date, count, total, and employees not in the file) or CSV (credits only, for
+  upload). One credit per employee with a payroll bank account no. (HR > Employees; spaces and dashes removed,
+  leading zeros kept as text) and net pay above zero; the others are paid by cash or cheque. Drafts can't be
+  exported. Each download is audited (`bank_file_exported`: format, count, total). Needs Payroll Runs access. When
+  the school's bank gives its own template, adjust `BankFileExport` (columns) to match.
 - **My Payslips** (employee self-service, added 2026-12-14): for any staff member whose login is linked to an employee
   record (HR), their payslips from **posted** payroll (regular and 13th month; drafts never show), newest first,
   filter by year, with this year's gross, contributions, tax and net, and a **Payslip** PDF each. The payslip route

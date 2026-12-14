@@ -21,12 +21,15 @@ use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Models\PayrollRun;
+use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\RemittanceService;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use OwenIt\Auditing\Models\Audit;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\Feature\HR\HrTestCase;
 
 /** Semi-monthly payroll: computation, contributions, tax, posting to the books, reports and access. */
@@ -304,6 +307,40 @@ class PayrollTest extends HrTestCase
         // A login with no employee record sees nothing.
         $this->actingAs($this->userWithRole('cashier'));
         Livewire::test(MyPayslips::class)->assertCountTableRecords(0)->assertSee('isn\'t linked to an employee record');
+    }
+
+    public function test_bank_payroll_file(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $this->ana->update(['bank_account_no' => '0012-3456 789']);
+        $run = app(PayrollService::class)->generate(2026, 12, 1);
+        Livewire::test(ViewPayrollRun::class, ['record' => $run->id])->assertActionHidden('bank_file');
+        $this->get(route('payroll-documents.bank-file', $run))->assertNotFound(); // drafts can't be paid
+        app(PayrollService::class)->post($run, $this->userWithRole('accountant'));
+
+        // Ana is credited (leading zeros kept); Ben has no account and is listed for cash or cheque.
+        $file = app(BankFileService::class)->build($run->refresh());
+        $this->assertSame([['00123456789', 'Santos', 12149.47]], $file['credits']->map(fn ($c) => [$c['account_no'], $c['last_name'], $c['amount']])->all());
+        $this->assertSame(['Reyes, Ben'], $file['excluded']->pluck('name')->all());
+        Livewire::test(ViewPayrollRun::class, ['record' => $run->id])->assertActionVisible('bank_file')
+            ->mountAction('bank_file')->assertActionMounted('bank_file');
+
+        $csv = $this->get(route('payroll-documents.bank-file', ['run' => $run, 'format' => 'csv']))->assertOk();
+        $this->assertStringContainsString('bank-payroll-2026-12-1.csv', $csv->headers->get('content-disposition'));
+        $content = $csv->streamedContent() ?: file_get_contents($csv->baseResponse->getFile()->getPathname());
+        $this->assertStringContainsString('"1","00123456789","', $content);
+        $this->assertStringContainsString('"12149.47"', $content);
+        $this->assertStringNotContainsString('Reyes', $content);
+        $xlsx = $this->get(route('payroll-documents.bank-file', $run))->assertOk();
+        $this->assertStringContainsString('bank-payroll-2026-12-1.xlsx', $xlsx->headers->get('content-disposition'));
+        $book = IOFactory::load($xlsx->baseResponse->getFile()->getPathname());
+        $credits = $book->getSheetByName('Payroll credits');
+        $this->assertSame(['00123456789', 's', 12149.47], [$credits->getCell('B2')->getValue(), $credits->getCell('B2')->getDataType(), $credits->getCell('G2')->getValue()]);
+        $this->assertSame('Reyes, Ben', $book->getSheetByName('Summary')->getCell('B9')->getValue());
+        $this->assertSame(2, Audit::query()->where('event', 'bank_file_exported')->where('auditable_id', $run->id)->count());
+
+        $this->actingAs($this->userWithRole('teacher'));
+        $this->get(route('payroll-documents.bank-file', $run))->assertForbidden();
     }
 
     private function expectValidation(callable $call, string $message): void

@@ -4,9 +4,11 @@ namespace App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages;
 
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollRun;
+use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\PayrollService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -87,6 +89,24 @@ class ViewPayrollRun extends ViewRecord
                         $fail($e);
                     }
                 }),
+            Action::make('bank_file')->label('Bank file')->icon(Heroicon::OutlinedBuildingLibrary)->color('gray')
+                ->visible(fn () => $this->run()->isPosted())
+                ->modalHeading('Bank payroll file')
+                ->modalDescription(function () {
+                    $file = app(BankFileService::class)->build($this->run());
+                    $text = $file['credits']->count().' '.str('employee')->plural($file['credits']->count()).', ₱'.number_format($file['total'], 2).', to credit on '.$this->run()->pay_date->format('M j, Y').'.';
+                    if ($file['excluded']->isNotEmpty()) {
+                        $text .= ' Not included (pay by cash or cheque): '.$file['excluded']->map(fn ($e) => "{$e['name']} ({$e['reason']})")->join('; ').'.';
+                    }
+
+                    return $text.' Account numbers come from HR > Employees. The download is logged.';
+                })
+                ->schema([
+                    Select::make('format')->label('File type')->required()->default('xlsx')->selectablePlaceholder(false)
+                        ->options(['xlsx' => 'Excel (credits + summary sheet)', 'csv' => 'CSV (credits only, for upload)']),
+                ])
+                ->modalSubmitActionLabel('Download')
+                ->action(fn (array $data) => $this->redirect(route('payroll-documents.bank-file', ['run' => $this->run(), 'format' => $data['format']]))),
             ActionGroup::make([
                 Action::make('register')->label('Payroll register')->icon(Heroicon::OutlinedTableCells)
                     ->url(fn () => route('payroll-documents.register', $this->run()), shouldOpenInNewTab: true),
