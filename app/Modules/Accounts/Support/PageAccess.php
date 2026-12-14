@@ -172,11 +172,11 @@ final class PageAccess
         'students.old_progress' => ['Search: OLD Stud Enrollment Progress', 'Admission', Admission\OldStudentEnrollmentProgress::class, ['students.view']],
         'students.recruitment_listing' => ['Search: Recruitment Listing', 'Admission', Admission\RecruitmentListing::class, ['students.view']],
 
-        'fees.receivables_summary' => ['Receivables: Receivables Summary', 'Fees & Assessment', Receivables\ReceivablesSummary::class, ['fees.view']],
         'fees.collection_summary' => ['Collections: Collection Summary', 'Fees & Assessment', Collections\CollectionSummary::class, ['fees.view']],
         'fees.collections_by_fee_type' => ['Collections: Collections by Fee Type', 'Fees & Assessment', Collections\CollectionsByFeeType::class, ['fees.view']],
         'fees.or_register' => ['Collections: OR Register', 'Fees & Assessment', Collections\OrRegister::class, ['fees.view']],
         'fees.discounts_report' => ['Collections: Discounts & Scholarships', 'Fees & Assessment', Collections\DiscountsAndScholarships::class, ['fees.view']],
+        'fees.receivables_summary' => ['Receivables: Receivables Summary', 'Fees & Assessment', Receivables\ReceivablesSummary::class, ['fees.view']],
         'fees.students_with_balances' => ['Receivables: Students with Balances', 'Fees & Assessment', Receivables\StudentsWithBalances::class, ['fees.view']],
         'fees.statements' => ['Receivables: Statements of Account', 'Fees & Assessment', Receivables\StatementsOfAccount::class, ['fees.view']],
         'fees.promissory_monitoring' => ['Receivables: Promissory Note Monitoring', 'Fees & Assessment', Receivables\PromissoryNoteMonitoring::class, ['fees.view']],

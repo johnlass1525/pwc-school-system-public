@@ -107,14 +107,6 @@ Route::middleware('auth')->prefix('admin/books-documents')->name('books-document
     Route::get('balance-sheet', [BooksDocumentController::class, 'balanceSheet'])->name('balance-sheet');
 });
 
-// Receivables printouts (Fees & Assessment > Receivables).
-Route::middleware('auth')->prefix('admin/receivables-documents')->name('receivables-documents.')->group(function () {
-    Route::get('summary', [ReceivablesDocumentController::class, 'summary'])->name('summary');
-    Route::get('balances', [ReceivablesDocumentController::class, 'balances'])->name('balances');
-    Route::get('statements', [ReceivablesDocumentController::class, 'statements'])->name('statements');
-    Route::get('statement/{enrollment}', [ReceivablesDocumentController::class, 'statement'])->name('statement');
-    Route::get('promissory-notes', [ReceivablesDocumentController::class, 'promissoryNotes'])->name('promissory-notes');
-});
 // Collections printouts (Fees & Assessment > Collections).
 Route::middleware('auth')->prefix('admin/collection-documents')->name('collection-documents.')->group(function () {
     Route::get('summary', [CollectionDocumentController::class, 'summary'])->name('summary');
@@ -123,3 +115,11 @@ Route::middleware('auth')->prefix('admin/collection-documents')->name('collectio
     Route::get('discounts', [CollectionDocumentController::class, 'discounts'])->name('discounts');
 });
 
+// Receivables printouts (Fees & Assessment > Receivables).
+Route::middleware('auth')->prefix('admin/receivables-documents')->name('receivables-documents.')->group(function () {
+    Route::get('summary', [ReceivablesDocumentController::class, 'summary'])->name('summary');
+    Route::get('balances', [ReceivablesDocumentController::class, 'balances'])->name('balances');
+    Route::get('statements', [ReceivablesDocumentController::class, 'statements'])->name('statements');
+    Route::get('statement/{enrollment}', [ReceivablesDocumentController::class, 'statement'])->name('statement');
+    Route::get('promissory-notes', [ReceivablesDocumentController::class, 'promissoryNotes'])->name('promissory-notes');
+});
