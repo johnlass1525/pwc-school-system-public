@@ -24,7 +24,9 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Js;
 use Illuminate\Validation\ValidationException;
+use SensitiveParameter;
 
 class ParentAccounts extends Page implements HasTable
 {
@@ -67,11 +69,12 @@ class ParentAccounts extends Page implements HasTable
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('students', fn (Builder $students): Builder => $students
                         ->whereLike('student_no', "%{$search}%")->orWhereLike('last_name', "%{$search}%")->orWhereLike('first_name', "%{$search}%"))),
                 TextColumn::make('portal_username')->label('Username')->searchable()->placeholder('—'),
-                TextColumn::make('status')->badge()->state(fn (Guardian $record): string => match (true) {
+                TextColumn::make('status')->badge()->state(fn (Guardian $record, ParentPortalAccounts $accounts): string => match (true) {
                     $record->portal_username === null => 'No account',
+                    $accounts->temporaryCredentialsLocked($record) => 'Temporary credentials locked',
+                    $record->portal_requires_setup && $record->getAuthPassword() === null => 'Temporary credentials needed',
+                    $record->portal_requires_setup => 'Awaiting first sign-in',
                     $record->portal_enabled => 'Active',
-                    $record->portal_setup_expires_at?->isFuture() === true => 'Setup pending',
-                    $record->portal_setup_expires_at !== null => 'Setup link expired',
                     default => 'Access revoked',
                 }),
             ])
@@ -91,18 +94,18 @@ class ParentAccounts extends Page implements HasTable
                         $this->saveAccountChanges(fn () => $accounts->linkStudents($record, $data['students']));
                         Notification::make()->success()->title('Students linked')->send();
                     }),
-                Action::make('issueSetupLink')
-                    ->label(fn (Guardian $record): string => $record->portal_username === null ? 'Set up account' : 'Issue setup link')
+                Action::make('issueTemporaryCredentials')
+                    ->label(fn (Guardian $record): string => $record->portal_username === null ? 'Set up account' : 'Reset credentials')
                     ->visible(fn (Guardian $record): bool => $record->portal_students_count > 0)
-                    ->modalDescription('Share the private setup link directly with the parent or guardian. It expires after 48 hours. Issuing a new link signs out the existing account.')
+                    ->modalDescription('The parent or guardian uses these temporary credentials to sign in and choose a new username and password. Saving signs out any existing sessions.')
                     ->fillForm(fn (Guardian $record): array => ['username' => $record->portal_username])
-                    ->schema([$this->usernameField()])
+                    ->schema($this->temporaryCredentialFields())
                     ->action(function (Guardian $record, array $data, ParentPortalAccounts $accounts): void {
-                        $link = $this->saveAccountChanges(fn (): string => $accounts->issueSetupLink($record, $data['username']));
-                        $this->notifySetupLink($link);
+                        $this->saveAccountChanges(fn () => $accounts->issueTemporaryCredentials($record, $data['username'], $data['password']));
+                        $this->notifyTemporaryCredentials($data['username'], $data['password']);
                     }),
                 Action::make('revoke')->label('Revoke access')->color('danger')->requiresConfirmation()
-                    ->visible(fn (Guardian $record): bool => $record->portal_enabled || $record->portal_setup_expires_at !== null)
+                    ->visible(fn (Guardian $record): bool => $record->portal_enabled || $record->portal_requires_setup)
                     ->action(function (Guardian $record, ParentPortalAccounts $accounts): void {
                         abort_unless(static::canAccess(), 403);
                         $accounts->revoke($record);
@@ -117,14 +120,14 @@ class ParentAccounts extends Page implements HasTable
             ->modalSubmitActionLabel('Create account')
             ->schema([
                 ...$this->profileFields(),
-                Section::make('Login information')->schema([$this->usernameField()])
-                    ->description('The parent or guardian chooses a password through the private setup link.'),
+                Section::make('Temporary login information')->schema($this->temporaryCredentialFields())
+                    ->description('Share these credentials directly with the parent or guardian after saving.'),
                 $this->studentLinksField(),
             ])
             ->action(function (array $data, ParentPortalAccounts $accounts): void {
                 $profile = Arr::only($data, self::PROFILE_FIELDS);
-                $link = $this->saveAccountChanges(fn (): string => $accounts->registerGuardian($profile, $data['username'], $data['students']));
-                $this->notifySetupLink($link);
+                $this->saveAccountChanges(fn () => $accounts->registerGuardian($profile, $data['username'], $data['password'], $data['students']));
+                $this->notifyTemporaryCredentials($data['username'], $data['password']);
             });
     }
 
@@ -148,10 +151,18 @@ class ParentAccounts extends Page implements HasTable
         ];
     }
 
-    private function usernameField(): TextInput
+    /** @return list<TextInput> */
+    private function temporaryCredentialFields(): array
     {
-        return TextInput::make('username')->label('Login ID')->required()->trim()->maxLength(50)->regex('/\A[a-zA-Z0-9._-]+\z/')
-            ->helperText('Use letters, numbers, periods, underscores or hyphens.');
+        return [
+            TextInput::make('username')->label('Temporary username')->required()->trim()->maxLength(50)->regex('/\A[a-zA-Z0-9._-]+\z/')
+                ->helperText('Use letters, numbers, periods, underscores or hyphens.'),
+            TextInput::make('password')->label('Temporary password')->password()->revealable()->required()
+                ->minLength(ParentPortalAccounts::MIN_TEMPORARY_PASSWORD_LENGTH)->confirmed()->rule(fn (): Closure => ParentPortalAccounts::passwordCharacters())
+                ->different('username')->autocomplete('new-password'),
+            TextInput::make('password_confirmation')->label('Confirm temporary password')->password()->revealable()->required()
+                ->autocomplete('new-password')->dehydrated(false),
+        ];
     }
 
     private function studentLinksField(): Repeater
@@ -202,11 +213,10 @@ class ParentAccounts extends Page implements HasTable
         }
     }
 
-    private function notifySetupLink(string $link): void
+    private function notifyTemporaryCredentials(string $username, #[SensitiveParameter] string $password): void
     {
-        Notification::make()->success()->persistent()->title('Parent Portal setup link created')
-            ->body('Copy the private link below and share it directly with the parent or guardian.')
-            ->actions([Action::make('setupLink')->label('Parent Portal setup link')->url($link, shouldOpenInNewTab: true)])
-            ->send();
+        $loginId = ParentPortalAccounts::normalizeUsername($username);
+        $body = Js::from('Username: <strong>'.e($loginId).'</strong><br>Password: <strong>'.e($password).'</strong>');
+        $this->js("new FilamentNotification().success().title('Temporary Parent Portal credentials saved').body({$body}).persistent().send()");
     }
 }

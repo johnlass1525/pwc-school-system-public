@@ -35,7 +35,8 @@ class Guardian extends Authenticatable implements AuditableContract
         return [
             'portal_password' => 'hashed',
             'portal_enabled' => 'boolean',
-            'portal_setup_expires_at' => 'datetime',
+            'portal_requires_setup' => 'boolean',
+            'portal_failed_attempts' => 'integer',
             'assigned_rfid' => 'encrypted',
         ];
     }

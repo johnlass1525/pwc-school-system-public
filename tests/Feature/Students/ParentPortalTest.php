@@ -18,7 +18,6 @@ use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\ParentPortalAccounts;
 use Filament\Forms\Components\Repeater;
-use Filament\Notifications\NotificationMailbox;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
@@ -35,12 +34,14 @@ class ParentPortalTest extends RegistrarTestCase
         $this->actingAs($staff = $this->userWithRole('teacher'), 'web');
         $staff->givePermissionTo('page.accounts.parent_accounts');
 
-        Livewire::test(ParentAccounts::class)
+        $page = Livewire::test(ParentAccounts::class)
             ->callTableAction('registerGuardian', data: [
                 'last_name' => 'Santos',
                 'first_name' => 'Ana',
                 'middle_name' => 'Reyes',
                 'username' => 'Ana.Guardian',
+                'password' => '739168',
+                'password_confirmation' => '739168',
                 'contact_no' => '09170001234',
                 'email' => 'guardian@example.test',
                 'address' => "17 Sample Street, Barangay 1\nDavao City 8000",
@@ -61,16 +62,21 @@ class ParentPortalTest extends RegistrarTestCase
         $this->assertSame(GuardianRelationship::Guardian, $guardian->students()->findOrFail($first->id)->pivot->relationship);
         $this->assertSame(GuardianRelationship::Grandparent, $guardian->students()->findOrFail($second->id)->pivot->relationship);
         $this->assertFalse($guardian->portal_enabled);
+        $this->assertTrue($guardian->portal_requires_setup);
+        $this->assertTrue(Hash::check('739168', $guardian->getAuthPassword()));
+        $this->assertNull($guardian->portal_setup_token_hash);
 
-        $mailbox = app(NotificationMailbox::class);
-        $mailbox->flush();
-        $notification = collect($mailbox->pull())->firstWhere('title', 'Parent Portal setup link created');
-        $link = collect($notification['actions'] ?? [])->firstWhere('label', 'Parent Portal setup link')['url'] ?? null;
-        $this->assertIsString($link);
+        $notification = collect($page->effects['xjs'])->pluck('expression')->implode("\n");
+        $this->assertStringContainsString('Temporary Parent Portal credentials saved', $notification);
+        $this->assertStringContainsString('ana.guardian', $notification);
+        $this->assertStringContainsString('739168', $notification);
         Auth::guard('web')->logout();
 
-        $this->get($link)->assertRedirect(route('parent-portal.setup'));
-        $this->post(route('parent-portal.complete-setup'), ['password' => 'guardian-password', 'password_confirmation' => 'guardian-password'])
+        $this->post(route('parent-portal.authenticate'), ['username' => 'Ana.Guardian', 'password' => '739168'])
+            ->assertRedirect(route('parent-portal.setup'));
+        $this->post(route('parent-portal.complete-setup'), [
+            'username' => 'ana.home', 'password' => 'guardian-password', 'password_confirmation' => 'guardian-password',
+        ])
             ->assertRedirect(route('parent-portal.home'));
         $this->assertAuthenticatedAs($guardian, 'parent');
         $this->get(route('parent-portal.home'))->assertOk()->assertSee([$first->full_name, $second->full_name, 'View student']);
@@ -90,6 +96,7 @@ class ParentPortalTest extends RegistrarTestCase
         Livewire::test(ParentAccounts::class)
             ->callTableAction('registerGuardian', data: [
                 'last_name' => 'Duplicate', 'first_name' => 'Guardian', 'username' => 'Existing.Guardian',
+                'password' => 'temporary-code', 'password_confirmation' => 'temporary-code',
                 'students' => [['student_id' => $second->id, 'relationship' => GuardianRelationship::Guardian->value]],
             ])->assertHasTableActionErrors(['username']);
         $this->assertDatabaseMissing('guardians', ['last_name' => 'Duplicate']);
@@ -113,7 +120,7 @@ class ParentPortalTest extends RegistrarTestCase
         $this->assertTrue($guardian->fresh()->portal_enabled);
     }
 
-    public function test_delegated_staff_can_issue_a_single_use_link_for_a_parent_to_set_credentials(): void
+    public function test_delegated_staff_can_issue_temporary_credentials_that_only_allow_first_sign_in_setup(): void
     {
         $student = Student::factory()->create();
         $guardian = $this->linkGuardian($student);
@@ -133,33 +140,39 @@ class ParentPortalTest extends RegistrarTestCase
 
         Livewire::test(ParentAccounts::class)->searchTable($student->student_no)
             ->assertCanSeeTableRecords([$guardian])
-            ->callTableAction('issueSetupLink', $guardian, data: ['username' => 'Family.Account'])
+            ->callTableAction('issueTemporaryCredentials', $guardian, data: [
+                'username' => 'Family.Account', 'password' => 'temporary-parent-password',
+                'password_confirmation' => 'temporary-parent-password',
+            ])
             ->assertHasNoTableActionErrors();
 
-        $mailbox = app(NotificationMailbox::class);
-        $mailbox->flush();
-        $notification = collect($mailbox->pull())->firstWhere('title', 'Parent Portal setup link created');
-        $link = collect($notification['actions'] ?? [])->firstWhere('label', 'Parent Portal setup link')['url'] ?? null;
-        $this->assertIsString($link);
-        $this->assertNull($guardian->fresh()->getAuthPassword());
+        $this->assertTrue(Hash::check('temporary-parent-password', $guardian->fresh()->getAuthPassword()));
         Auth::guard('web')->logout();
 
-        $credentials = ['username' => 'family.account', 'password' => 'new-parent-password', 'password_confirmation' => 'new-parent-password'];
+        $temporary = ['username' => 'family.account', 'password' => 'temporary-parent-password'];
+        $credentials = ['username' => 'family.home', 'password' => 'new-parent-password', 'password_confirmation' => 'new-parent-password'];
         $this->post(route('parent-portal.authenticate'), ['username' => $student->student_no, 'password' => $student->student_no])
             ->assertSessionHasErrors('username');
         $this->post(route('parent-portal.complete-setup'), $credentials)->assertRedirect($login);
-        $this->get($link)->assertRedirect($setup)->assertHeader('Referrer-Policy', 'no-referrer');
-        $this->get($setup)->assertOk()->assertSee('family.account');
+        $this->post(route('parent-portal.authenticate'), $temporary)->assertRedirect($setup);
+        $this->assertGuest('parent');
+        $this->get($home)->assertRedirect($login);
+        $this->get($setup)->assertOk()->assertSee(['New username', 'New password']);
+        $this->post(route('parent-portal.complete-setup'), [...$credentials, 'username' => 'FAMILY.ACCOUNT'])->assertSessionHasErrors('username');
+        $this->post(route('parent-portal.complete-setup'), [
+            ...$credentials, 'password' => $temporary['password'], 'password_confirmation' => $temporary['password'],
+        ])->assertSessionHasErrors('password');
         $this->post(route('parent-portal.complete-setup'), $credentials)->assertRedirect($home);
 
         $this->assertAuthenticatedAs($guardian, 'parent');
         $this->assertGuest('web');
         $this->assertGuest('student');
         $this->assertTrue(Hash::check($credentials['password'], $guardian->fresh()->getAuthPassword()));
-        $this->assertNull($guardian->fresh()->portal_setup_token_hash);
-        $this->get($link)->assertNotFound();
+        $this->assertFalse($guardian->fresh()->portal_requires_setup);
+        $this->get('/parent/setup/link/'.$guardian->id.'/'.str_repeat('A', 48))->assertNotFound();
         $this->post(route('parent-portal.logout'))->assertRedirect($login);
-        $this->post(route('parent-portal.authenticate'), [...$credentials, 'username' => 'FAMILY.ACCOUNT'])->assertRedirect($home);
+        $this->post(route('parent-portal.authenticate'), $temporary)->assertSessionHasErrors('username');
+        $this->post(route('parent-portal.authenticate'), [...$credentials, 'username' => 'FAMILY.HOME'])->assertRedirect($home);
         $this->get($home)->assertOk()->assertSee($student->full_name);
     }
 
@@ -211,33 +224,53 @@ class ParentPortalTest extends RegistrarTestCase
         $this->get($this->page(StudentPortalPage::Enrollment, $sibling))->assertNotFound();
     }
 
-    public function test_new_links_invalidate_older_links_and_staff_can_revoke_portal_access(): void
+    public function test_reset_invalidates_pending_setup_and_staff_can_revoke_portal_access(): void
     {
         $guardian = $this->linkGuardian(Student::factory()->create());
         $accounts = app(ParentPortalAccounts::class);
-        $expiredLink = $accounts->issueSetupLink($guardian, 'family');
-        $this->travel(49)->hours();
-        $this->get($expiredLink)->assertNotFound();
-        $this->travelBack();
-        $oldLink = $accounts->issueSetupLink($guardian, 'family');
-        $this->get($oldLink)->assertRedirect(route('parent-portal.setup'));
-        $newLink = $accounts->issueSetupLink($guardian, 'family');
-        $this->get($oldLink)->assertNotFound();
-        $this->post(route('parent-portal.complete-setup'), ['password' => 'parent-password', 'password_confirmation' => 'parent-password'])
-            ->assertRedirect(route('parent-portal.login'));
+        $authenticate = route('parent-portal.authenticate');
+        $setup = route('parent-portal.setup');
+        $complete = route('parent-portal.complete-setup');
+        $login = route('parent-portal.login');
+        $home = route('parent-portal.home');
+        $oldCredentials = ['username' => 'family.temp', 'password' => '821375'];
+        $personal = ['username' => 'family.home', 'password' => 'parent-password', 'password_confirmation' => 'parent-password'];
 
-        $this->get($newLink)->assertRedirect(route('parent-portal.setup'));
-        $this->post(route('parent-portal.complete-setup'), ['password' => 'parent-password', 'password_confirmation' => 'parent-password'])
-            ->assertRedirect(route('parent-portal.home'));
+        $accounts->issueTemporaryCredentials($guardian, $oldCredentials['username'], $oldCredentials['password']);
+        $this->post($authenticate, $oldCredentials)->assertRedirect($setup);
+        $accounts->issueTemporaryCredentials($guardian, 'family.temp', '478321');
+        $this->get($setup)->assertRedirect($login);
+        $this->post($complete, $personal)->assertRedirect($login);
+        $this->post($authenticate, $oldCredentials)->assertSessionHasErrors('username');
+        $this->post($authenticate, ['username' => 'family.temp', 'password' => '478321'])->assertRedirect($setup);
+        $this->post($complete, $personal)->assertRedirect($home);
 
         $this->actingAs($this->userWithRole('super_admin'), 'web');
         Livewire::test(ParentAccounts::class)->callTableAction('revoke', $guardian->fresh())->assertNotified('Parent Portal access revoked');
         $this->assertFalse($guardian->fresh()->portal_enabled);
         $this->app['auth']->forgetGuards();
-        $this->get(route('parent-portal.home'))->assertRedirect(route('parent-portal.login'));
+        $this->get($home)->assertRedirect($login);
         $this->assertGuest('parent');
-        $this->post(route('parent-portal.authenticate'), ['username' => 'family', 'password' => 'parent-password'])
-            ->assertSessionHasErrors('username');
+        $this->post($authenticate, $personal)->assertSessionHasErrors('username');
+    }
+
+    public function test_temporary_credentials_lock_after_five_failed_attempts_until_reset(): void
+    {
+        $guardian = $this->linkGuardian(Student::factory()->create());
+        $accounts = app(ParentPortalAccounts::class);
+        $authenticate = route('parent-portal.authenticate');
+        $accounts->issueTemporaryCredentials($guardian, 'family.temp', '478321');
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post($authenticate, ['username' => 'family.temp', 'password' => '000000'])->assertSessionHasErrors('username');
+        }
+        $this->assertTrue($accounts->temporaryCredentialsLocked($guardian->fresh()));
+        $this->post($authenticate, ['username' => 'family.temp', 'password' => '478321'])->assertSessionHasErrors('username');
+        $this->assertGuest('parent');
+
+        $accounts->issueTemporaryCredentials($guardian, 'family.temp', '987654');
+        $this->assertFalse($accounts->temporaryCredentialsLocked($guardian->fresh()));
+        $this->post($authenticate, ['username' => 'family.temp', 'password' => '987654'])->assertRedirect(route('parent-portal.setup'));
     }
 
     private function linkGuardian(Student ...$students): Guardian
