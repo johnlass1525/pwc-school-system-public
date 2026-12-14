@@ -34,6 +34,11 @@ class TrialBalance extends BooksReportPage
         ]);
     }
 
+    protected function printUrl(): ?string
+    {
+        return route('books-documents.trial-balance', ['as_of' => $this->data['as_of'] ?? today()->toDateString()]);
+    }
+
     protected function reportView(): string
     {
         return 'accounting::books.trial-balance';

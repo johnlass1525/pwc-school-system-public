@@ -39,6 +39,11 @@ class IncomeStatement extends BooksReportPage
         ]);
     }
 
+    protected function printUrl(): ?string
+    {
+        return route('books-documents.income-statement', array_filter(['from' => $this->data['from'] ?? null, 'to' => $this->data['to'] ?? null]));
+    }
+
     protected function reportView(): string
     {
         return 'accounting::books.income-statement';

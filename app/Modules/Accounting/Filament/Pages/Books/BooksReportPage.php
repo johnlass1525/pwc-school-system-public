@@ -15,7 +15,7 @@ use UnitEnum;
 
 /**
  * A report of the Accounting menu: filters on top (statePath data), then the report view with a Print button
- * (browser print, the page chrome hidden). Needs its page access and books.view.
+ * (the PDF of the same filters, in a new tab). Needs its page access and books.view.
  */
 abstract class BooksReportPage extends Page
 {
@@ -35,12 +35,17 @@ abstract class BooksReportPage extends Page
     /** @return array<string, mixed> */
     abstract protected function reportData(FinancialReportService $reports): array;
 
+    /** The PDF of the report for the chosen filters (BooksDocumentController), or null while they are incomplete. */
+    abstract protected function printUrl(): ?string;
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
             EmbeddedSchema::make('form'),
             Actions::make([
-                Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('gray')->alpineClickHandler('window.print()'),
+                Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('gray')
+                    ->url(fn (): ?string => $this->printUrl(), shouldOpenInNewTab: true)
+                    ->disabled(fn (): bool => $this->printUrl() === null),
             ])->alignEnd(),
             View::make($this->reportView())->viewData(fn () => [
                 'school' => config('app.name'),

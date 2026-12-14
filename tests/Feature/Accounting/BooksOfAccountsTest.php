@@ -11,8 +11,10 @@ use App\Modules\Accounting\Filament\Pages\Books\GeneralLedger;
 use App\Modules\Accounting\Filament\Pages\Books\IncomeStatement;
 use App\Modules\Accounting\Filament\Pages\Books\TrialBalance;
 use App\Modules\Accounting\Filament\Resources\ChartAccounts\ChartAccountResource;
+use App\Modules\Accounting\Filament\Resources\ChartAccounts\Pages\ManageChartAccounts;
 use App\Modules\Accounting\Filament\Resources\JournalEntries\JournalEntryResource;
 use App\Modules\Accounting\Filament\Resources\JournalEntries\Pages\CreateJournalEntry;
+use App\Modules\Accounting\Filament\Resources\JournalEntries\Pages\ListJournalEntries;
 use App\Modules\Accounting\Filament\Resources\JournalEntries\Pages\ViewJournalEntry;
 use App\Modules\Accounting\Models\ChartAccount;
 use App\Modules\Accounting\Models\Fee;
@@ -182,5 +184,36 @@ class BooksOfAccountsTest extends RegistrarTestCase
         $this->assertFalse(ChartAccountResource::canDelete($cash));
         $this->actingAs($this->userWithRole('cashier'));
         $this->get(TrialBalance::getUrl())->assertForbidden();
+    }
+
+    public function test_every_accounting_page_prints_a_pdf(): void
+    {
+        $scheme = PaymentScheme::query()->create(['school_year_id' => $this->year->id, 'name' => 'Full', 'tuition_discount_percent' => 0, 'downpayment' => 0,
+            'installments' => [['label' => 'Full', 'percent' => 100]], 'is_active' => true]);
+        app(AssessmentService::class)->assess($this->enrollment, $scheme);
+        app(PaymentService::class)->record($this->student, ['or_no' => 'P-1', 'paid_on' => today()->toDateString(), 'method' => PaymentMethod::Cash->value], 1000, $this->firstSem->id);
+        $entry = JournalEntry::query()->orderBy('id')->firstOrFail();
+        $cash = ChartAccount::query()->where('system_key', 'cash_on_hand')->value('id');
+        $period = ['from' => today()->startOfMonth()->toDateString(), 'to' => today()->toDateString()];
+
+        $urls = [
+            route('books-documents.chart'), route('books-documents.journal', $period), route('books-documents.voucher', $entry),
+            route('books-documents.ledger', ['account' => $cash, ...$period]), route('books-documents.trial-balance', ['as_of' => today()->toDateString()]),
+            route('books-documents.income-statement', $period), route('books-documents.balance-sheet'),
+        ];
+        foreach ($urls as $url) {
+            $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+
+        // The pages' Print buttons open those PDFs.
+        Livewire::test(TrialBalance::class)->assertSeeHtml(e(route('books-documents.trial-balance', ['as_of' => today()->toDateString()])));
+        Livewire::test(GeneralLedger::class)->assertSeeHtml(e(route('books-documents.ledger', ['account' => $cash, ...$period])));
+        Livewire::test(ManageChartAccounts::class)->assertActionHasUrl('print', route('books-documents.chart'));
+        Livewire::test(ViewJournalEntry::class, ['record' => $entry->getRouteKey()])->assertActionHasUrl('print', route('books-documents.voucher', $entry));
+        Livewire::test(ListJournalEntries::class)
+            ->callAction('print', $period)->assertHasNoActionErrors();
+
+        $this->actingAs($this->userWithRole('cashier'));
+        $this->get(route('books-documents.trial-balance'))->assertForbidden();
     }
 }

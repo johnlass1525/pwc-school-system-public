@@ -1,4 +1,4 @@
-{{-- Shared look of the books pages: bordered tables, right-aligned amounts, totals, and a clean print. --}}
+{{-- Shared look of the books pages: bordered tables, right-aligned amounts, totals. Printing is the PDF (BooksDocumentController). --}}
 <style>
     .bk-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
     .bk-table th { text-align: left; font-size: .72rem; font-weight: 700; text-transform: uppercase; padding: .35rem .5rem; border-bottom: 1px solid rgb(156 163 175 / .7); }
@@ -13,8 +13,4 @@
     .bk-title b { display: block; font-size: 1rem; }
     .bk-warn { color: rgb(220 38 38); font-weight: 700; }
     .bk-ok { color: rgb(22 163 74); font-weight: 700; }
-    @media print {
-        .fi-sidebar, .fi-topbar, .fi-header-actions, .fi-sc-form, .fi-fo-field, .bk-noprint { display: none !important; }
-        .fi-main { padding: 0 !important; }
-    }
 </style>

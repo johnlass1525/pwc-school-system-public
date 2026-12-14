@@ -51,6 +51,15 @@ class GeneralLedger extends BooksReportPage
         ]);
     }
 
+    protected function printUrl(): ?string
+    {
+        $account = $this->data['chart_account_id'] ?? null;
+
+        return $account && ($this->data['from'] ?? null) && ($this->data['to'] ?? null)
+            ? route('books-documents.ledger', ['account' => $account, 'from' => $this->data['from'], 'to' => $this->data['to']])
+            : null;
+    }
+
     protected function reportView(): string
     {
         return 'accounting::books.general-ledger';

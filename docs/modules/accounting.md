@@ -240,7 +240,10 @@ change accounts, post / reverse manual entries); page access `page.books.*`.
 - **Reports**: General Ledger (account, period: opening balance, entries with links, running and closing balance),
   Trial Balance (as of a date; shows Balanced or the difference), Income Statement (period: revenue less contra
   accounts, expenses, net income), Balance Sheet (as of: assets, liabilities, equity + net income to date, since the
-  books are not closed yearly yet). Each prints from the browser.
+  books are not closed yearly yet).
+- **Printing** (PDF in a new tab, `BooksDocumentController`, `books-documents.*`): Chart of Accounts (with balances),
+  General Journal (a date range), journal voucher (each entry, with prepared / checked / approved by), General
+  Ledger, Trial Balance, Income Statement and Balance Sheet (the page's filters; prepared by / noted by).
 
 ## Not built yet (from the old system menu)
 Variable load rate, below-minimum-enrollees surcharge, enrollment date parameter (late fee), post charges in bulk,

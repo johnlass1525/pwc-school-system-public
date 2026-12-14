@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Accounting\Http\Controllers\BooksDocumentController;
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Accounting\Http\Controllers\ReceivablesDocumentController;
 use App\Modules\Accounts\Http\Controllers\LoginActivityPrintController;
@@ -92,6 +93,17 @@ Route::middleware('auth')->prefix('admin/fees-documents')->name('fees-documents.
     Route::get('collection', [FeesDocumentController::class, 'collection'])->name('collection');
     Route::get('fee-list', [FeesDocumentController::class, 'feeList'])->name('fee-list');
     Route::get('tuition-list', [FeesDocumentController::class, 'tuitionList'])->name('tuition-list');
+});
+
+// Accounting menu printouts (books of accounts).
+Route::middleware('auth')->prefix('admin/books-documents')->name('books-documents.')->group(function () {
+    Route::get('chart-of-accounts', [BooksDocumentController::class, 'chart'])->name('chart');
+    Route::get('journal', [BooksDocumentController::class, 'journal'])->name('journal');
+    Route::get('journal/{entry}', [BooksDocumentController::class, 'voucher'])->name('voucher');
+    Route::get('general-ledger', [BooksDocumentController::class, 'ledger'])->name('ledger');
+    Route::get('trial-balance', [BooksDocumentController::class, 'trialBalance'])->name('trial-balance');
+    Route::get('income-statement', [BooksDocumentController::class, 'incomeStatement'])->name('income-statement');
+    Route::get('balance-sheet', [BooksDocumentController::class, 'balanceSheet'])->name('balance-sheet');
 });
 
 // Receivables printouts (Fees & Assessment > Receivables).
