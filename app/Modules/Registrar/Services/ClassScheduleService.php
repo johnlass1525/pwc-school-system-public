@@ -142,16 +142,23 @@ class ClassScheduleService
                 ->when($this->roomChecked($data['room_id'] ?? null), fn ($q) => $q->orWhere('room_id', $data['room_id']))
                 ->when($data['instructor_id'] ?? null, fn ($q, $who) => $q->orWhere('instructor_id', $who)))
             ->get()
-            ->filter(fn (ClassSchedule $s) => array_intersect($s->days ?? [], $data['days']) !== [])
-            // 1st Term and 2nd Term subjects share the slot without clashing.
-            ->reject(fn (ClassSchedule $s) => $s->subject_term && ($data['subject_term'] ?? null)
-                && $s->subject_term->value !== (int) $data['subject_term']);
+            ->filter(fn (ClassSchedule $s): bool => self::sharesDayAndSubjectTerm(
+                $s->days ?? [], $s->subject_term?->value,
+                $data['days'], empty($data['subject_term']) ? null : (int) $data['subject_term'],
+            ));
 
         return [
             'section' => $candidates->where('section_id', (int) $data['section_id'])->values(),
             'room' => $candidates->filter(fn ($s) => $this->roomChecked($data['room_id'] ?? null) && $s->room_id === (int) $data['room_id'])->values(),
             'instructor' => $candidates->filter(fn ($s) => ($data['instructor_id'] ?? null) && $s->instructor_id === (int) $data['instructor_id'])->values(),
         ];
+    }
+
+    /** Classes in separate parts of the semester can use the same days and times. */
+    public static function sharesDayAndSubjectTerm(array $days, ?int $term, array $otherDays, ?int $otherTerm): bool
+    {
+        return ($term === null || $otherTerm === null || $term === $otherTerm)
+            && array_intersect($days, $otherDays) !== [];
     }
 
     /**

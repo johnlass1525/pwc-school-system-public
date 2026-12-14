@@ -2,7 +2,9 @@
 
 namespace App\Modules\Accounts\Filament;
 
+use App\Modules\Accounts\Enums\ApplicationFixScreen;
 use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\ApplicationFix;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
@@ -70,6 +72,9 @@ final class SystemAdministrationMenu
                 'Student Overload Detail' => StudentOverloadDetail::canAccess() ? StudentOverloadDetail::getUrl() : null,
                 'Student Repeater' => StudentRepeater::canAccess() ? StudentRepeater::getUrl() : null,
             ]),
+            self::section('Application Fix', collect(ApplicationFixScreen::cases())
+                ->filter(fn (ApplicationFixScreen $screen): bool => ApplicationFix::canAccessScreen($screen))
+                ->mapWithKeys(fn (ApplicationFixScreen $screen): array => [$screen->label() => ApplicationFix::getUrl(['screen' => $screen->value])])->all()),
         ]));
     }
 
@@ -124,7 +129,9 @@ final class SystemAdministrationMenu
                 && $request->query('screen', 'fingerprint') === 'fingerprint',
             'Fingerprint Bypass' => $request->routeIs(BiometricEnrollmentPage::getRouteName())
                 && $request->query('screen') === 'bypass',
-            default => $request->routeIs(SetParameters::getRouteName()) ? $request->fullUrl() === $url : $request->url() === $url,
+            default => $request->routeIs(SetParameters::getRouteName(), ApplicationFix::getRouteName())
+                ? $request->fullUrl() === $url
+                : $request->url() === $url,
         };
     }
 }
