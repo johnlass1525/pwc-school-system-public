@@ -55,7 +55,8 @@ class UserResource extends Resource
     {
         if (static::canAccess() || CreatePersonnelProfile::canAccess() || BiometricEnrollmentPage::canAccess()
             || SystemColorScheme::canAccess() || SetParameters::canAccess() || ParentAccounts::canAccess()
-            || SystemAdministrationMenu::canAccessOverridePages() || ApplicationFix::canAccess()) {
+            || SystemAdministrationMenu::canAccessOverridePages() || ApplicationFix::canAccess()
+            || SystemAdministrationMenu::canAccessTrackingPages()) {
             Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
         }
     }

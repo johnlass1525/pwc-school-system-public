@@ -204,7 +204,7 @@ class UserAccountsTest extends TestCase
 
         $sections = collect(iterator_to_array($sidebar->query($group.'/li[@data-sidebar-section]')))
             ->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['user-management', 'set-parameters', 'override-parameters', 'application-fix'], $sections);
+        $this->assertSame(['user-management', 'set-parameters', 'override-parameters', 'application-fix', 'system-tracking'], $sections);
 
         $labels = [
             'user-management' => [
@@ -223,6 +223,7 @@ class UserAccountsTest extends TestCase
             'application-fix' => [
                 'Room Info Not Found', 'Check Class Program Error', 'Check Room Assignment Error',
             ],
+            'system-tracking' => ['Final Grade Modification', 'Account Access Changes'],
         ];
 
         foreach ($labels as $section => $expected) {
