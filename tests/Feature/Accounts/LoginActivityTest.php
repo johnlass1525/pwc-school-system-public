@@ -2,19 +2,24 @@
 
 namespace Tests\Feature\Accounts;
 
+use App\Filament\Auth\Login;
 use App\Models\User;
 use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
 use App\Modules\Accounts\Services\AccountActivity;
 use App\Modules\Registrar\Models\GradeSheet;
+use App\Modules\Students\Models\Student;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use OwenIt\Auditing\Models\Audit;
 use Tests\TestCase;
+
+use function Illuminate\Support\defer;
 
 class LoginActivityTest extends TestCase
 {
@@ -102,5 +107,45 @@ class LoginActivityTest extends TestCase
         $this->artisan('pwc:prune-login-activity')
             ->expectsOutput('Expired records removed (0 page visits, 0 sign-ins).')
             ->assertSuccessful();
+    }
+
+    public function test_the_first_successful_login_triggers_cleanup_once_per_calendar_day(): void
+    {
+        config(['cache.default' => 'database']);
+        $this->travelTo(Carbon::parse('2026-12-14 08:00:00'));
+        $staff = User::factory()->create(['password' => 'staff-password'])->assignRole('registrar');
+        $student = Student::factory()->create();
+        $student->forceFill(['portal_password' => 'student-password'])->save();
+
+        $visit = ['auditable_id' => $staff->id, 'auditable_type' => User::class, 'event' => AccountActivity::PAGE_OPENED];
+        $expired = Audit::query()->create([...$visit, 'created_at' => now()->subDays(91)]);
+        $atCutoff = Audit::query()->create([...$visit, 'created_at' => now()->subDays(90)]);
+        $gradeAudit = Audit::query()->create(['auditable_id' => 1, 'auditable_type' => GradeSheet::class, 'event' => 'updated', 'created_at' => now()->subYears(2)]);
+        $credentials = ['username' => $student->student_no, 'password' => 'student-password'];
+
+        $this->post(route('student-portal.authenticate'), [...$credentials, 'password' => 'wrong-password'])->assertSessionHasErrors('username');
+        $this->assertDatabaseHas('audits', ['id' => $expired->id]);
+
+        $this->post(route('student-portal.authenticate'), $credentials)->assertRedirect(route('student-portal.home'));
+        $this->assertDatabaseMissing('audits', ['id' => $expired->id]);
+        $this->assertDatabaseHas('audits', ['id' => $atCutoff->id]);
+        $this->post(route('student-portal.logout'))->assertRedirect(route('student-portal.login'));
+
+        $this->travel(2)->hours();
+        $this->post(route('student-portal.authenticate'), $credentials)->assertRedirect(route('student-portal.home'));
+        $this->assertDatabaseHas('audits', ['id' => $atCutoff->id]);
+        $this->post(route('student-portal.logout'))->assertRedirect(route('student-portal.login'));
+
+        $this->travel(1)->day();
+        Auth::shouldUse('web');
+        Filament::setCurrentPanel('admin');
+        Livewire::test(Login::class)->fillForm(['username' => $staff->username, 'password' => 'staff-password'])
+            ->call('authenticate')->assertHasNoFormErrors()->assertRedirect('/admin');
+        $this->assertAuthenticatedAs($staff, 'web');
+        $this->assertDatabaseHas('audits', ['id' => $atCutoff->id]);
+
+        defer()->invoke();
+        $this->assertDatabaseMissing('audits', ['id' => $atCutoff->id]);
+        $this->assertDatabaseHas('audits', ['id' => $gradeAudit->id]);
     }
 }

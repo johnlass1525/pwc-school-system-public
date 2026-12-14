@@ -56,11 +56,14 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Shown as "Last sign-in" on User accounts.
-        Event::listen(Login::class, function (Login $event) {
+        Event::listen(Login::class, function (Login $event): void {
+            $activity = app(AccountActivity::class);
             if ($event->user instanceof User) {
                 app(AccountService::class)->recordLogin($event->user);
-                app(AccountActivity::class)->recordSignIn($event->user);
+                $activity->recordSignIn($event->user);
             }
+
+            $activity->pruneAfterLogin();
         });
     }
 }

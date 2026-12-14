@@ -6,8 +6,11 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Models\Audit;
+
+use function Illuminate\Support\defer;
 
 final class AccountActivity
 {
@@ -20,6 +23,8 @@ final class AccountActivity
     public const SIGN_IN_RETENTION_MONTHS = 12;
 
     private const PRUNE_BATCH_SIZE = 1000;
+
+    private const PRUNE_LOCK = 'accounts:prune-login-activity';
 
     public function recordSignIn(User $user): void
     {
@@ -44,6 +49,26 @@ final class AccountActivity
         }
 
         return $type === User::class || str_starts_with($type, 'App\\Filament\\Auth\\') ? 'Accounts' : 'System';
+    }
+
+    public function pruneAfterLogin(): void
+    {
+        $completedKey = self::PRUNE_LOCK.':'.today()->toDateString();
+
+        defer(function () use ($completedKey): void {
+            if (Cache::has($completedKey)) {
+                return;
+            }
+
+            Cache::lock(self::PRUNE_LOCK, 3600)->get(function () use ($completedKey): void {
+                if (Cache::has($completedKey)) {
+                    return;
+                }
+
+                $this->pruneExpired();
+                Cache::put($completedKey, true, now()->addDays(2));
+            });
+        }, self::PRUNE_LOCK);
     }
 
     /** @return array{page_visits: int, sign_ins: int} */
