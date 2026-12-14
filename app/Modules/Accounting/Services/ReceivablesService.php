@@ -154,7 +154,7 @@ class ReceivablesService
     /**
      * Term accounts matching the filters: assessed enrollments, and enrollments with payments or adjustments.
      *
-     * @param  array{term_id?: ?int, department?: ?string, program_id?: ?int, grade_level_id?: ?int, section_id?: ?int, student_id?: ?int, with_balance?: bool}  $filters
+     * @param  array{term_id?: ?int, school_year_id?: ?int, department?: ?string, program_id?: ?int, grade_level_id?: ?int, section_id?: ?int, student_id?: ?int, with_balance?: bool}  $filters
      * @return Collection<int, array{enrollment: Enrollment, gross: float, scheme_discount: float, assessed: float, credits: float, charges: float, adjustments: float, receivable: float, paid: float, balance: float, schedule: array<int, array<string, mixed>>, due_now: float, aging: array<string, float>, overdue: float, next_due: ?CarbonInterface, oldest_due: ?CarbonInterface}>
      */
     public function accounts(array $filters = []): Collection
@@ -214,6 +214,21 @@ class ReceivablesService
 
         return $rows->sortBy(fn (array $row) => [mb_strtoupper($row['enrollment']->student->last_name ?? ''), mb_strtoupper($row['enrollment']->student->first_name ?? ''), $row['enrollment']->term_id])
             ->values();
+    }
+
+    /**
+     * Every account of a school year (full-year and semester terms), computed once per request (dashboard widgets).
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function schoolYearAccounts(int $schoolYearId): Collection
+    {
+        $key = "receivables-school-year:{$schoolYearId}";
+        if (! request()->attributes->has($key)) {
+            request()->attributes->set($key, $this->accounts(['school_year_id' => $schoolYearId]));
+        }
+
+        return request()->attributes->get($key);
     }
 
     /**
@@ -352,6 +367,7 @@ class ReceivablesService
 
         return Enrollment::query()
             ->when($filters['term_id'] ?? null, fn ($q, $term) => $q->where('term_id', $term))
+            ->when($filters['school_year_id'] ?? null, fn ($q, $year) => $q->whereHas('term', fn ($t) => $t->where('school_year_id', $year)))
             ->when($filters['student_id'] ?? null, fn ($q, $student) => $q->where('student_id', $student))
             ->when($filters['program_id'] ?? null, fn ($q, $program) => $q->where('program_id', $program))
             ->when($filters['grade_level_id'] ?? null, fn ($q, $level) => $q->where('grade_level_id', $level))

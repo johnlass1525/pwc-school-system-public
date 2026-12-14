@@ -57,10 +57,10 @@ class RolesAndPermissionsSeeder extends Seeder
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
-        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*'],
+        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*'],
         'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary'],
-        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring'],
+        'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.or_register', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring'],
         'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.*', 'books.*'],
         'hr_officer' => ['hr.*', 'accounts.personnel_profile'],
         'payroll_officer' => ['hr.*'],

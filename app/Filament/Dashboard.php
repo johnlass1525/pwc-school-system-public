@@ -2,6 +2,9 @@
 
 namespace App\Filament;
 
+use App\Filament\Widgets\AccountingStatsWidget;
+use App\Filament\Widgets\BalancesFollowUpWidget;
+use App\Filament\Widgets\CollectionsTrendChart;
 use App\Filament\Widgets\EnrollmentByDepartmentChart;
 use App\Filament\Widgets\EnrollmentTrendChart;
 use App\Filament\Widgets\HrStatsWidget;
@@ -13,7 +16,7 @@ use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Home page: greeting + shortcuts, then student/enrollment and staff figures.
+ * Home page: greeting + shortcuts, then collections and receivables, student/enrollment and staff figures.
  * Each widget only shows for users who can open the pages it is about (PageAccess).
  */
 class Dashboard extends BaseDashboard
@@ -26,6 +29,9 @@ class Dashboard extends BaseDashboard
     {
         return [
             WelcomeWidget::class,
+            AccountingStatsWidget::class,
+            CollectionsTrendChart::class,
+            BalancesFollowUpWidget::class,
             RegistrarStatsWidget::class,
             EnrollmentByDepartmentChart::class,
             EnrollmentTrendChart::class,

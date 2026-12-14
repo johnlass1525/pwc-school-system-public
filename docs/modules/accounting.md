@@ -189,6 +189,24 @@ school students" and the (Public) rows "Only public school students". On the Fee
 Senior High as "Grade 11 - Academics", "Grade 11 - Tech Pro", "Grade 12 - Academics", "Grade 12 - Tech Pro" (filter value
 "{level id}-{program id}"; choosing one also picks the strand); group headings and the subheading say the strand too.
 
+## Collection reports (Fees & Assessment > Collections, 2026-12-14)
+`CollectionReportService`; filters: period (from / to) and cashier; valid ORs count, cancelled ORs are shown apart.
+Each page prints a PDF of the same filters (`collection-documents.*`). The dropdown also holds Daily cash collection.
+- **Collection Summary**: by day, month, cashier or payment method: ORs, cash / check / card, total and share.
+- **Collections by Fee Type**: payments on account and downpayments per department, and each non-tuition fee sold
+  (OR line description, e.g. books, uniforms, ID).
+- **OR Register**: every OR of the period in number order with status (cancel reason), and the OR numbers missing
+  between the first and last OR of each series (same prefix and length; at most 300 listed).
+- **Discounts & Scholarships** (a semester): payment scheme discounts and discount / scholarship fee adjustments,
+  grouped by kind with each student.
+- Access: accountant all; cashier Collection Summary and OR Register; school head Summary, by Fee Type, Discounts.
+
+## Dashboard (home page widgets, 2026-12-14)
+For users who can open the pages behind them: **Collections & receivables** cards (collected today with a 7-day
+sparkline, this month, this school year; receivable balance and % collected and overdue for the current school year;
+enrolled students not yet assessed; promissory notes due / overdue / kept), **Collections per month** (bar chart, 6
+or 12 months) and **Balances to follow up** (the largest overdue balances, linking to the Student Ledger).
+
 ## Receivables reports (Fees & Assessment > Receivables, 2026-12-14)
 `ReceivablesService` computes every term account (enrollment with an assessment, payments or adjustments) in bulk,
 with the same balance as the Student Ledger (`LedgerService::account`), and ages its unpaid installments

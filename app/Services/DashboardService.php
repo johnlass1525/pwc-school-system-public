@@ -75,6 +75,15 @@ class DashboardService
         ];
     }
 
+    /** @return array{enrolled: int, assessed: int} enrolled this school year (as registrarCounts) and how many are assessed */
+    public function assessmentProgress(): array
+    {
+        return [
+            'enrolled' => (clone $this->enrolledQuery())->count(),
+            'assessed' => (clone $this->enrolledQuery())->whereHas('assessment')->count(),
+        ];
+    }
+
     /** @return array<string, int> department label => enrolled count (current school year) */
     public function enrolledByDepartment(): array
     {

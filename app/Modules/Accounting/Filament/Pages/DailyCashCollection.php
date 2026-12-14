@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Accounting\Models\Payment as PaymentModel;
 use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -22,11 +23,16 @@ use UnitEnum;
 /** Daily cash collection: ORs of a day or range, totals by payment method and cashier. */
 class DailyCashCollection extends Page
 {
+    use InSidebarSection;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPresentationChartBar;
 
     protected static string|UnitEnum|null $navigationGroup = 'Fees & Assessment';
 
-    protected static ?int $navigationSort = 60;
+    /** First page of the Collections dropdown (SidebarSection). */
+    protected static ?string $navigationParentItem = 'Collections';
+
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Daily cash collection';
 

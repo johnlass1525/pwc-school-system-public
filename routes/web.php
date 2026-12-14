@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\BooksDocumentController;
+use App\Modules\Accounting\Http\Controllers\CollectionDocumentController;
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
 use App\Modules\Accounting\Http\Controllers\ReceivablesDocumentController;
 use App\Modules\Accounts\Http\Controllers\LoginActivityPrintController;
@@ -114,3 +115,11 @@ Route::middleware('auth')->prefix('admin/receivables-documents')->name('receivab
     Route::get('statement/{enrollment}', [ReceivablesDocumentController::class, 'statement'])->name('statement');
     Route::get('promissory-notes', [ReceivablesDocumentController::class, 'promissoryNotes'])->name('promissory-notes');
 });
+// Collections printouts (Fees & Assessment > Collections).
+Route::middleware('auth')->prefix('admin/collection-documents')->name('collection-documents.')->group(function () {
+    Route::get('summary', [CollectionDocumentController::class, 'summary'])->name('summary');
+    Route::get('fee-types', [CollectionDocumentController::class, 'feeTypes'])->name('fee-types');
+    Route::get('or-register', [CollectionDocumentController::class, 'register'])->name('register');
+    Route::get('discounts', [CollectionDocumentController::class, 'discounts'])->name('discounts');
+});
+
