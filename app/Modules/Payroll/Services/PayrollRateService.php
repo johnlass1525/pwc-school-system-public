@@ -124,6 +124,10 @@ class PayrollRateService
                 'ee_rate_low' => $rate('ee_rate_low', 'Employee share (low pay)'), 'low_threshold' => $amount('low_threshold', 'low-pay threshold'),
                 'er_rate' => $rate('er_rate', 'Employer share'),
             ],
+            'peraa' => [
+                'enabled' => (bool) ($s['enabled'] ?? false), 'er_rate' => $rate('er_rate', 'School share'),
+                'ee_rate' => $rate('ee_rate', 'Employee share'), 'ee_tax_exempt' => (bool) ($s['ee_tax_exempt'] ?? false),
+            ],
             'tax' => ['brackets' => $this->brackets($s['brackets'] ?? [], $errors)],
             'general' => [
                 'contributions_on' => in_array($s['contributions_on'] ?? null, ['second', 'split'], true) ? $s['contributions_on'] : ($errors['contributions_on'] = 'Choose when contributions are deducted.'),
@@ -134,6 +138,9 @@ class PayrollRateService
         };
         if ($kind === 'sss' && ! isset($errors['msc_max']) && $out['msc_max'] <= $out['msc_min']) {
             $errors['msc_max'] = 'The maximum salary credit must be above the minimum.';
+        }
+        if ($kind === 'peraa' && $out['enabled'] && ! isset($errors['er_rate']) && $out['er_rate'] < 0.04) {
+            $errors['er_rate'] = 'PERAA requires a school share of at least 4% of the basic monthly salary.';
         }
         if ($kind === 'philhealth' && ! isset($errors['ceiling']) && $out['ceiling'] < $out['floor']) {
             $errors['ceiling'] = 'The ceiling must not be below the floor.';

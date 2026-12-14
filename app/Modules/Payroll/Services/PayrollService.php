@@ -118,8 +118,9 @@ class PayrollService
 
         return DB::transaction(function () use ($run, $lines, $by) {
             $sum = fn (string $column) => round((float) $lines->sum($column), 2);
-            $er = round($sum('sss_er') + $sum('sss_ec') + $sum('philhealth_er') + $sum('pagibig_er'), 2);
-            $contributions = round($sum('sss_ee') + $sum('philhealth_ee') + $sum('pagibig_ee') + $er, 2);
+            $governmentEr = round($sum('sss_er') + $sum('sss_ec') + $sum('philhealth_er') + $sum('pagibig_er'), 2);
+            $er = round($governmentEr + $sum('peraa_er'), 2);
+            $contributions = round($sum('sss_ee') + $sum('philhealth_ee') + $sum('pagibig_ee') + $governmentEr, 2);
             $entry = $this->journal->post([
                 'entry_date' => $run->pay_date->toDateString(),
                 'description' => "Payroll {$run->label}",
@@ -131,6 +132,7 @@ class PayrollService
                 ['chart_account_id' => $this->books->account('salaries_expense'), 'debit' => $sum('gross')],
                 ['chart_account_id' => $this->books->account('contributions_expense'), 'debit' => $er],
                 ['chart_account_id' => $this->books->account('contributions_payable'), 'credit' => $contributions],
+                ['chart_account_id' => $this->books->account('peraa_payable'), 'credit' => round($sum('peraa_ee') + $sum('peraa_er'), 2)],
                 ['chart_account_id' => $this->books->account('withholding_tax_payable'), 'credit' => $sum('withholding_tax')],
                 ['chart_account_id' => $this->books->account('payroll_deductions_payable'), 'credit' => $sum('other_deductions')],
                 ['chart_account_id' => $this->books->account('salaries_payable'), 'credit' => $sum('net')],
@@ -264,6 +266,7 @@ class PayrollService
         $contributions = $this->contributions->on($run->period_to);
         $split = $general['contributions_on'] === 'split';
         $sss = $philhealth = $pagibig = ['ee' => 0.0, 'er' => 0.0, 'ec' => 0.0];
+        $peraa = ['ee' => 0.0, 'er' => 0.0, 'ee_tax_exempt' => false];
         $monthly = null;
         if ($split || $run->cutoff === 2) {
             $monthly = $basis === PayBasis::Monthly ? $rate : ($split ? $basic * 2 : $basic + $this->firstCutoffBasic($run, $employee));
@@ -274,8 +277,17 @@ class PayrollService
             $philhealth = $share($contributions->philhealth($monthly)) + ['ec' => 0.0];
             $pagibig = $share($contributions->pagibig($monthly)) + ['ec' => 0.0];
         }
-        $employeeShare = round($sss['ee'] + $philhealth['ee'] + $pagibig['ee'], 2);
-        $taxable = max(0, round($gross - $earnings->where('taxable', false)->sum('amount') - $employeeShare, 2));
+        // PERAA members (a PERAA no. in HR): premiums on the basic monthly salary, with the government contributions.
+        if ($monthly !== null && filled($employee->peraa_no)) {
+            $peraa = $contributions->peraa($monthly);
+            if ($split) {
+                $peraa['ee'] = round($peraa['ee'] / 2, 2);
+                $peraa['er'] = round($peraa['er'] / 2, 2);
+            }
+        }
+        $governmentShare = round($sss['ee'] + $philhealth['ee'] + $pagibig['ee'], 2);
+        $employeeShare = round($governmentShare + $peraa['ee'], 2);
+        $taxable = max(0, round($gross - $earnings->where('taxable', false)->sum('amount') - $governmentShare - ($peraa['ee_tax_exempt'] ? $peraa['ee'] : 0), 2));
         $tax = $contributions->withholdingTax($taxable);
         $other = round((float) $otherDeductions->sum('amount'), 2);
 
@@ -289,6 +301,7 @@ class PayrollService
             'sss_ee' => $sss['ee'], 'sss_er' => $sss['er'], 'sss_ec' => $sss['ec'],
             'philhealth_ee' => $philhealth['ee'], 'philhealth_er' => $philhealth['er'],
             'pagibig_ee' => $pagibig['ee'], 'pagibig_er' => $pagibig['er'],
+            'peraa_ee' => $peraa['ee'], 'peraa_er' => $peraa['er'],
             'withholding_tax' => $tax,
             'other_deductions' => $other,
             'net' => round($gross - $employeeShare - $tax - $other, 2),

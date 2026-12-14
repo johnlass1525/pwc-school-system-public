@@ -193,6 +193,46 @@ class PayrollTest extends HrTestCase
         $this->get('/admin')->assertSee('Payroll Setup');
     }
 
+    public function test_peraa_premiums_for_members(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $this->ana->update(['peraa_no' => 'PERAA-0001']);
+        $this->get(PayrollSetup::getUrl().'?tab=tables-peraa-tab')->assertOk()->assertSee('1 member')->assertSee('PERAA-0001');
+
+        // The school's share must be at least 4%; an optional employee share of 2% from January.
+        Livewire::test(PayrollSetup::class)->set('data.peraa.er_rate', 3)->set('data.peraa.effective_from', '2027-01-01')
+            ->call('saveKind', 'peraa')->assertNotified('Not saved');
+        Livewire::test(PayrollSetup::class)->set('data.peraa.ee_rate', 2)->set('data.peraa.effective_from', '2027-01-01')
+            ->call('saveKind', 'peraa')->assertNotified('PERAA rates saved');
+
+        $service = app(PayrollService::class);
+        $first = $service->generate(2026, 12, 1);
+        $this->assertEquals([0, 0], [(float) $first->lines()->where('employee_id', $this->ana->id)->value('peraa_er'), (float) $first->lines()->where('employee_id', $this->ana->id)->value('peraa_ee')]);
+        $december = $service->generate(2026, 12, 2);
+        $ana = $december->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([1000, 0, 10923.8], [(float) $ana->peraa_er, (float) $ana->peraa_ee, (float) $ana->net]);
+        $this->assertEquals(0, (float) $december->lines()->where('employee_id', $this->ben->id)->value('peraa_er')); // no PERAA no.
+
+        $january = $service->generate(2027, 1, 2);
+        $janAna = $january->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([1000, 500], [(float) $janAna->peraa_er, (float) $janAna->peraa_ee]);
+        $this->assertEquals(round((float) $janAna->gross - $janAna->employeeContributions() - (float) $janAna->withholding_tax - (float) $janAna->other_deductions, 2), (float) $janAna->net);
+        $this->assertEquals(1.2, (float) $janAna->withholding_tax); // the employee share is taxable unless the plan qualifies
+
+        // Posted: PERAA Premiums Payable gets both shares; the remittance list shows them.
+        $service->post($first, $accountant = $this->userWithRole('accountant'));
+        $service->post($december, $accountant);
+        $entry = JournalEntry::query()->with('lines')->where('source_type', 'payroll_run')->where('source_id', $december->id)->sole();
+        $peraaPayable = ChartAccount::query()->where('system_key', 'peraa_payable')->sole();
+        $this->assertSame('2120', $peraaPayable->code);
+        $this->assertEquals(1000, (float) $entry->lines->firstWhere('chart_account_id', $peraaPayable->id)->credit);
+        $this->assertEquals(round($entry->lines->sum('debit'), 2), round($entry->lines->sum('credit'), 2));
+        $report = app(RemittanceService::class)->report('peraa', 2026, 12);
+        $this->assertSame('PERAA premium remittance list', $report['title']);
+        $this->assertSame([['PERAA-0001', 0.0, 1000.0, 1000.0]], $report['rows']->map(fn ($r) => [$r['id_no'], $r['ee'], $r['er'], $r['total']])->all());
+        $this->get(route('payroll-documents.remittance', ['type' => 'peraa', 'year' => 2026, 'month' => 12]))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
     private function expectValidation(callable $call, string $message): void
     {
         try {

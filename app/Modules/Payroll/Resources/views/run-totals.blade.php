@@ -15,5 +15,5 @@
     <div class="fees-stat"><div class="k">Pay date</div><div class="v" style="font-size: .9rem;">{{ $run->pay_date->format('M j, Y') }}</div></div>
 </div>
 @if ($run->cutoff === 1 && app(\App\Modules\Payroll\Services\PayrollRateService::class)->get('general', $run->period_to)['contributions_on'] !== 'split')
-    <p class="fees-muted" style="font-size: .8rem; margin-top: .5rem;">SSS, PhilHealth and Pag-IBIG are deducted on the 2nd cut-off.</p>
+    <p class="fees-muted" style="font-size: .8rem; margin-top: .5rem;">SSS, PhilHealth, Pag-IBIG and PERAA are deducted on the 2nd cut-off.</p>
 @endif

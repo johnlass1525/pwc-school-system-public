@@ -48,6 +48,17 @@ return [
         'er_rate' => 0.02,
     ],
 
+    // PERAA retirement plan (www.peraa.org, Employees' Trust): premiums on the basic monthly salary of members
+    // (employees with a PERAA no. in HR). The school's share is at least 4%; the employee's share is optional.
+    // Deducted with the government contributions (2nd cut-off, or half on each).
+    'peraa' => [
+        'enabled' => true,
+        'er_rate' => 0.04,
+        'ee_rate' => 0.0,
+        // Deduct the employee's share before computing withholding tax (only if the school's plan qualifies).
+        'ee_tax_exempt' => false,
+    ],
+
     // BIR withholding tax on compensation, semi-monthly (TRAIN, 2023 onwards): [over, base tax, rate on the excess].
     'tax_semi_monthly' => [
         [0, 0, 0],

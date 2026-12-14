@@ -81,6 +81,21 @@ class ContributionService
         return $this->rates('general');
     }
 
+    /**
+     * PERAA premiums of a member on the basic monthly salary; zero when PERAA is off.
+     *
+     * @return array{ee: float, er: float, ee_tax_exempt: bool}
+     */
+    public function peraa(float $basicMonthly): array
+    {
+        $c = $this->rates('peraa');
+        if (! ($c['enabled'] ?? false)) {
+            return ['ee' => 0.0, 'er' => 0.0, 'ee_tax_exempt' => false];
+        }
+
+        return ['ee' => round($basicMonthly * (float) $c['ee_rate'], 2), 'er' => round($basicMonthly * (float) $c['er_rate'], 2), 'ee_tax_exempt' => (bool) ($c['ee_tax_exempt'] ?? false)];
+    }
+
     /** Withholding tax of a semi-monthly cut-off's taxable compensation (BIR table). */
     public function withholdingTax(float $taxable): float
     {

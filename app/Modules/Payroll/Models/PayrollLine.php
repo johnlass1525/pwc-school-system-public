@@ -14,7 +14,7 @@ class PayrollLine extends Model implements AuditableContract
     use Auditable;
 
     public const MONEY = ['rate', 'basic', 'absence_deduction', 'earnings', 'gross', 'sss_ee', 'sss_er', 'sss_ec', 'philhealth_ee', 'philhealth_er',
-        'pagibig_ee', 'pagibig_er', 'withholding_tax', 'other_deductions', 'net'];
+        'pagibig_ee', 'pagibig_er', 'peraa_ee', 'peraa_er', 'withholding_tax', 'other_deductions', 'net'];
 
     protected $fillable = ['payroll_run_id', 'employee_id', 'pay_basis', 'details', 'adjustments', ...self::MONEY];
 
@@ -35,12 +35,12 @@ class PayrollLine extends Model implements AuditableContract
 
     public function employeeContributions(): float
     {
-        return round((float) $this->sss_ee + (float) $this->philhealth_ee + (float) $this->pagibig_ee, 2);
+        return round((float) $this->sss_ee + (float) $this->philhealth_ee + (float) $this->pagibig_ee + (float) $this->peraa_ee, 2);
     }
 
     public function employerContributions(): float
     {
-        return round((float) $this->sss_er + (float) $this->sss_ec + (float) $this->philhealth_er + (float) $this->pagibig_er, 2);
+        return round((float) $this->sss_er + (float) $this->sss_ec + (float) $this->philhealth_er + (float) $this->pagibig_er + (float) $this->peraa_er, 2);
     }
 
     public function totalDeductions(): float

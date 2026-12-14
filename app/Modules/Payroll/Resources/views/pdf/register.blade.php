@@ -1,7 +1,7 @@
 @extends('registrar::pdf.layout')
 @section('title', 'Payroll register')
 @section('content')
-    @php $m = fn ($v) => number_format((float) $v, 2); $cols = ['basic' => 'Basic', 'absence_deduction' => 'Late/Abs.', 'earnings' => 'Allow.', 'gross' => 'Gross', 'sss_ee' => 'SSS', 'philhealth_ee' => 'PhilHealth', 'pagibig_ee' => 'Pag-IBIG', 'withholding_tax' => 'Tax', 'other_deductions' => 'Other ded.', 'net' => 'Net pay']; @endphp
+    @php $m = fn ($v) => number_format((float) $v, 2); $cols = ['basic' => 'Basic', 'absence_deduction' => 'Late/Abs.', 'earnings' => 'Allow.', 'gross' => 'Gross', 'sss_ee' => 'SSS', 'philhealth_ee' => 'PhilHealth', 'pagibig_ee' => 'Pag-IBIG', 'peraa_ee' => 'PERAA', 'withholding_tax' => 'Tax', 'other_deductions' => 'Other ded.', 'net' => 'Net pay']; @endphp
     @include('registrar::pdf.partials.header')
     <div class="doc-title">Payroll register</div>
     <p class="c">{{ $run->label }} · Pay date {{ $run->pay_date->format('F j, Y') }} · {{ $run->isPosted() ? 'Posted' : 'DRAFT' }}</p>
@@ -15,7 +15,7 @@
             <tr class="b"><td></td><td>TOTAL ({{ $lines->count() }})</td>@foreach ($cols as $col => $label)<td class="r">{{ $m($lines->sum($col)) }}</td>@endforeach<td></td></tr>
         </tbody>
     </table>
-    <p class="muted">Employer share: SSS {{ $m($lines->sum('sss_er')) }}, EC {{ $m($lines->sum('sss_ec')) }}, PhilHealth {{ $m($lines->sum('philhealth_er')) }}, Pag-IBIG {{ $m($lines->sum('pagibig_er')) }}.</p>
+    <p class="muted">Employer share: SSS {{ $m($lines->sum('sss_er')) }}, EC {{ $m($lines->sum('sss_ec')) }}, PhilHealth {{ $m($lines->sum('philhealth_er')) }}, Pag-IBIG {{ $m($lines->sum('pagibig_er')) }}, PERAA {{ $m($lines->sum('peraa_er')) }}.</p>
     <table style="width: 100%; margin-top: 30px;"><tr>
         <td style="width: 33%;">Prepared by:<br><br><br><b>{{ mb_strtoupper(auth()->user()?->name ?? '') }}</b><br><span class="muted">Payroll</span></td>
         <td style="width: 33%;">Checked by:<br><br><br>______________________________<br><span class="muted">Accounting</span></td>

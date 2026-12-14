@@ -35,6 +35,9 @@
                     <tr><td>SSS</td><td class="r">{{ $m($line->sss_ee) }}</td></tr>
                     <tr><td>PhilHealth</td><td class="r">{{ $m($line->philhealth_ee) }}</td></tr>
                     <tr><td>Pag-IBIG</td><td class="r">{{ $m($line->pagibig_ee) }}</td></tr>
+                    @if ((float) $line->peraa_ee > 0)
+                        <tr><td>PERAA</td><td class="r">{{ $m($line->peraa_ee) }}</td></tr>
+                    @endif
                     <tr><td>Withholding tax</td><td class="r">{{ $m($line->withholding_tax) }}</td></tr>
                     @foreach ($d['deductions'] ?? [] as $a)
                         <tr><td>{{ $a['name'] }}</td><td class="r">{{ $m($a['amount']) }}</td></tr>
@@ -46,5 +49,5 @@
     </tr>
 </table>
 <table class="grid" style="margin-top: 8px;"><tr class="b"><td>NET PAY</td><td class="r" style="font-size: 13px;">₱{{ $m($line->net) }}</td></tr></table>
-<p class="muted">Employer share: SSS {{ $m($line->sss_er) }} + EC {{ $m($line->sss_ec) }}, PhilHealth {{ $m($line->philhealth_er) }}, Pag-IBIG {{ $m($line->pagibig_er) }}.{{ $run->isPosted() ? '' : ' DRAFT: not yet posted.' }}</p>
+<p class="muted">Employer share: SSS {{ $m($line->sss_er) }} + EC {{ $m($line->sss_ec) }}, PhilHealth {{ $m($line->philhealth_er) }}, Pag-IBIG {{ $m($line->pagibig_er) }}{{ (float) $line->peraa_er > 0 ? ', PERAA '.$m($line->peraa_er) : '' }}.{{ $run->isPosted() ? '' : ' DRAFT: not yet posted.' }}</p>
 <table style="width: 100%; margin-top: 24px;"><tr><td style="width: 45%;">Received by:<br><br><br>______________________________<br><span class="muted">{{ $e->full_name }}</span></td><td></td></tr></table>

@@ -6,10 +6,10 @@ use App\Modules\Payroll\Models\PayrollLine;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
-/** Monthly remittance reports from posted payroll: SSS, PhilHealth, Pag-IBIG and withholding tax per employee. */
+/** Monthly remittance reports from posted payroll: SSS, PhilHealth, Pag-IBIG, PERAA and withholding tax per employee. */
 class RemittanceService
 {
-    public const TYPES = ['sss' => 'SSS', 'philhealth' => 'PhilHealth', 'pagibig' => 'Pag-IBIG', 'tax' => 'Withholding tax'];
+    public const TYPES = ['sss' => 'SSS', 'philhealth' => 'PhilHealth', 'pagibig' => 'Pag-IBIG', 'peraa' => 'PERAA', 'tax' => 'Withholding tax'];
 
     /** @return array{title: string, period: string, id_label: string, columns: array<string, string>, rows: Collection<int, array<string, mixed>>, totals: array<string, float>} */
     public function report(string $type, int $year, int $month): array
@@ -23,6 +23,7 @@ class RemittanceService
             'sss' => ['SSS no.', 'sss_no', ['compensation' => 'Compensation', 'ee' => 'EE share', 'er' => 'ER share', 'ec' => 'EC', 'total' => 'Total']],
             'philhealth' => ['PhilHealth no.', 'philhealth_no', ['compensation' => 'Basic salary', 'ee' => 'EE share', 'er' => 'ER share', 'total' => 'Total']],
             'pagibig' => ['Pag-IBIG MID no.', 'pagibig_no', ['compensation' => 'Compensation', 'ee' => 'EE share', 'er' => 'ER share', 'total' => 'Total']],
+            'peraa' => ['PERAA no.', 'peraa_no', ['compensation' => 'Basic salary', 'ee' => 'Employee share', 'er' => 'School share', 'total' => 'Premium']],
             'tax' => ['TIN', 'tin', ['compensation' => 'Gross compensation', 'taxable' => 'Taxable compensation', 'tax' => 'Tax withheld']],
         };
 
@@ -33,6 +34,7 @@ class RemittanceService
                 'sss' => ['ee' => $sum('sss_ee'), 'er' => $sum('sss_er'), 'ec' => $sum('sss_ec')],
                 'philhealth' => ['ee' => $sum('philhealth_ee'), 'er' => $sum('philhealth_er')],
                 'pagibig' => ['ee' => $sum('pagibig_ee'), 'er' => $sum('pagibig_er')],
+                'peraa' => ['ee' => $sum('peraa_ee'), 'er' => $sum('peraa_er')],
                 'tax' => ['taxable' => round((float) $own->sum(fn (PayrollLine $l) => $l->details['taxable'] ?? 0), 2), 'tax' => $sum('withholding_tax')],
             };
 
@@ -48,7 +50,7 @@ class RemittanceService
             ->sortBy('name')->values();
 
         return [
-            'title' => self::TYPES[$type].' remittance report',
+            'title' => $type === 'peraa' ? 'PERAA premium remittance list' : self::TYPES[$type].' remittance report',
             'period' => Carbon::create($year, $month, 1)->format('F Y'),
             'id_label' => $idLabel,
             'columns' => $columns,

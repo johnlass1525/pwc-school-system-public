@@ -60,6 +60,7 @@ class LinesRelationManager extends RelationManager
                 $money('sss_ee', 'SSS'),
                 $money('philhealth_ee', 'PhilHealth'),
                 $money('pagibig_ee', 'Pag-IBIG'),
+                $money('peraa_ee', 'PERAA')->toggleable(),
                 $money('withholding_tax', 'Tax'),
                 $money('other_deductions', 'Other ded.'),
                 $money('net', 'Net pay')->weight('bold')->color(fn ($state) => (float) $state < 0 ? 'danger' : null),

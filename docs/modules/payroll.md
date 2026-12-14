@@ -12,11 +12,12 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   journal entry. Audited, soft deletes (drafts only).
 - **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
-  (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
+  (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
   `adjustments` (one-off items entered on the run). Audited.
-- **payroll_rates**: Payroll Setup tables, effective-dated: kind (sss / philhealth / pagibig / tax / general),
+- **payroll_rates**: Payroll Setup tables, effective-dated: kind (sss / philhealth / pagibig / peraa / tax / general),
   effective from, settings (json; rates as fractions), remarks, saved by. Audited, soft deletes. Started with the
-  config values (SSS 2025-01-01, PhilHealth 2024-01-01, Pag-IBIG 2024-02-01, tax and general 2023-01-01).
+  config values (SSS 2025-01-01, PhilHealth 2024-01-01, Pag-IBIG 2024-02-01, tax and general 2023-01-01;
+  PERAA 2023-01-01, school 4%, employee 0%).
 
 ## Rules (`PayrollService`, `ContributionService`)
 - Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
@@ -34,13 +35,20 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
     15,000) or 30.
   - PhilHealth (2025): 5% of the month's basic, floor 10,000, ceiling 100,000; half EE, half ER.
   - Pag-IBIG: 2% EE (1% at 1,500 or less) and 2% ER of pay up to 10,000 (at most 200 each).
+- **PERAA** (Private Education Retirement Annuity Association, www.peraa.org, read 2026-12-14; Employees' Trust plan):
+  for members, i.e. employees with a PERAA no. in HR, premiums on the basic monthly salary (the monthly rate; month's
+  basic for daily / hourly), deducted with the government contributions (not subject to the minimum pay). School
+  share at least 4% (PERAA's minimum; saving less is refused), employee share optional (0% to start). The employee
+  share is taxable unless "deducted before tax" is turned on (the site says nothing on it; only if the school's plan
+  qualifies). PERAA loan (MPL) amortization is a Pay Items deduction. The site gives no remittance deadline,
+  salary ceiling or eligibility rules: those come from the school's Retirement Plan Resolution.
 - **Withholding tax** (TRAIN, 2023 onwards, semi-monthly table): on gross taxable pay less the employee's contributions
   of the cut-off. Non-taxable earnings are left out.
 - Net = gross - employee contributions - tax - other deductions. A run with a negative net pay can't be posted.
 - Draft runs can be recomputed (after DTR, leave or pay item changes) and adjusted per employee (one-off earnings /
   deductions). **Post** locks the run and posts the books entry dated the pay date: Dr Salaries and Wages (gross),
-  Dr SSS / PhilHealth / Pag-IBIG Contributions (ER shares); Cr SSS / PhilHealth / Pag-IBIG Payable (EE + ER), Cr
-  Withholding Tax Payable, Cr Other Payroll Deductions Payable, Cr Salaries Payable (net). **Reopen** (reason
+  Dr SSS / PhilHealth / Pag-IBIG Contributions (ER shares, PERAA school share included); Cr SSS / PhilHealth /
+  Pag-IBIG Payable (EE + ER), Cr PERAA Premiums Payable (2120, `peraa_payable`; EE + ER), Cr Withholding Tax Payable, Cr Other Payroll Deductions Payable, Cr Salaries Payable (net). **Reopen** (reason
   required) reverses that entry and makes the run a draft again.
 - Rates come from Payroll Setup (`PayrollRateService`): the version of each table in effect on the run's period end
   (`ContributionService::on()`), else `config/payroll.php`. Saving makes a new version from a date (replacing one
@@ -54,10 +62,12 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Pay Items**: recurring allowances and deductions per employee.
-- **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG or withholding tax: each employee's
+- **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG, PERAA (premium
+  remittance list) or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
 - **Payroll Setup**: a tab each for SSS (salary credit range and step, EE / ER %, EC; shows the resulting
   contribution table), PhilHealth (rate, floor, ceiling), Pag-IBIG (maximum fund salary, EE / ER %, low-pay rate),
+  PERAA (member school on / off, school and employee %, employee share before tax; lists the members),
   Withholding tax (semi-monthly brackets: over, fixed tax, % of excess) and General. Each tab lists its versions
   (current / upcoming, remarks, saved by; Remove) and a **Save new rates** form with effective date and remarks.
 

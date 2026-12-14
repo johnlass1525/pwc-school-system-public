@@ -14,7 +14,7 @@ class PayrollRate extends Model implements AuditableContract
 {
     use Auditable, SoftDeletes;
 
-    public const KINDS = ['sss' => 'SSS', 'philhealth' => 'PhilHealth', 'pagibig' => 'Pag-IBIG', 'tax' => 'Withholding tax', 'general' => 'General'];
+    public const KINDS = ['sss' => 'SSS', 'philhealth' => 'PhilHealth', 'pagibig' => 'Pag-IBIG', 'peraa' => 'PERAA', 'tax' => 'Withholding tax', 'general' => 'General'];
 
     protected $fillable = ['kind', 'effective_from', 'settings', 'remarks', 'created_by'];
 

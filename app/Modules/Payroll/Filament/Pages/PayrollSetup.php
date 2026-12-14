@@ -3,6 +3,7 @@
 namespace App\Modules\Payroll\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Services\PayrollRateService;
 use BackedEnum;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -22,6 +24,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
@@ -49,6 +52,7 @@ class PayrollSetup extends Page
         'sss' => ['ee_rate', 'er_rate'],
         'philhealth' => ['rate'],
         'pagibig' => ['ee_rate', 'ee_rate_low', 'er_rate'],
+        'peraa' => ['er_rate', 'ee_rate'],
     ];
 
     /** @var array<string, mixed> */
@@ -114,6 +118,16 @@ class PayrollSetup extends Page
                         $percent('ee_rate_low', 'Employee share (low pay)'), $money('low_threshold', 'Low pay: monthly pay up to'),
                     ]),
                 ], 'Shares are on the monthly pay up to the maximum fund salary.'),
+                $this->tab('peraa', 'PERAA', [
+                    Grid::make(4)->schema([
+                        Toggle::make('enabled')->label('School is a PERAA member')->inline(false),
+                        $percent('er_rate', 'School share (min. 4%)'),
+                        $percent('ee_rate', 'Employee share (optional)'),
+                        Toggle::make('ee_tax_exempt')->label('Employee share is deducted before tax')->inline(false)
+                            ->helperText('Turn on only if the school\'s retirement plan qualifies.'),
+                    ]),
+                    View::make('payroll::setup-peraa-members')->viewData(fn () => ['members' => $this->peraaMembers()]),
+                ], 'Private Education Retirement Annuity Association (Employees\' Trust plan): premiums on the basic monthly salary of employees with a PERAA no. (set it in HR > Employees), deducted with the government contributions and remitted on the PERAA Premium Remittance List (Remittance Reports). PERAA loan amortization is a deduction under Pay Items.'),
                 $this->tab('tax', 'Withholding tax', [
                     Repeater::make('brackets')->label('Semi-monthly tax table')->addActionLabel('Add bracket')->columns(3)->reorderable(false)
                         ->schema([
@@ -166,6 +180,13 @@ class PayrollSetup extends Page
             ]),
             ...($kind === 'sss' ? [View::make('payroll::setup-sss-table')->viewData(fn () => ['rows' => PayrollRateService::sssTable(app(PayrollRateService::class)->get('sss'))])] : []),
         ]);
+    }
+
+    /** @return Collection<int, Employee> not separated, with a PERAA no. */
+    private function peraaMembers(): Collection
+    {
+        return Employee::query()->whereNull('date_separated')->orderBy('last_name')->orderBy('first_name')->get()
+            ->filter(fn (Employee $e) => filled($e->peraa_no))->values();
     }
 
     public function saveKind(string $kind): void
