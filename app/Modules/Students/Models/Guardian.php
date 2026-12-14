@@ -19,12 +19,12 @@ class Guardian extends Authenticatable implements AuditableContract
     use Auditable, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'last_name', 'first_name', 'middle_name', 'contact_no', 'email', 'address', 'occupation',
+        'last_name', 'first_name', 'middle_name', 'contact_no', 'email', 'address', 'occupation', 'assigned_rfid',
     ];
 
-    protected $hidden = ['portal_password', 'portal_setup_token_hash'];
+    protected $hidden = ['portal_password', 'portal_setup_token_hash', 'assigned_rfid'];
 
-    protected array $auditExclude = ['portal_password', 'portal_setup_token_hash'];
+    protected array $auditExclude = ['portal_password', 'portal_setup_token_hash', 'assigned_rfid'];
 
     protected $authPasswordName = 'portal_password';
 
@@ -36,6 +36,7 @@ class Guardian extends Authenticatable implements AuditableContract
             'portal_password' => 'hashed',
             'portal_enabled' => 'boolean',
             'portal_setup_expires_at' => 'datetime',
+            'assigned_rfid' => 'encrypted',
         ];
     }
 

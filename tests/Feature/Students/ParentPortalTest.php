@@ -17,6 +17,7 @@ use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\ParentPortalAccounts;
+use Filament\Forms\Components\Repeater;
 use Filament\Notifications\NotificationMailbox;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +26,93 @@ use Tests\Feature\Registrar\RegistrarTestCase;
 
 class ParentPortalTest extends RegistrarTestCase
 {
+    public function test_staff_can_register_a_non_parent_guardian_and_link_multiple_students(): void
+    {
+        Repeater::fake();
+        $first = Student::factory()->create();
+        $second = Student::factory()->create();
+        $unlinked = Student::factory()->create();
+        $this->actingAs($staff = $this->userWithRole('teacher'), 'web');
+        $staff->givePermissionTo('page.accounts.parent_accounts');
+
+        Livewire::test(ParentAccounts::class)
+            ->callTableAction('registerGuardian', data: [
+                'last_name' => 'Santos',
+                'first_name' => 'Ana',
+                'middle_name' => 'Reyes',
+                'username' => 'Ana.Guardian',
+                'contact_no' => '09170001234',
+                'email' => 'guardian@example.test',
+                'address' => "17 Sample Street, Barangay 1\nDavao City 8000",
+                'assigned_rfid' => '0001234098',
+                'students' => [
+                    ['student_id' => $first->id, 'relationship' => GuardianRelationship::Guardian->value],
+                    ['student_id' => $second->id, 'relationship' => GuardianRelationship::Grandparent->value],
+                ],
+            ])->assertHasNoTableActionErrors()->assertSee(['Ana Reyes Santos', '(Guardian)', '(Grandparent)']);
+
+        $guardian = Guardian::query()->where('portal_username', 'ana.guardian')->sole();
+        $this->assertSame('09170001234', $guardian->contact_no);
+        $this->assertSame('guardian@example.test', $guardian->email);
+        $this->assertSame("17 Sample Street, Barangay 1\nDavao City 8000", $guardian->address);
+        $this->assertSame('0001234098', $guardian->assigned_rfid);
+        $this->assertNotSame('0001234098', $guardian->getRawOriginal('assigned_rfid'));
+        $this->assertArrayNotHasKey('assigned_rfid', $guardian->toArray());
+        $this->assertSame(GuardianRelationship::Guardian, $guardian->students()->findOrFail($first->id)->pivot->relationship);
+        $this->assertSame(GuardianRelationship::Grandparent, $guardian->students()->findOrFail($second->id)->pivot->relationship);
+        $this->assertFalse($guardian->portal_enabled);
+
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $notification = collect($mailbox->pull())->firstWhere('title', 'Parent Portal setup link created');
+        $link = collect($notification['actions'] ?? [])->firstWhere('label', 'Parent Portal setup link')['url'] ?? null;
+        $this->assertIsString($link);
+        Auth::guard('web')->logout();
+
+        $this->get($link)->assertRedirect(route('parent-portal.setup'));
+        $this->post(route('parent-portal.complete-setup'), ['password' => 'guardian-password', 'password_confirmation' => 'guardian-password'])
+            ->assertRedirect(route('parent-portal.home'));
+        $this->assertAuthenticatedAs($guardian, 'parent');
+        $this->get(route('parent-portal.home'))->assertOk()->assertSee([$first->full_name, $second->full_name, 'View student']);
+        $this->get($this->page(StudentPortalPage::Enrollment, $unlinked))->assertNotFound();
+    }
+
+    public function test_staff_can_add_a_student_to_an_existing_account_and_duplicate_registration_rolls_back(): void
+    {
+        Repeater::fake();
+        $this->actingAs($this->userWithRole('super_admin'), 'web');
+        $first = Student::factory()->create();
+        $second = Student::factory()->create();
+        $guardian = $this->linkGuardian($first);
+        $guardian->forceFill(['portal_username' => 'existing.guardian', 'portal_enabled' => true, 'portal_password' => 'guardian-password'])->save();
+        $hash = $guardian->getAuthPassword();
+
+        Livewire::test(ParentAccounts::class)
+            ->callTableAction('registerGuardian', data: [
+                'last_name' => 'Duplicate', 'first_name' => 'Guardian', 'username' => 'Existing.Guardian',
+                'students' => [['student_id' => $second->id, 'relationship' => GuardianRelationship::Guardian->value]],
+            ])->assertHasTableActionErrors(['username']);
+        $this->assertDatabaseMissing('guardians', ['last_name' => 'Duplicate']);
+        $this->assertDatabaseMissing('guardian_student', ['student_id' => $second->id]);
+
+        $page = Livewire::test(ParentAccounts::class);
+        $page->callTableAction('linkStudents', $guardian, data: [
+            'students' => [['student_id' => $first->id, 'relationship' => GuardianRelationship::Guardian->value]],
+        ])->assertHasTableActionErrors(['students']);
+        $this->assertSame(GuardianRelationship::Mother, $guardian->students()->findOrFail($first->id)->pivot->relationship);
+
+        Livewire::test(ParentAccounts::class)->callTableAction('linkStudents', $guardian, data: [
+            'students' => [['student_id' => $second->id, 'relationship' => GuardianRelationship::Sibling->value]],
+        ])->assertHasNoTableActionErrors()->assertSee('(Sibling)');
+        Livewire::test(ParentAccounts::class)
+            ->callTableAction('editDetails', $guardian, data: ['contact_no' => '09175550123'])
+            ->assertHasNoTableActionErrors()->assertNotified('Guardian details updated');
+        $this->assertSame(GuardianRelationship::Sibling, $guardian->students()->findOrFail($second->id)->pivot->relationship);
+        $this->assertSame('09175550123', $guardian->fresh()->contact_no);
+        $this->assertSame($hash, $guardian->fresh()->getAuthPassword());
+        $this->assertTrue($guardian->fresh()->portal_enabled);
+    }
+
     public function test_delegated_staff_can_issue_a_single_use_link_for_a_parent_to_set_credentials(): void
     {
         $student = Student::factory()->create();
