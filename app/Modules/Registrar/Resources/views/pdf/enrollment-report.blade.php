@@ -2,6 +2,22 @@
 
 @section('title', $title)
 
+@isset($columnWidths)
+    @push('styles')
+        <style>
+            table.grid.compact-report { table-layout: fixed; }
+            table.grid.compact-report th,
+            table.grid.compact-report td {
+                font-size: 9px;
+                line-height: 1.2;
+                padding: 2px 3px;
+                vertical-align: top;
+                overflow-wrap: break-word;
+            }
+        </style>
+    @endpush
+@endisset
+
 @section('content')
     @include('registrar::pdf.partials.header')
 
@@ -25,11 +41,11 @@
         </style>
         @include($view, $data)
     @else
-        <table class="grid">
+        <table @class(['grid', 'compact-report' => isset($columnWidths)])>
             <thead>
                 <tr>
-                    @foreach ($columns as $column)
-                        <th>{{ $column }}</th>
+                    @foreach ($columns as $index => $column)
+                        <th @isset($columnWidths[$index]) style="width: {{ $columnWidths[$index] }}%" @endisset>{{ $column }}</th>
                     @endforeach
                 </tr>
             </thead>

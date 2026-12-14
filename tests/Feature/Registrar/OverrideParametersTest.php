@@ -20,8 +20,11 @@ use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Modules\Registrar\Services\EnrollmentPrintService;
 use App\Modules\Registrar\Services\StudentRepeats;
 use App\Modules\Students\Models\Student;
+use Dompdf\FrameDecorator\AbstractFrameDecorator;
+use Dompdf\FrameDecorator\Text;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 
@@ -124,6 +127,7 @@ class OverrideParametersTest extends RegistrarTestCase
         $section = $this->section($this->level('COL1'));
         $subject = $this->subject('REPEAT 101');
         $manualSubject = $this->subject('REPEAT 102');
+        $manualSubject->update(['name' => 'Advanced Studies in '.str_repeat('Interdisciplinary', 5)]);
         $earlierYear = SchoolYear::query()->create(['name' => '2025-2026', 'starts_on' => '2025-06-16', 'ends_on' => '2026-04-30']);
         $earlierFirst = $earlierYear->terms()->create(['type' => TermType::FirstSemester]);
         $earlierSecond = $earlierYear->terms()->create(['type' => TermType::SecondSemester]);
@@ -176,7 +180,37 @@ class OverrideParametersTest extends RegistrarTestCase
         $this->assertSame($earlierFirst->name, $payload['subtitle']);
         $this->assertSame([$older->student->full_name], array_column(array_column($payload['rows'], 'cells'), 1));
         $this->get(route('documents.enrollment-report', $token))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertRepeaterColumnsFit($token);
         $this->actingAs($this->userWithRole('super_admin'))->get(route('documents.enrollment-report', $token))->assertNotFound();
+    }
+
+    private function assertRepeaterColumnsFit(string $token): void
+    {
+        foreach (['letter', 'a4'] as $paper) {
+            config(['school.paper' => $paper]);
+            $pdf = app(EnrollmentPrintService::class)->pdf($token);
+            $headings = [];
+            $pdf->getDomPDF()->setCallbacks([[
+                'event' => 'begin_frame',
+                'f' => function (AbstractFrameDecorator $frame) use (&$headings): void {
+                    if ($frame->get_node()->nodeName === 'th') {
+                        $headings[trim($frame->get_node()->textContent)] = $frame->get_border_box();
+                    }
+
+                    $cell = $frame->get_parent();
+                    if ($frame instanceof Text && $cell?->get_node()->nodeName === 'td') {
+                        [$textX, , $textWidth] = $frame->get_border_box();
+                        [$cellX, , $cellWidth] = $cell->get_border_box();
+                        $this->assertLessThanOrEqual($cellX + $cellWidth + 0.5, $textX + $textWidth, 'Text should wrap within its printed column.');
+                    }
+                },
+            ]]);
+            $pdf->output();
+
+            $this->assertSame(['Student ID', 'Student name', 'Course / strand', 'Year level', 'Repeated subjects'], array_keys($headings));
+            [$lastX, , $lastWidth] = $headings['Repeated subjects'];
+            $this->assertLessThanOrEqual($pdf->getDomPDF()->getCanvas()->get_width() - 29, $lastX + $lastWidth);
+        }
     }
 
     private function subject(string $code): Subject

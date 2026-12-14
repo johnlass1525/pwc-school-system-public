@@ -112,6 +112,7 @@ class StudentRepeater extends Page implements HasTable
             'title' => 'Repeating Students',
             'subtitle' => $term->name,
             'columns' => ['Student ID', 'Student name', 'Course / strand', 'Year level', 'Repeated subjects'],
+            'columnWidths' => [13, 24, 13, 11, 39],
             'rows' => array_map(fn (array $row): array => ['cells' => [
                 $row['student_no'], $row['student'], $row['course'] ?? '—', $row['level'], implode("\n", $row['subjects']),
             ]], $this->reportRows()),
