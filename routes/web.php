@@ -12,6 +12,7 @@ use App\Modules\HR\Http\Controllers\EmployeeDocumentController;
 use App\Modules\HR\Http\Controllers\FacultyEvaluationReportController;
 use App\Modules\HR\Http\Controllers\HrReportController;
 use App\Modules\HR\Http\Controllers\StudentEvaluationController;
+use App\Modules\Payroll\Http\Controllers\PayrollDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
@@ -122,6 +123,14 @@ Route::middleware('auth')->prefix('admin/books-documents')->name('books-document
     Route::get('trial-balance', [BooksDocumentController::class, 'trialBalance'])->name('trial-balance');
     Route::get('income-statement', [BooksDocumentController::class, 'incomeStatement'])->name('income-statement');
     Route::get('balance-sheet', [BooksDocumentController::class, 'balanceSheet'])->name('balance-sheet');
+// Payroll printouts (Payroll > Payroll Runs, Remittance Reports).
+Route::middleware('auth')->prefix('admin/payroll-documents')->name('payroll-documents.')->controller(PayrollDocumentController::class)->group(function () {
+    Route::get('payslip/{line}', 'payslip')->name('payslip');
+    Route::get('runs/{run}/payslips', 'payslips')->name('payslips');
+    Route::get('runs/{run}/register', 'register')->name('register');
+    Route::get('remittance', 'remittance')->name('remittance');
+});
+
 });
 
 // Collections printouts (Fees & Assessment > Collections).

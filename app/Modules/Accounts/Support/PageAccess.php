@@ -49,6 +49,9 @@ use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaire
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
+use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
+use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirements;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirementsReport;
@@ -323,6 +326,10 @@ final class PageAccess
         'fees.payment_schemes' => ['Payment schemes', 'Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
         'fees.educational_assistance' => ['Fee adjustment types', 'Fee maintenance', EducationalAssistanceResource::class, ['fees.view', 'fees.setup']],
         'fees.payment_modification' => ['Payment modification', 'Fee maintenance', PaymentModification::class, ['fees.view', 'fees.modify']],
+
+        'payroll.runs' => ['Payroll Runs (register, payslips, post)', 'Payroll', PayrollRunResource::class, ['payroll.view']],
+        'payroll.pay_items' => ['Pay Items (allowances, deductions)', 'Payroll', PayItemResource::class, ['payroll.view']],
+        'payroll.remittances' => ['Remittance Reports', 'Payroll', RemittanceReports::class, ['payroll.view']],
 
         'accounts.users' => ['User accounts', SystemAdministrationMenu::GROUP, UserResource::class, ['accounts.manage']],
         'accounts.student_password' => ['Student Password', SystemAdministrationMenu::GROUP, StudentPassword::class, []],

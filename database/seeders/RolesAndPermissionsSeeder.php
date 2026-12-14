@@ -36,18 +36,21 @@ class RolesAndPermissionsSeeder extends Seeder
         // Accounting books. view: chart of accounts, general journal, ledger and statements;
         // manage: add / change accounts, post and reverse manual journal entries
         'books' => ['view', 'manage'],
+        // Payroll. view: runs, payslips, remittance reports; manage: generate, recompute, adjust, pay items;
+        // post: post a payroll to the books and reopen it
+        'payroll' => ['view', 'manage', 'post'],
     ];
 
     /** @var array<string, array<int, string>> role => permissions ("students.*" = all in module) */
     public const ROLES = [
         'super_admin' => [],
-        'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave', 'fees.view', 'books.view'],
+        'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave', 'fees.view', 'books.view', 'payroll.view'],
         'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave', 'fees.view', 'fees.assess'],
         'teacher' => ['students.view', 'registrar.view', 'registrar.grades', 'hr.file_own_leave'],
         'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.view', 'fees.collect', 'fees.promissory'],
-        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*', 'books.*'],
+        'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*', 'books.*', 'payroll.view', 'payroll.post'],
         'hr_officer' => ['hr.*'],
-        'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave'],
+        'payroll_officer' => ['hr.view', 'hr.attendance', 'hr.file_own_leave', 'payroll.view', 'payroll.manage'],
     ];
 
     /**
@@ -57,13 +60,13 @@ class RolesAndPermissionsSeeder extends Seeder
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
-        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*'],
+        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.remittances'],
         'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary'],
         'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.or_register', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring'],
-        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.*', 'books.*'],
+        'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.*', 'books.*', 'payroll.*'],
         'hr_officer' => ['hr.*', 'accounts.personnel_profile'],
-        'payroll_officer' => ['hr.*'],
+        'payroll_officer' => ['hr.*', 'payroll.*'],
     ];
 
     public function run(): void

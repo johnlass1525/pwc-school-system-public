@@ -1,8 +1,57 @@
 # Payroll Module
+
+Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `database/migrations/payroll/`, tests in
+`tests/Feature/Payroll/`, rates in `config/payroll.php`. Pay frequency: **semi-monthly** (user decision 2026-12-14):
+1st cut-off the 1st-15th (paid the 15th), 2nd cut-off the 16th-end of month (paid the last day).
+
 ## Data
-- salary grades, allowances, deductions, government contributions tables, loans
-- payroll_periods, payroll_runs, payslip lines
-## Screens
-- Generate payroll, review & post, payslip PDF, remittance reports
-## Open questions
-- Pay frequency (semi-monthly/monthly)? Country contribution rules?
+- **payroll_pay_items**: recurring allowances and deductions per employee: kind (earning / deduction), name, amount
+  per cut-off `decimal(12,2)`, taxable (earnings), cut-off (both / 1st / 2nd), effective from / to, remarks. Audited,
+  soft deletes. Loans and salary deductions are deductions here.
+- **payroll_runs**: one per month and cut-off: period from / to, pay date, status (draft / posted), posted by / at,
+  journal entry. Audited, soft deletes (drafts only).
+- **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
+  undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
+  (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
+  `adjustments` (one-off items entered on the run). Audited.
+
+## Rules (`PayrollService`, `ContributionService`)
+- Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
+  end), not separated before it starts.
+- **Monthly** rate: half per cut-off, prorated by working days employed in the period (hired / separated mid-period).
+  Daily rate = monthly x 12 / 261 (`payroll.working_days_per_year`), 8 hours a day. Deducted at that rate: late and
+  undertime minutes, AWOL (from the DTR), and approved leave of an unpaid type (leave without pay) in the period.
+- **Daily** rate: days worked (DTR) plus approved paid leave days in the period, less late and undertime minutes.
+- **Hourly** rate: hours worked (DTR punches).
+- Gross = basic - absence deduction + earnings (pay items and one-off adjustments).
+- **Government contributions** on the month's pay (monthly rate; daily / hourly: both cut-offs' basic pay), deducted
+  on the 2nd cut-off (`payroll.contributions_on` = second; `split` = half on each). None when the month's pay is below
+  the lowest SSS bracket (`payroll.contributions_min_compensation`, 4,750), e.g. a part-timer with a few hours:
+  - SSS (2025): monthly salary credit rounded to the 500 bracket, 5,000-35,000; EE 5%, ER 10%; EC 10 (MSC below
+    15,000) or 30.
+  - PhilHealth (2025): 5% of the month's basic, floor 10,000, ceiling 100,000; half EE, half ER.
+  - Pag-IBIG: 2% EE (1% at 1,500 or less) and 2% ER of pay up to 10,000 (at most 200 each).
+- **Withholding tax** (TRAIN, 2023 onwards, semi-monthly table): on gross taxable pay less the employee's contributions
+  of the cut-off. Non-taxable earnings are left out.
+- Net = gross - employee contributions - tax - other deductions. A run with a negative net pay can't be posted.
+- Draft runs can be recomputed (after DTR, leave or pay item changes) and adjusted per employee (one-off earnings /
+  deductions). **Post** locks the run and posts the books entry dated the pay date: Dr Salaries and Wages (gross),
+  Dr SSS / PhilHealth / Pag-IBIG Contributions (ER shares); Cr SSS / PhilHealth / Pag-IBIG Payable (EE + ER), Cr
+  Withholding Tax Payable, Cr Other Payroll Deductions Payable, Cr Salaries Payable (net). **Reopen** (reason
+  required) reverses that entry and makes the run a draft again.
+- Rates in `config/payroll.php` change by law: update them there (and this file) when SSS, PhilHealth, Pag-IBIG or
+  BIR tables change.
+
+## Screens (sidebar group Payroll)
+- **Payroll Runs**: list of runs; **New payroll** (month, year, cut-off) computes every employee. A run shows the
+  register (each employee's basic, deductions, gross, contributions, tax, net) with **Adjust** (one-off items) and
+  **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
+  payslips**.
+- **Pay Items**: recurring allowances and deductions per employee.
+- **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG or withholding tax: each employee's
+  ID number, compensation, EE / ER shares and totals; Print (PDF).
+
+## Permissions
+`payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items),
+`payroll.post` (post and reopen). Roles: payroll_officer view + manage; accountant view + post; school head view.
+Pages: payroll.runs, payroll.pay_items, payroll.remittances.

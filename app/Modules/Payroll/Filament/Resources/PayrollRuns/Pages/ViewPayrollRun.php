@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages;
+
+use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Modules\Payroll\Models\PayrollRun;
+use App\Modules\Payroll\Services\PayrollService;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Validation\ValidationException;
+
+/** A payroll run: totals on top, the register of employees below (LinesRelationManager), and the run's actions. */
+class ViewPayrollRun extends ViewRecord
+{
+    protected static string $resource = PayrollRunResource::class;
+
+    public function getTitle(): string|Htmlable
+    {
+        return 'Payroll: '.$this->run()->label;
+    }
+
+    public function getSubheading(): ?string
+    {
+        $run = $this->run();
+
+        return $run->isPosted()
+            ? 'Posted '.$run->posted_at?->format('M j, Y g:i A').' by '.($run->poster?->name ?? '-').($run->journalEntry ? " · {$run->journalEntry->entry_no}" : '')
+            : 'Draft: recompute after DTR, leave or pay item changes; post when it is final.'.($run->remarks ? " ({$run->remarks})" : '');
+    }
+
+    private function run(): PayrollRun
+    {
+        /** @var PayrollRun */
+        return $this->getRecord();
+    }
+
+    public function infolist(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('payroll::run-totals')->viewData(fn () => ['run' => $this->run(), 'lines' => $this->run()->lines()->get()])->columnSpanFull(),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $fail = fn (ValidationException $e) => Notification::make()->danger()->title('Not done')->body(collect($e->errors())->flatten()->first())->send();
+
+        return [
+            Action::make('recompute')->label('Recompute')->icon(Heroicon::OutlinedArrowPath)->color('gray')
+                ->visible(fn () => ! $this->run()->isPosted() && PayrollRunResource::canManage())
+                ->requiresConfirmation()->modalDescription('Computes every employee again from the current contracts, DTR, leave and pay items. One-off adjustments are kept.')
+                ->action(function () use ($fail) {
+                    try {
+                        app(PayrollService::class)->recompute($this->run());
+                        Notification::make()->success()->title('Payroll recomputed')->send();
+                    } catch (ValidationException $e) {
+                        $fail($e);
+                    }
+                }),
+            Action::make('post')->label('Post payroll')->icon(Heroicon::OutlinedCheckBadge)
+                ->visible(fn () => ! $this->run()->isPosted() && PayrollRunResource::canPost())
+                ->requiresConfirmation()->modalDescription('Locks the payroll and posts it to the books (salaries, contributions, withholding tax, net pay payable), dated the pay date.')
+                ->action(function () use ($fail) {
+                    try {
+                        app(PayrollService::class)->post($this->run(), auth()->user());
+                        Notification::make()->success()->title('Payroll posted')->send();
+                    } catch (ValidationException $e) {
+                        $fail($e);
+                    }
+                }),
+            Action::make('reopen')->label('Reopen')->icon(Heroicon::OutlinedLockOpen)->color('warning')
+                ->visible(fn () => $this->run()->isPosted() && PayrollRunResource::canPost())
+                ->schema([Textarea::make('reason')->required()->maxLength(200)])
+                ->modalDescription('Reverses the books entry and makes the payroll a draft again.')
+                ->action(function (array $data) use ($fail) {
+                    try {
+                        app(PayrollService::class)->reopen($this->run(), $data['reason'], auth()->user());
+                        Notification::make()->success()->title('Payroll reopened')->send();
+                    } catch (ValidationException $e) {
+                        $fail($e);
+                    }
+                }),
+            ActionGroup::make([
+                Action::make('register')->label('Payroll register')->icon(Heroicon::OutlinedTableCells)
+                    ->url(fn () => route('payroll-documents.register', $this->run()), shouldOpenInNewTab: true),
+                Action::make('payslips')->label('All payslips')->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->url(fn () => route('payroll-documents.payslips', $this->run()), shouldOpenInNewTab: true),
+            ])->label('Print')->icon(Heroicon::OutlinedPrinter)->button()->color('gray'),
+            Action::make('delete')->label('Delete')->icon(Heroicon::OutlinedTrash)->color('danger')
+                ->visible(fn () => ! $this->run()->isPosted() && PayrollRunResource::canManage())
+                ->requiresConfirmation()->modalDescription('Deletes this draft payroll and its computed pay.')
+                ->action(function () use ($fail) {
+                    try {
+                        app(PayrollService::class)->delete($this->run());
+                    } catch (ValidationException $e) {
+                        $fail($e);
+
+                        return;
+                    }
+                    Notification::make()->success()->title('Draft payroll deleted')->send();
+                    $this->redirect(PayrollRunResource::getUrl());
+                }),
+        ];
+    }
+}

@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Modules\Payroll\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Modules\Payroll\Models\PayrollLine;
+use App\Modules\Payroll\Models\PayrollRun;
+use App\Modules\Payroll\Services\RemittanceService;
+use App\Modules\Registrar\Services\DocumentService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Payroll printouts: payslip, all payslips and register of a run, and the monthly remittance reports. */
+class PayrollDocumentController extends Controller
+{
+    public function __construct(private DocumentService $documents) {}
+
+    public function payslip(PayrollLine $line): Response
+    {
+        abort_unless(PayrollRunResource::canAccess(), 403);
+        $line->load(['employee.position', 'employee.department', 'run']);
+
+        return $this->pdf('payroll::pdf.payslips', ['run' => $line->run, 'lines' => collect([$line])], "payslip-{$line->employee->employee_no}.pdf");
+    }
+
+    public function payslips(PayrollRun $run): Response
+    {
+        abort_unless(PayrollRunResource::canAccess(), 403);
+
+        return $this->pdf('payroll::pdf.payslips', ['run' => $run, 'lines' => $this->lines($run)], "payslips-{$run->period_year}-{$run->period_month}-{$run->cutoff}.pdf");
+    }
+
+    public function register(PayrollRun $run): Response
+    {
+        abort_unless(PayrollRunResource::canAccess(), 403);
+
+        return $this->pdf('payroll::pdf.register', ['run' => $run, 'lines' => $this->lines($run)], "payroll-register-{$run->period_year}-{$run->period_month}-{$run->cutoff}.pdf", 'landscape');
+    }
+
+    public function remittance(Request $request): Response
+    {
+        abort_unless(PageAccess::allows(RemittanceReports::class) && $request->user()?->can('payroll.view'), 403);
+        $report = app(RemittanceService::class)->report((string) $request->query('type', 'sss'), (int) $request->query('year', now()->year), (int) $request->query('month', now()->month));
+
+        return $this->pdf('payroll::pdf.remittance', ['report' => $report], 'remittance.pdf');
+    }
+
+    /** @return Collection<int, PayrollLine> */
+    private function lines(PayrollRun $run): Collection
+    {
+        return $run->lines()->with(['employee.position', 'employee.department'])->get()
+            ->sortBy(fn (PayrollLine $l) => [mb_strtoupper($l->employee->last_name), mb_strtoupper($l->employee->first_name)])->values();
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function pdf(string $view, array $data, string $filename, string $orientation = 'portrait'): Response
+    {
+        return Pdf::loadView($view, [...$data, 'school' => $this->documents->school()])
+            ->setOption('isFontSubsettingEnabled', true)
+            ->setPaper(config('school.paper', 'letter'), $orientation)
+            ->stream($filename);
+    }
+}
