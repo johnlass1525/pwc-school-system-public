@@ -189,6 +189,28 @@ school students" and the (Public) rows "Only public school students". On the Fee
 Senior High as "Grade 11 - Academics", "Grade 11 - Tech Pro", "Grade 12 - Academics", "Grade 12 - Tech Pro" (filter value
 "{level id}-{program id}"; choosing one also picks the strand); group headings and the subheading say the strand too.
 
+## Receivables reports (Fees & Assessment > Receivables, 2026-12-14)
+`ReceivablesService` computes every term account (enrollment with an assessment, payments or adjustments) in bulk,
+with the same balance as the Student Ledger (`LedgerService::account`), and ages its unpaid installments
+(`InstallmentService::schedule`: payments and discounts cover the installments in order, downpayment first) by days
+past the due date: not yet due, 0-30, 31-60, 61-90, over 90. An installment without a due date (downpayment, full
+payment, added charges) counts from the assessment date. Filters on every page: school year / semester, department,
+course, year level, section. Each page prints a PDF of the same filters (`receivables-documents.*`).
+- **Receivables Summary**: per department, course, year level or section: accounts, assessed, discounts (scheme
+  discount + discounts / scholarships), added charges, net receivable, collected, balance, overdue and % collected;
+  the aging totals; overpayments (credit balances) shown apart, not netted against the balance.
+- **Students with Balances**: accounts with a balance and their aging, by name, highest balance or most overdue; all
+  semesters (old accounts) and overdue-only options. Student IDs open the Student Ledger.
+- **Statements of Account**: the statement for parents: assessment, discounts, other charges, payments, balance this
+  semester, balance of previous semesters, installments with due dates and status, ORs received, and the amount due
+  now (unpaid installments already due + previous semesters). One student (also the **Statement of account** button
+  on the Student Ledger) or all students of the filters, one page each.
+- **Promissory Note Monitoring**: active notes by pay-by date with what the student paid on that semester since the
+  note and the semester balance: Overdue, Due this week, Not yet due, or Kept (paid the promised amount or the
+  semester is paid; settle it in Promissory notes).
+- Access: accountant all; cashier Students with Balances, Statements, Promissory Note Monitoring; school head
+  Summary, Students with Balances, Promissory Note Monitoring (`page.fees.*`, fees.view).
+
 ## Books of accounts (Accounting menu, 2026-12-14)
 The **Accounting** menu (after Fees & Assessment): Chart of Accounts, General Journal, General Ledger, Trial Balance,
 Income Statement, Balance Sheet. Permissions `books.view` (accountant, school head) and `books.manage` (accountant:

@@ -22,6 +22,7 @@ final class SidebarSection
         "Student's Info Mgmt" => ['group' => 'Admission', 'icon' => Heroicon::OutlinedIdentification, 'sort' => 60],
         'Search' => ['group' => 'Admission', 'icon' => Heroicon::OutlinedMagnifyingGlass, 'sort' => 70],
         'Payment' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedBanknotes, 'sort' => 20],
+        'Receivables' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 70],
         'Fee maintenance' => ['group' => 'Fees & Assessment', 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 90],
         // Registrar: in the old system's REGISTRAR MANAGEMENT order (RegistrarMenu adds its single pages in between).
         'Curriculum' => ['group' => 'Registrar', 'icon' => Heroicon::OutlinedBookOpen, 'sort' => 10],

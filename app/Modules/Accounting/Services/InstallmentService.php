@@ -36,7 +36,13 @@ class InstallmentService
      */
     public function schedule(array $account): array
     {
-        $installments = $account['enrollment']->assessment?->installments()->orderBy('sequence')->get() ?? collect();
+        $assessment = $account['enrollment']->assessment;
+        // Reports load the installments of many accounts at once; a single account queries them.
+        $installments = match (true) {
+            $assessment === null => collect(),
+            $assessment->relationLoaded('installments') => $assessment->installments->sortBy('sequence')->values(),
+            default => $assessment->installments()->orderBy('sequence')->get(),
+        };
         $steps = $installments->map(fn (AssessmentInstallment $i) => ['label' => $i->label, 'due_on' => $i->due_on, 'amount' => (float) $i->amount])->all();
         if ($steps === []) {
             $steps[] = ['label' => 'Full payment', 'due_on' => null, 'amount' => (float) $account['assessed']];

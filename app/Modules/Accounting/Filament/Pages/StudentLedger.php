@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Filament\Pages;
 
+use App\Modules\Accounting\Filament\Pages\Receivables\StatementsOfAccount;
 use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Enums\ClassSchedule as ClassScheduleEnum;
@@ -193,6 +194,9 @@ class StudentLedger extends Page
                     Actions::make([
                         Action::make('statement')->label('Print ledger')->icon(Heroicon::OutlinedPrinter)->color('gray')
                             ->url(fn () => route('fees-documents.statement', $this->data['student_id']), shouldOpenInNewTab: true),
+                        Action::make('statementOfAccount')->label('Statement of account')->icon(Heroicon::OutlinedEnvelope)->color('gray')
+                            ->visible(fn () => $this->enrollment() !== null && StatementsOfAccount::canAccess())
+                            ->url(fn () => route('receivables-documents.statement', $this->data['enrollment_id']), shouldOpenInNewTab: true),
                         Action::make('assessment')->label('View assessment detail')->link()->icon(Heroicon::OutlinedCalculator)
                             ->visible(fn () => $this->enrollment() !== null && Assessment::canAccess())
                             ->url(fn () => Assessment::getUrl(['enrollment' => $this->data['enrollment_id']])),

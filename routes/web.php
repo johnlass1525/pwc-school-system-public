@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
+use App\Modules\Accounting\Http\Controllers\ReceivablesDocumentController;
 use App\Modules\Accounts\Http\Controllers\LoginActivityPrintController;
 use App\Modules\Faculty\Http\Controllers\GradeSheetController;
 use App\Modules\HR\Http\Controllers\BiometricKioskController;
@@ -91,4 +92,13 @@ Route::middleware('auth')->prefix('admin/fees-documents')->name('fees-documents.
     Route::get('collection', [FeesDocumentController::class, 'collection'])->name('collection');
     Route::get('fee-list', [FeesDocumentController::class, 'feeList'])->name('fee-list');
     Route::get('tuition-list', [FeesDocumentController::class, 'tuitionList'])->name('tuition-list');
+});
+
+// Receivables printouts (Fees & Assessment > Receivables).
+Route::middleware('auth')->prefix('admin/receivables-documents')->name('receivables-documents.')->group(function () {
+    Route::get('summary', [ReceivablesDocumentController::class, 'summary'])->name('summary');
+    Route::get('balances', [ReceivablesDocumentController::class, 'balances'])->name('balances');
+    Route::get('statements', [ReceivablesDocumentController::class, 'statements'])->name('statements');
+    Route::get('statement/{enrollment}', [ReceivablesDocumentController::class, 'statement'])->name('statement');
+    Route::get('promissory-notes', [ReceivablesDocumentController::class, 'promissoryNotes'])->name('promissory-notes');
 });
