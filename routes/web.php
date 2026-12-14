@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\FeesDocumentController;
+use App\Modules\Accounts\Http\Controllers\LoginActivityPrintController;
 use App\Modules\Faculty\Http\Controllers\GradeSheetController;
 use App\Modules\HR\Http\Controllers\BiometricKioskController;
 use App\Modules\HR\Http\Controllers\DtrDocumentController;
@@ -72,6 +73,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('dtr-print', [DtrDocumentController::class, 'print'])->middleware('signed')->name('dtr-print');
     Route::get('holidays/{year}', [HrReportController::class, 'holidays'])->where('year', '[0-9]{4}')->name('holidays');
     Route::get('hr-reports/{report}', [HrReportController::class, 'show'])->name('hr-report');
+    Route::get('login-activity/{account}', LoginActivityPrintController::class)->whereNumber('account')->name('login-activity');
     // DepEd school forms (Nursery to Grade 12).
     Route::get('sf1/{section}/{term}', [SchoolFormController::class, 'sf1'])->name('sf1');
     Route::get('sf9/{enrollment}', [SchoolFormController::class, 'sf9'])->name('sf9');

@@ -96,6 +96,58 @@ class LoginActivityTest extends TestCase
             ->assertCanSeeTableRecords([$last, $after])->assertCanNotSeeTableRecords([$before, $first, $otherUser]);
     }
 
+    public function test_print_activity_uses_the_selected_account_and_all_matching_filtered_rows(): void
+    {
+        $admin = User::factory()->create()->assignRole('super_admin');
+        $staff = User::factory()->create(['name' => 'Activity Report Staff']);
+        $attributes = ['auditable_id' => $staff->id, 'auditable_type' => User::class, 'user_id' => $staff->id, 'user_type' => User::class];
+        foreach (range(1, 30) as $visit) {
+            Audit::query()->create([
+                ...$attributes, 'event' => AccountActivity::PAGE_OPENED, 'created_at' => '2026-12-12 23:59:59',
+                'new_values' => ['module' => 'Registrar', 'page' => 'Printed visit '.$visit],
+            ]);
+        }
+        Audit::query()->create([
+            ...$attributes, 'event' => AccountActivity::PAGE_OPENED, 'created_at' => '2026-12-13 00:00:00',
+            'new_values' => ['module' => 'Registrar', 'page' => 'Outside selected dates'],
+        ]);
+        Audit::query()->create([
+            ...$attributes, 'user_id' => $admin->id, 'event' => AccountActivity::PAGE_OPENED, 'created_at' => '2026-12-12 08:00:00',
+            'new_values' => ['module' => 'Registrar', 'page' => 'Other account visit'],
+        ]);
+        Audit::query()->create([...$attributes, 'event' => AccountActivity::SIGNED_IN, 'created_at' => '2026-12-12 08:00:00']);
+
+        $url = route('documents.login-activity', [
+            'account' => $staff->id, 'from' => '2026-12-10', 'to' => '2026-12-12', 'kind' => 'page',
+        ]);
+        $this->actingAs($admin);
+        Livewire::test(LoginActivity::class)->filterTable('user_id', $staff->id)
+            ->filterTable('date', ['from' => '2026-12-10', 'to' => '2026-12-12'])->filterTable('kind', 'page')
+            ->assertActionHasUrl('printActivity', $url)->assertActionShouldOpenUrlInNewTab('printActivity')
+            ->filterTable('user_id', null)->assertActionDisabled('printActivity');
+
+        $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee(['Activity Report Staff', '2026-12-10', '2026-12-12', 'Page visits', 'Printed visit 1<', 'Printed visit 30<'], false)
+            ->assertSee('Print report')->assertDontSee('Other account visit')->assertDontSee('Outside selected dates')->assertDontSee('Signed in');
+    }
+
+    public function test_staff_can_only_print_their_own_activity_and_reports_omit_audit_values(): void
+    {
+        $staff = User::factory()->create(['name' => 'Own Activity Staff'])->assignRole('teacher');
+        $other = User::factory()->create();
+        $ownUrl = route('documents.login-activity', ['account' => $staff->id]);
+        $this->get($ownUrl)->assertRedirect('/admin/login');
+
+        $this->actingAs($staff);
+        $staff->update(['email' => 'private-print-test@example.test']);
+        $this->get($ownUrl)->assertOk()->assertSee(['Own Activity Staff', 'Updated', 'Email'])
+            ->assertDontSee('private-print-test@example.test');
+        $this->get(route('documents.login-activity', ['account' => $other->id]))->assertForbidden();
+
+        $staff->update(['is_active' => false]);
+        $this->get($ownUrl)->assertForbidden();
+    }
+
     public function test_cleanup_removes_only_expired_visits_and_sign_ins(): void
     {
         $this->travelTo(Carbon::parse('2028-02-29 02:00:00'));

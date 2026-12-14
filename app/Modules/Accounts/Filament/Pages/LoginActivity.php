@@ -4,10 +4,13 @@ namespace App\Modules\Accounts\Filament\Pages;
 
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountActivity;
+use App\Modules\Accounts\Services\LoginActivityReport;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -15,9 +18,6 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
-use OwenIt\Auditing\Models\Audit;
 
 class LoginActivity extends Page implements HasTable
 {
@@ -47,6 +47,30 @@ class LoginActivity extends Page implements HasTable
         return $schema->components([EmbeddedTable::make()]);
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('printActivity')->label('Print activity')->icon(Heroicon::OutlinedPrinter)
+                ->disabled(fn (): bool => blank($this->printAccountId()))
+                ->tooltip(fn (): ?string => blank($this->printAccountId()) ? 'Select an account to print.' : null)
+                ->url(function (): ?string {
+                    $account = $this->printAccountId();
+                    if (blank($account)) {
+                        return null;
+                    }
+
+                    $dates = $this->getTableFilterState('date');
+
+                    return route('documents.login-activity', [
+                        'account' => $account,
+                        'from' => $dates['from'] ?? null,
+                        'to' => $dates['to'] ?? null,
+                        'kind' => $this->getTableFilterState('kind')['value'] ?? null,
+                    ]);
+                }, shouldOpenInNewTab: true),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -54,32 +78,20 @@ class LoginActivity extends Page implements HasTable
                 $user = auth()->user();
                 abort_unless($user instanceof User, 403);
 
-                $query = Audit::query()->where('user_type', $user->getMorphClass());
+                $query = LoginActivityReport::queryFor($user);
 
-                return $user->hasRole('super_admin')
-                    ? $query->with('user')
-                    : $query->where('user_id', $user->getKey());
+                return $user->hasRole('super_admin') ? $query->with('user') : $query;
             })
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('created_at')->label('Date and time')->dateTime('M j, Y g:i:s A')->sortable(),
+                TextColumn::make('created_at')->label('Date and time')->dateTime(LoginActivityReport::DATE_TIME_FORMAT)->sortable(),
                 TextColumn::make('user.name')->label('Account')->visible(self::canReviewOtherAccounts(...)),
                 TextColumn::make('event')->label('Activity')->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        AccountActivity::SIGNED_IN => 'Signed in',
-                        AccountActivity::PAGE_OPENED => 'Page opened',
-                        default => Str::headline($state),
-                    }),
-                TextColumn::make('module')->state(fn (Audit $record): string => $record->event === AccountActivity::PAGE_OPENED
-                    ? $record->new_values['module']
-                    : AccountActivity::module($record->auditable_type)),
-                TextColumn::make('target')->label('Page or record')->state(fn (Audit $record): ?string => match ($record->event) {
-                    AccountActivity::SIGNED_IN => null,
-                    AccountActivity::PAGE_OPENED => $record->new_values['page'],
-                    default => Str::headline(class_basename($record->auditable_type)).' #'.$record->auditable_id,
-                }),
+                    ->formatStateUsing(LoginActivityReport::eventLabel(...)),
+                TextColumn::make('module')->state(LoginActivityReport::module(...)),
+                TextColumn::make('target')->label('Page or record')->state(LoginActivityReport::target(...)),
                 TextColumn::make('fields')->label('Fields changed')->wrap()
-                    ->state(fn (Audit $record): ?string => self::changedFields($record)),
+                    ->state(LoginActivityReport::changedFields(...)),
             ])
             ->filters([
                 SelectFilter::make('user_id')->label('Account')->searchable()
@@ -88,24 +100,14 @@ class LoginActivity extends Page implements HasTable
                         : [])
                     ->default(fn (): ?int => auth()->id())
                     ->visible(self::canReviewOtherAccounts(...)),
-                SelectFilter::make('kind')->label('Activity type')->options([
-                    'sign-in' => 'Sign-ins',
-                    'page' => 'Page visits',
-                    'change' => 'Audited actions',
-                ])->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
-                    'sign-in' => $query->where('event', AccountActivity::SIGNED_IN),
-                    'page' => $query->where('event', AccountActivity::PAGE_OPENED),
-                    'change' => $query->whereNotIn('event', [AccountActivity::SIGNED_IN, AccountActivity::PAGE_OPENED]),
-                    default => $query,
-                }),
+                SelectFilter::make('kind')->label('Activity type')->options(LoginActivityReport::ACTIVITY_TYPES)
+                    ->query(fn (Builder $query, array $data): Builder => LoginActivityReport::filterType($query, $data['value'] ?? null)),
                 Filter::make('date')->label('Date range')
                     ->schema([
                         DatePicker::make('from')->label('From date'),
                         DatePicker::make('to')->label('To date'),
                     ])
-                    ->query(fn (Builder $query, array $data): Builder => $query
-                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
-                        ->when($data['to'] ?? null, fn (Builder $query, string $date): Builder => $query->where('created_at', '<', Carbon::parse($date)->startOfDay()->addDay()))),
+                    ->query(LoginActivityReport::filterDates(...)),
             ])
             ->emptyStateHeading('No activity found');
     }
@@ -115,15 +117,10 @@ class LoginActivity extends Page implements HasTable
         return (bool) auth()->user()?->hasRole('super_admin');
     }
 
-    private static function changedFields(Audit $record): ?string
+    private function printAccountId(): int|string|null
     {
-        if (in_array($record->event, [AccountActivity::SIGNED_IN, AccountActivity::PAGE_OPENED], true)) {
-            return null;
-        }
-
-        return collect([...array_keys($record->old_values ?? []), ...array_keys($record->new_values ?? [])])
-            ->unique()
-            ->map(fn (string $field): string => Str::headline($field))
-            ->implode(', ');
+        return self::canReviewOtherAccounts()
+            ? ($this->getTableFilterState('user_id')['value'] ?? null)
+            : auth()->id();
     }
 }
