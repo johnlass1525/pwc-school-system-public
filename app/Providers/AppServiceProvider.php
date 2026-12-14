@@ -5,11 +5,14 @@ namespace App\Providers;
 use App\Models\User;
 use App\Modules\Accounts\Services\AccountActivity;
 use App\Modules\Accounts\Services\AccountService;
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\HR\Models\FacultyEvaluation;
 use App\Modules\HR\Models\FacultyQuestionnaire;
 use App\Modules\HR\Models\LeaveRequest;
+use App\Support\Filament\SchoolNavigation;
 use App\Support\SchoolTheme;
 use Composer\InstalledVersions;
+use Filament\Navigation\NavigationManager;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(SchoolTheme::class);
+        $this->app->scoped(SystemParameters::class);
+        $this->app->scoped(NavigationManager::class, SchoolNavigation::class);
     }
 
     public function boot(): void

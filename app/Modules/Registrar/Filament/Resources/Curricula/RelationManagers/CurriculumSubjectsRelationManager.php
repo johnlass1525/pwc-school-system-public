@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers;
 
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Enums\TermType;
@@ -50,7 +51,7 @@ class CurriculumSubjectsRelationManager extends RelationManager
 
     public function isReadOnly(): bool
     {
-        return false;
+        return app(SystemParameters::class)->curriculumLocked($this->curriculum()->getKey());
     }
 
     private function curriculum(): Curriculum
@@ -242,7 +243,8 @@ class CurriculumSubjectsRelationManager extends RelationManager
             ->paginated(false)
             ->searchPlaceholder('Filter by subject code')
             ->columns([
-                TextInputColumn::make('sort_order')->label('Order #')->type('number')->rules(['integer', 'min:0'])->width('90px'),
+                TextInputColumn::make('sort_order')->label('Order #')->type('number')->rules(['integer', 'min:0'])->width('90px')
+                    ->disabled(fn (): bool => $this->isReadOnly()),
                 TextColumn::make('subject.code')->label('Sub code')->weight('bold')
                     ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('subject', fn ($q) => $q->where('code', 'like', "{$search}%"))),
                 TextColumn::make('subject.name')->label('Sub name')->wrap(),

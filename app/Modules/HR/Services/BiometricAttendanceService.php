@@ -2,6 +2,8 @@
 
 namespace App\Modules\HR\Services;
 
+use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\BiometricPunch;
@@ -55,6 +57,13 @@ class BiometricAttendanceService
             throw ValidationException::withMessages(['card_code' => 'No active RFID card assignment was found.']);
         }
 
+        $isEmployee = $person instanceof Employee;
+        $settings = app(SystemParameters::class)->formData(ParameterScreen::Security);
+        $group = $isEmployee ? 'employees_enabled' : 'assistants_enabled';
+        if (! $settings[$group]) {
+            throw ValidationException::withMessages(['card_code' => 'Kiosk attendance is currently disabled for this group.']);
+        }
+
         if (! $enrollment->fingerprint_bypass) {
             if (! $enrollment->hasFingerprint()) {
                 throw ValidationException::withMessages(['card_code' => 'This card is assigned. Ask HR to enroll your fingerprint before recording attendance.']);
@@ -66,7 +75,6 @@ class BiometricAttendanceService
         }
 
         $punch = $this->recordPunch($enrollment, $person);
-        $isEmployee = $person instanceof Employee;
 
         return [
             'name' => $person->full_name,

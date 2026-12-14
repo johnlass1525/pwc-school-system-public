@@ -14,6 +14,9 @@
             </header>
 
             <div class="fi-page-content">
+                @if ($screen === StudentPortalPage::Enrollment)
+                    @include('filament.birthday-message', ['account' => $student])
+                @endif
                 @include('registrar::portal-messages')
 
                 <x-filament::section>

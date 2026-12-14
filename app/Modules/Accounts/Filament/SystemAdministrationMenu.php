@@ -2,7 +2,9 @@
 
 namespace App\Modules\Accounts\Filament;
 
+use App\Modules\Accounts\Enums\ParameterScreen;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
+use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
@@ -10,7 +12,9 @@ use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\Employees\Pages\CreatePersonnelProfile;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
+use App\Modules\Registrar\Filament\Pages\Grades\GradingSystem;
 use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
+use App\Modules\Registrar\Filament\Pages\RegistrarReports\MessageSystem;
 use App\Modules\Registrar\Filament\Resources\Rooms\RoomResource;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\SchoolYearResource;
 use App\Support\Filament\SidebarSection;
@@ -47,17 +51,11 @@ final class SystemAdministrationMenu
             self::section('Set Parameters', [
                 'Set System Dates' => SchoolYearResource::canAccess() ? SchoolYearResource::getUrl() : null,
                 ...(SystemColorScheme::canAccess() ? ['Set System Color Scheme' => SystemColorScheme::getUrl()] : []),
-                'Set Birthday Message' => null,
-                'Lock Curriculum' => null,
-                'Lock Fees' => null,
-                'Grade Sheet Setting' => null,
-                'eSecurity' => null,
-                'User Account Validity' => null,
-                'System Setting' => null,
-                'Manage Module/Submodule Links' => null,
-                'Message System' => null,
-                'Set Enrollment-advising Rules' => null,
-                'Other System Setting' => null,
+                ...self::parameterLinks(ParameterScreen::Birthday, ParameterScreen::Curriculum, ParameterScreen::Fees),
+                'Grade Sheet Setting' => GradingSystem::canAccess() ? GradingSystem::getUrl() : null,
+                ...self::parameterLinks(ParameterScreen::Security, ParameterScreen::Validity, ParameterScreen::School, ParameterScreen::Links),
+                'Message System' => MessageSystem::canAccess() ? MessageSystem::getUrl() : null,
+                ...self::parameterLinks(ParameterScreen::Advising, ParameterScreen::Other),
             ]),
             self::section('Override Parameters', [
                 'Room Capacity' => RoomResource::canAccess() ? RoomResource::getUrl() : null,
@@ -68,6 +66,17 @@ final class SystemAdministrationMenu
                 'Student Repeater' => null,
             ]),
         ]));
+    }
+
+    /** @return array<string, ?string> */
+    private static function parameterLinks(ParameterScreen ...$screens): array
+    {
+        $links = [];
+        foreach ($screens as $screen) {
+            $links[$screen->label()] = SetParameters::canAccessScreen($screen) ? SetParameters::getUrl(['screen' => $screen->value]) : null;
+        }
+
+        return $links;
     }
 
     /** @param array<string, ?string> $links */
@@ -105,7 +114,7 @@ final class SystemAdministrationMenu
                 && $request->query('screen', 'fingerprint') === 'fingerprint',
             'Fingerprint Bypass' => $request->routeIs(BiometricEnrollmentPage::getRouteName())
                 && $request->query('screen') === 'bypass',
-            default => $request->url() === $url,
+            default => $request->routeIs(SetParameters::getRouteName()) ? $request->fullUrl() === $url : $request->url() === $url,
         };
     }
 }

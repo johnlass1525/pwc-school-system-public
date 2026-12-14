@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\Registrar\Enums\SubjectTerm;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Policies\SetupPolicy;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * One subject in a curriculum, at a year level and semester.
@@ -30,7 +32,9 @@ class CurriculumSubject extends Model
     /** Removing a subject from a curriculum also removes it as a prerequisite of the curriculum's other subjects. */
     protected static function booted(): void
     {
-        static::deleting(function (CurriculumSubject $row) {
+        static::saving(fn (CurriculumSubject $row) => $row->assertCurriculaUnlocked());
+        static::deleting(function (CurriculumSubject $row): void {
+            $row->assertCurriculaUnlocked();
             if ($row->curriculum_id) {
                 DB::table('curriculum_subject_prerequisites')
                     ->where('subject_id', $row->subject_id)
@@ -38,6 +42,14 @@ class CurriculumSubject extends Model
                     ->delete();
             }
         });
+    }
+
+    private function assertCurriculaUnlocked(): void
+    {
+        $parameters = app(SystemParameters::class);
+        if ($parameters->curriculumLocked($this->curriculum_id) || $parameters->curriculumLocked($this->getOriginal('curriculum_id'))) {
+            throw ValidationException::withMessages(['subject_id' => 'This curriculum is locked in System Administration.']);
+        }
     }
 
     public function curriculum(): BelongsTo

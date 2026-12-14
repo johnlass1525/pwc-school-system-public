@@ -226,6 +226,9 @@ class UserAccountsTest extends TestCase
             $this->assertSame($expected, collect(iterator_to_array($items))->map(fn ($item) => trim($item->textContent))->all());
         }
 
+        $parameters = $sidebar->query($group.'/li[@data-sidebar-section="set-parameters"]/details/ul')->item(0);
+        $this->assertSame(13, $sidebar->query('./li/a', $parameters)->length);
+
         $userManagement = $sidebar->query($group.'/li[@data-sidebar-section="user-management"]/details[@open]')->item(0);
         $this->assertNotNull($userManagement);
         $this->assertSame(UserResource::getUrl(), $sidebar->query('.//a[@aria-current="page"]', $userManagement)->item(0)?->getAttribute('href'));

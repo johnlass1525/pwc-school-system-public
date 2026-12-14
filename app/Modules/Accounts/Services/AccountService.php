@@ -3,10 +3,12 @@
 namespace App\Modules\Accounts\Services;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Employee;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-use App\Modules\Accounts\Support\PageAccess;
+use OwenIt\Auditing\Events\AuditCustom;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -115,7 +117,7 @@ class AccountService
         $user->auditCustomNew = ['password' => 'changed'];
 
         $user->forceFill(['password' => $password, 'remember_token' => null])->saveQuietly();
-        event(new \OwenIt\Auditing\Events\AuditCustom($user));
+        event(new AuditCustom($user));
 
         $user->isCustomEvent = false;
         $user->auditEvent = null;
@@ -128,6 +130,23 @@ class AccountService
         }
 
         $user->forceFill(['is_active' => $active, ...($active ? [] : ['remember_token' => null])])->save();
+    }
+
+    public function setValidity(User $actor, User $user, array $data): void
+    {
+        $dates = Validator::validate($data, [
+            'valid_from' => ['nullable', 'date_format:Y-m-d'],
+            'valid_until' => ['nullable', 'date_format:Y-m-d', ...(! empty($data['valid_from']) ? ['after_or_equal:valid_from'] : [])],
+        ]);
+
+        DB::transaction(function () use ($actor, $user, $dates): void {
+            $account = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            if ($account->is($actor) || $account->hasRole('super_admin')) {
+                throw ValidationException::withMessages(['account_id' => 'Select another staff account. Super admins use the account activation setting.']);
+            }
+
+            $account->forceFill(['valid_from' => $dates['valid_from'] ?? null, 'valid_until' => $dates['valid_until'] ?? null])->save();
+        });
     }
 
     /** Record the last sign-in time without an audit entry. */

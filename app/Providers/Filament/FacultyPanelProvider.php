@@ -41,6 +41,7 @@ class FacultyPanelProvider extends SchoolPanelProvider
             ])
             ->pages([FacultyWorkspace::class])
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('faculty::styles'))
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.birthday-message'), scopes: FacultyWorkspace::class)
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('filament.auth.login-brand'), scopes: FacultyLogin::class)
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('filament.auth.login-footer'), scopes: FacultyLogin::class)
             ->middleware([

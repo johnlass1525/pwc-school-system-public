@@ -28,7 +28,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'hr' => ['view', 'manage', 'approve_leave', 'attendance', 'file_own_leave', 'evaluate'],
         // manage: create login accounts, set roles, reset passwords, deactivate
         // (no role has it by default; super admins always can)
-        'accounts' => ['manage', 'branding'],
+        'accounts' => ['manage', 'branding', 'parameters'],
         // Fees & Assessment. view: assessments, ledgers, receipts, collection; setup: fee maintenance;
         // assess: assess enrollments; collect: take payments and re-print ORs; adjust: discounts,
         // scholarships, charges, refunds; cancel: cancel ORs; promissory: file promissory notes

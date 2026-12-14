@@ -57,6 +57,7 @@ class AdminPanelProvider extends SchoolPanelProvider
                 ManageFacultyEvaluations::class, ListFacultyQuestionnaires::class,
                 CreateFacultyQuestionnaire::class, EditFacultyQuestionnaire::class,
             ])
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.birthday-message'), scopes: Dashboard::class)
             // School branding on the sign-in page.
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('filament.auth.login-brand'), scopes: Login::class)
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('filament.auth.login-footer'), scopes: Login::class)

@@ -38,6 +38,8 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'valid_from' => 'date',
+            'valid_until' => 'date',
         ];
     }
 
@@ -56,11 +58,21 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
             return $this->canAccessFacultyPortal();
         }
 
-        return $this->is_active !== false && ($this->roles()->exists() || $this->permissions()->exists());
+        return $this->is_active !== false && $this->isWithinValidityPeriod()
+            && ($this->roles()->exists() || $this->permissions()->exists());
     }
 
     public function canAccessFacultyPortal(): bool
     {
-        return $this->is_active !== false && $this->hasRole('teacher');
+        return $this->is_active !== false && $this->isWithinValidityPeriod() && $this->hasRole('teacher');
+    }
+
+    private function isWithinValidityPeriod(): bool
+    {
+        $today = today();
+        $tooEarly = $this->valid_from?->gt($today);
+        $expired = $this->valid_until?->lt($today);
+
+        return (! $tooEarly && ! $expired) || $this->hasRole('super_admin');
     }
 }

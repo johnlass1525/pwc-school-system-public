@@ -5,9 +5,10 @@ namespace App\Modules\Accounting\Models;
 use App\Modules\Accounting\Enums\FeeBasis;
 use App\Modules\Accounting\Enums\FeeCategory;
 use App\Modules\Accounting\Enums\FeeChargeTo;
-use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Accounting\Policies\FeesPolicy;
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\Registrar\Enums\Department;
+use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Models\GradeLevel;
 use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\SchoolYear;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -52,6 +54,21 @@ class Fee extends Model implements AuditableContract
             'is_optional' => 'boolean',
             'pay_at_cashier' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(fn (Fee $fee) => $fee->assertSchoolYearsUnlocked());
+        static::deleting(fn (Fee $fee) => $fee->assertSchoolYearsUnlocked());
+        static::restoring(fn (Fee $fee) => $fee->assertSchoolYearsUnlocked());
+    }
+
+    private function assertSchoolYearsUnlocked(): void
+    {
+        $parameters = app(SystemParameters::class);
+        if ($parameters->feesLocked($this->school_year_id) || $parameters->feesLocked($this->getOriginal('school_year_id'))) {
+            throw ValidationException::withMessages(['school_year_id' => 'Fee definitions for this school year are locked in System Administration.']);
+        }
     }
 
     public function schoolYear(): BelongsTo

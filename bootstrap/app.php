@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Accounts\Http\Middleware\ApplySystemParameters;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(ApplySystemParameters::class);
         $middleware->redirectGuestsTo(fn (Request $request): string => match (true) {
             $request->routeIs('student-portal.*') => '/student/login',
             $request->is('faculty', 'faculty/*') => '/faculty/login',

@@ -17,6 +17,8 @@ use App\Modules\Accounting\Filament\Resources\Fees\FeeResource;
 use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
 use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResource;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
+use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
@@ -287,6 +289,10 @@ final class PageAccess
     public static function pages(): array
     {
         $pages = self::PAGES;
+
+        foreach (ParameterScreen::cases() as $screen) {
+            $pages[$screen->permissionKey()] = [$screen->label(), SystemAdministrationMenu::GROUP.' - Set Parameters', SetParameters::class, ['accounts.parameters']];
+        }
 
         foreach (PersonnelScreen::cases() as $screen) {
             $class = $screen === PersonnelScreen::BatchPrint ? PersonnelBatchPrint::class : PersonnelMaintenance::class;

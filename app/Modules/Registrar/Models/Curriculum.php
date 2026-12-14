@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\Registrar\Enums\ClassSchedule;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Policies\SetupPolicy;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -44,11 +46,21 @@ class Curriculum extends Model implements AuditableContract
     /** A strand or course curriculum takes its course's department. */
     protected static function booted(): void
     {
-        static::saving(function (Curriculum $curriculum) {
+        static::saving(function (Curriculum $curriculum): void {
+            $curriculum->assertUnlocked();
             if ($curriculum->program_id && ($curriculum->isDirty('program_id') || ! $curriculum->department)) {
                 $curriculum->department = Program::query()->withTrashed()->whereKey($curriculum->program_id)->value('department');
             }
         });
+        static::deleting(fn (Curriculum $curriculum) => $curriculum->assertUnlocked());
+        static::restoring(fn (Curriculum $curriculum) => $curriculum->assertUnlocked());
+    }
+
+    public function assertUnlocked(): void
+    {
+        if ($this->exists && app(SystemParameters::class)->curriculumLocked($this->getKey())) {
+            throw ValidationException::withMessages(['curriculum' => 'This curriculum is locked in System Administration.']);
+        }
     }
 
     public function program(): BelongsTo
