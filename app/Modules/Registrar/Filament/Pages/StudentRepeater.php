@@ -5,15 +5,22 @@ namespace App\Modules\Registrar\Filament\Pages;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
+use App\Modules\Registrar\Filament\Pages\Concerns\PrintsEnrollmentReport;
 use App\Modules\Registrar\Models\EnrollmentSubject;
+use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\StudentRepeats;
+use App\Support\Forms\YearSemesterPicker;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -25,10 +32,16 @@ class StudentRepeater extends Page implements HasTable
 {
     use InteractsWithTable;
     use PicksStudentEnrollment;
+    use PrintsEnrollmentReport {
+        getHeaderActions as printHeaderActions;
+    }
 
     protected static bool $shouldRegisterNavigation = false;
 
     protected static ?string $title = 'Student Repeater';
+
+    /** @var array<string, mixed> */
+    public ?array $report = [];
 
     public static function canAccess(): bool
     {
@@ -38,11 +51,12 @@ class StudentRepeater extends Page implements HasTable
     public function mount(): void
     {
         $this->form->fill($this->pickerDefaults());
+        $this->reportForm->fill(['term_id' => $this->enrollment()?->term_id]);
     }
 
     protected function pickerEnrollmentStatuses(): array
     {
-        return [EnrollmentStatus::Enrolled, EnrollmentStatus::Completed];
+        return StudentRepeats::ENROLLMENT_STATUSES;
     }
 
     public function form(Schema $schema): Schema
@@ -57,9 +71,68 @@ class StudentRepeater extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            EmbeddedSchema::make('form'),
-            EmbeddedTable::make()->visible(fn (): bool => $this->enrollment() !== null),
+            Tabs::make('Repeater')->activeTab(fn (): int => $this->enrollment() === null ? 1 : 2)->tabs([
+                Tab::make('Repeating students')->schema([
+                    EmbeddedSchema::make('reportForm'),
+                    View::make('registrar::reports.student-repeaters')->viewData(fn (): array => [
+                        'term' => $this->reportTerm(),
+                        'rows' => $this->reportRows(),
+                    ]),
+                ]),
+                Tab::make('Student details')->schema([
+                    EmbeddedSchema::make('form'),
+                    EmbeddedTable::make()->visible(fn (): bool => $this->enrollment() !== null),
+                ]),
+            ]),
         ]);
+    }
+
+    public function reportForm(Schema $schema): Schema
+    {
+        return $schema->statePath('report')->columns(['default' => 1, 'md' => 2])->components([
+            ...YearSemesterPicker::tap(YearSemesterPicker::make('term_id', YearSemesterPicker::terms()),
+                fn (Select $semester): Select => $semester->live()),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        [$print] = $this->printHeaderActions();
+
+        return [$print->label('Print repeating students')->visible(fn (): bool => $this->reportTerm() !== null)];
+    }
+
+    protected function printPayload(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        $term = $this->reportTerm();
+        abort_if($term === null, 422);
+
+        return [
+            'title' => 'Repeating Students',
+            'subtitle' => $term->name,
+            'columns' => ['Student ID', 'Student name', 'Course / strand', 'Year level', 'Repeated subjects'],
+            'rows' => array_map(fn (array $row): array => ['cells' => [
+                $row['student_no'], $row['student'], $row['course'] ?? '—', $row['level'], implode("\n", $row['subjects']),
+            ]], $this->reportRows()),
+        ];
+    }
+
+    private function reportTerm(): ?Term
+    {
+        $id = $this->report['term_id'] ?? null;
+        $year = $this->report[YearSemesterPicker::yearField('term_id')] ?? null;
+
+        return $id && $year ? $this->remember("report-term:{$id}:{$year}", fn (): ?Term => Term::query()
+            ->whereHas('schoolYear', fn ($query) => $query->where('name', $year))->find($id)) : null;
+    }
+
+    /** @return list<array{enrollment: int, student_no: string, student: string, course: ?string, level: string, subjects: list<string>}> */
+    private function reportRows(): array
+    {
+        $term = $this->reportTerm();
+
+        return $term ? $this->remember("repeating-students:{$term->id}", fn (): array => app(StudentRepeats::class)->repeatingStudents($term)) : [];
     }
 
     public function table(Table $table): Table
@@ -74,12 +147,8 @@ class StudentRepeater extends Page implements HasTable
                 TextColumn::make('previous_result')->label('Prior result')->badge()
                     ->state(fn (EnrollmentSubject $record) => $this->priorAttempt($record)?->remark)->placeholder('—'),
                 TextColumn::make('repeat_status')->label('Repeat status')->badge()->color('warning')
-                    ->state(fn (EnrollmentSubject $record): ?string => match (true) {
-                        $record->isDropped() => null,
-                        $record->repeat_reason !== null => 'Recorded repeat',
-                        app(StudentRepeats::class)->isRepeat($this->priorAttempt($record)) => 'Repeat from history',
-                        default => null,
-                    })->placeholder('—'),
+                    ->state(fn (EnrollmentSubject $record): ?string => app(StudentRepeats::class)->repeatStatus($record, $this->priorAttempt($record)))
+                    ->placeholder('—'),
                 TextColumn::make('repeat_reason')->label('Reason')->wrap()->placeholder('—'),
                 TextColumn::make('repeatMarker.name')->label('Recorded by')->placeholder('—')->toggleable(),
                 TextColumn::make('repeat_marked_at')->label('Recorded on')->dateTime()->toggleable(isToggledHiddenByDefault: true),

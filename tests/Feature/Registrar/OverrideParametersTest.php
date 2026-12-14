@@ -20,7 +20,9 @@ use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Registrar\Services\ChangeOfSubjectsService;
+use App\Modules\Registrar\Services\StudentRepeats;
 use App\Modules\Students\Models\Student;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 
 class OverrideParametersTest extends RegistrarTestCase
@@ -114,6 +116,67 @@ class OverrideParametersTest extends RegistrarTestCase
         $this->get($detail)->assertOk()->assertSee($detail);
         $this->get(MinimumSubjectCapacity::getUrl())->assertForbidden();
         $this->get(StudentRepeater::getUrl())->assertForbidden();
+    }
+
+    public function test_repeating_students_list_and_print_use_the_same_school_year_and_semester(): void
+    {
+        $this->actingAs($registrar = $this->userWithRole('super_admin'));
+        $section = $this->section($this->level('COL1'));
+        $subject = $this->subject('REPEAT 101');
+        $manualSubject = $this->subject('REPEAT 102');
+        $earlierYear = SchoolYear::query()->create(['name' => '2025-2026', 'starts_on' => '2025-06-16', 'ends_on' => '2026-04-30']);
+        $earlierFirst = $earlierYear->terms()->create(['type' => TermType::FirstSemester]);
+        $earlierSecond = $earlierYear->terms()->create(['type' => TermType::SecondSemester]);
+        $secondSem = $this->year->terms()->create(['type' => TermType::SecondSemester]);
+        $service = app(StudentRepeats::class);
+
+        $repeater = Student::factory()->create(['last_name' => 'TermRepeater']);
+        $this->enrollment($repeater, $earlierFirst, $section)->subjects()
+            ->create(['subject_id' => $subject->id, 'remark' => SubjectRemark::Failed]);
+        $current = $this->enrollment($repeater, $this->firstSem, $section);
+        $current->subjects()->create(['subject_id' => $subject->id]);
+        $manual = $current->subjects()->create(['subject_id' => $manualSubject->id]);
+        $service->record($current, $manual, $registrar, 'Repeat from previous school');
+        $current->update(['status' => EnrollmentStatus::Completed]);
+
+        $passed = Student::factory()->create(['last_name' => 'PassedLater']);
+        $this->enrollment($passed, $earlierFirst, $section)->subjects()
+            ->create(['subject_id' => $subject->id, 'remark' => SubjectRemark::Failed]);
+        $this->enrollment($passed, $earlierSecond, $section)->subjects()
+            ->create(['subject_id' => $subject->id, 'remark' => SubjectRemark::Passed]);
+        $this->enrollment($passed, $this->firstSem, $section)->subjects()->create(['subject_id' => $subject->id]);
+
+        $dropped = $this->enrollment(Student::factory()->create(['last_name' => 'DroppedRepeat']), $this->firstSem, $section);
+        $droppedLine = $dropped->subjects()->create(['subject_id' => $subject->id]);
+        $service->record($dropped, $droppedLine, $registrar, 'Repeating subject');
+        $droppedLine->update(['remark' => SubjectRemark::Dropped]);
+
+        $later = $this->enrollment(Student::factory()->create(['last_name' => 'SecondSemesterRepeat']), $secondSem, $section);
+        $service->record($later, $later->subjects()->create(['subject_id' => $subject->id]), $registrar, 'Repeating subject');
+        $older = $this->enrollment(Student::factory()->create(['last_name' => 'EarlierYearRepeat']), $earlierFirst, $section);
+        $service->record($older, $older->subjects()->create(['subject_id' => $manualSubject->id]), $registrar, 'Repeating subject');
+
+        $page = Livewire::test(StudentRepeater::class)
+            ->assertSee(['1 repeating student', 'TermRepeater', 'REPEAT 101', 'REPEAT 102'])
+            ->assertSee(StudentRepeater::getUrl(['enrollment' => $current->id]))
+            ->assertDontSee(['PassedLater', 'DroppedRepeat', 'SecondSemesterRepeat', 'EarlierYearRepeat'])
+            ->set('report.term_id', $secondSem->id)
+            ->assertSee('SecondSemesterRepeat')->assertDontSee('TermRepeater')
+            ->set('report.term_id_year', $earlierYear->name)
+            ->assertSee('Choose a school year and semester')
+            ->set('report.term_id', $earlierFirst->id)
+            ->assertSee('EarlierYearRepeat')->assertDontSee(['TermRepeater', 'SecondSemesterRepeat'])
+            ->callAction('print')->assertNotified('Printout ready');
+
+        $expressions = str_replace('\/', '/', collect($page->effects['xjs'])->pluck('expression')->implode("\n"));
+        $this->assertSame(1, preg_match('~enrollment-report/([a-f0-9-]{36})~i', $expressions, $matches), $expressions);
+        $token = $matches[1];
+        $payload = Cache::get("enrollment-print:{$token}");
+        $this->assertIsArray($payload);
+        $this->assertSame($earlierFirst->name, $payload['subtitle']);
+        $this->assertSame([$older->student->full_name], array_column(array_column($payload['rows'], 'cells'), 1));
+        $this->get(route('documents.enrollment-report', $token))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->actingAs($this->userWithRole('super_admin'))->get(route('documents.enrollment-report', $token))->assertNotFound();
     }
 
     private function subject(string $code): Subject

@@ -16,23 +16,88 @@ use Illuminate\Validation\ValidationException;
 
 class StudentRepeats
 {
+    public const ENROLLMENT_STATUSES = [EnrollmentStatus::Enrolled, EnrollmentStatus::Completed];
+
     /** @return Collection<int, EnrollmentSubject> Latest earlier attempt by subject ID */
     public function priorAttempts(Enrollment $enrollment): Collection
     {
-        $current = $this->termOrder($enrollment->term);
+        return $this->priorAttemptsByStudent([$enrollment->student_id], $this->earlierTermIds($enrollment->term))
+            ->get($enrollment->student_id, collect());
+    }
 
+    public function repeatStatus(EnrollmentSubject $subject, ?EnrollmentSubject $prior): ?string
+    {
+        return match (true) {
+            $subject->isDropped() => null,
+            $subject->repeat_reason !== null => 'Recorded repeat',
+            $this->isRepeat($prior) => 'Repeat from history',
+            default => null,
+        };
+    }
+
+    /** @return list<array{enrollment: int, student_no: string, student: string, course: ?string, level: string, subjects: list<string>}> */
+    public function repeatingStudents(Term $term): array
+    {
+        $earlierTerms = $this->earlierTermIds($term);
+        $rows = collect();
+
+        $term->enrollments()->whereIn('status', self::ENROLLMENT_STATUSES)
+            ->with(['student', 'program', 'gradeLevel', 'subjects.subject'])
+            ->chunkById(200, function (Collection $enrollments) use ($earlierTerms, $rows): void {
+                $history = $this->priorAttemptsByStudent($enrollments->pluck('student_id')->all(), $earlierTerms);
+
+                foreach ($enrollments as $enrollment) {
+                    $previous = $history->get($enrollment->student_id, collect());
+                    $repeats = $enrollment->subjects
+                        ->filter(fn (EnrollmentSubject $subject): bool => $this->repeatStatus($subject, $previous->get($subject->subject_id)) !== null)
+                        ->sortBy('subject.code');
+
+                    if ($repeats->isEmpty()) {
+                        continue;
+                    }
+
+                    $rows->push([
+                        'enrollment' => $enrollment->id,
+                        'student_no' => $enrollment->student->student_no,
+                        'student' => $enrollment->student->full_name,
+                        'course' => $enrollment->program?->code,
+                        'level' => ProspectusService::yearLabel($enrollment->gradeLevel),
+                        'subjects' => $repeats->map(fn (EnrollmentSubject $subject): string => "{$subject->subject->code} · {$subject->subject->name}")->values()->all(),
+                    ]);
+                }
+            });
+
+        return $rows->sortBy([['student', 'asc'], ['student_no', 'asc']])->values()->all();
+    }
+
+    /** @param  list<int>  $studentIds
+     * @param  list<int>  $termIds
+     * @return Collection<int, Collection<int, EnrollmentSubject>>
+     */
+    private function priorAttemptsByStudent(array $studentIds, array $termIds): Collection
+    {
         return EnrollmentSubject::query()->with('enrollment.term.schoolYear')
             ->whereHas('enrollment', fn (Builder $query): Builder => $query
-                ->where('student_id', $enrollment->student_id)->where('term_id', '!=', $enrollment->term_id))
+                ->whereIn('student_id', $studentIds)->whereIn('term_id', $termIds))
             ->get()
-            ->filter(function (EnrollmentSubject $attempt) use ($current): bool {
-                $past = $this->termOrder($attempt->enrollment->term);
+            ->groupBy(fn (EnrollmentSubject $attempt): int => $attempt->enrollment->student_id)
+            ->map(fn (Collection $attempts): Collection => $attempts
+                ->sortByDesc(fn (EnrollmentSubject $attempt): array => [...$this->termOrder($attempt->enrollment->term), $attempt->id])
+                ->unique('subject_id')->keyBy('subject_id'));
+    }
+
+    /** @return list<int> */
+    private function earlierTermIds(Term $term): array
+    {
+        $current = $this->termOrder($term);
+
+        return Term::query()->whereHas('schoolYear', fn (Builder $query): Builder => $query->where('starts_on', '<=', $current[0]))
+            ->get()->filter(function (Term $candidate) use ($current): bool {
+                $past = $this->termOrder($candidate);
 
                 return $past[0] < $current[0]
                     || ($past[0] === $current[0] && $past[1] > 0 && $current[1] > 0 && $past[1] < $current[1]);
-            })
-            ->sortByDesc(fn (EnrollmentSubject $attempt): array => [...$this->termOrder($attempt->enrollment->term), $attempt->id])
-            ->unique('subject_id')->keyBy('subject_id');
+            })->modelKeys();
     }
 
     public function isRepeat(?EnrollmentSubject $prior): bool
