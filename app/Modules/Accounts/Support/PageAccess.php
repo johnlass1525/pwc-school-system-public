@@ -22,7 +22,9 @@ use App\Modules\Accounting\Filament\Resources\JournalEntries\JournalEntryResourc
 use App\Modules\Accounting\Filament\Resources\Payments\PaymentResource;
 use App\Modules\Accounting\Filament\Resources\PaymentSchemes\PaymentSchemeResource;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
+use App\Modules\Accounts\Enums\ApplicationFixScreen;
 use App\Modules\Accounts\Enums\ParameterScreen;
+use App\Modules\Accounts\Filament\Pages\ApplicationFix;
 use App\Modules\Accounts\Filament\Pages\ParentAccounts;
 use App\Modules\Accounts\Filament\Pages\SetParameters;
 use App\Modules\Accounts\Filament\Pages\StudentPassword;
@@ -351,6 +353,10 @@ final class PageAccess
 
         foreach (ParameterScreen::cases() as $screen) {
             $pages[$screen->permissionKey()] = [$screen->label(), SystemAdministrationMenu::GROUP.' - Set Parameters', SetParameters::class, ['accounts.parameters']];
+        }
+
+        foreach (ApplicationFixScreen::cases() as $screen) {
+            $pages[$screen->permissionKey()] = [$screen->label(), SystemAdministrationMenu::GROUP.' - Application Fix', ApplicationFix::class, ['registrar.view']];
         }
 
         foreach (PersonnelScreen::cases() as $screen) {

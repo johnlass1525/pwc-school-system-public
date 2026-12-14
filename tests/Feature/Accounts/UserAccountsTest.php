@@ -204,7 +204,7 @@ class UserAccountsTest extends TestCase
 
         $sections = collect(iterator_to_array($sidebar->query($group.'/li[@data-sidebar-section]')))
             ->map->getAttribute('data-sidebar-section')->all();
-        $this->assertSame(['user-management', 'set-parameters', 'override-parameters'], $sections);
+        $this->assertSame(['user-management', 'set-parameters', 'override-parameters', 'application-fix'], $sections);
 
         $labels = [
             'user-management' => [
@@ -219,6 +219,9 @@ class UserAccountsTest extends TestCase
             'override-parameters' => [
                 'Room Capacity', 'Allow Pre-requisite Subject', 'Min. Subject Capacity', 'Student Load',
                 'Student Overload Detail', 'Student Repeater',
+            ],
+            'application-fix' => [
+                'Room Info Not Found', 'Check Class Program Error', 'Check Room Assignment Error',
             ],
         ];
 
