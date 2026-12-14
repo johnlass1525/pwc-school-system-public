@@ -13,8 +13,11 @@ use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\Employees\Pages\CreatePersonnelProfile;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\Grades\GradingSystem;
+use App\Modules\Registrar\Filament\Pages\MinimumSubjectCapacity;
 use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\MessageSystem;
+use App\Modules\Registrar\Filament\Pages\StudentOverloadDetail;
+use App\Modules\Registrar\Filament\Pages\StudentRepeater;
 use App\Modules\Registrar\Filament\Resources\Rooms\RoomResource;
 use App\Modules\Registrar\Filament\Resources\SchoolYears\SchoolYearResource;
 use App\Support\Filament\SidebarSection;
@@ -60,12 +63,17 @@ final class SystemAdministrationMenu
             self::section('Override Parameters', [
                 'Room Capacity' => RoomResource::canAccess() ? RoomResource::getUrl() : null,
                 'Allow Pre-requisite Subject' => AddSubjects::canAccess() ? AddSubjects::getUrl() : null,
-                'Min. Subject Capacity' => null,
+                'Min. Subject Capacity' => MinimumSubjectCapacity::canAccess() ? MinimumSubjectCapacity::getUrl() : null,
                 'Student Load' => OverrideStudentLoad::canAccess() ? OverrideStudentLoad::getUrl() : null,
-                'Student OverLoad Detail' => null,
-                'Student Repeater' => null,
+                'Student Overload Detail' => StudentOverloadDetail::canAccess() ? StudentOverloadDetail::getUrl() : null,
+                'Student Repeater' => StudentRepeater::canAccess() ? StudentRepeater::getUrl() : null,
             ]),
         ]));
+    }
+
+    public static function canAccessOverridePages(): bool
+    {
+        return MinimumSubjectCapacity::canAccess() || StudentOverloadDetail::canAccess() || StudentRepeater::canAccess();
     }
 
     /** @return array<string, ?string> */

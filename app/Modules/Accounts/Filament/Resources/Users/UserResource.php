@@ -52,7 +52,7 @@ class UserResource extends Resource
     public static function registerNavigationItems(): void
     {
         if (static::canAccess() || CreatePersonnelProfile::canAccess() || BiometricEnrollmentPage::canAccess()
-            || SystemColorScheme::canAccess() || SetParameters::canAccess()) {
+            || SystemColorScheme::canAccess() || SetParameters::canAccess() || SystemAdministrationMenu::canAccessOverridePages()) {
             Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
         }
     }

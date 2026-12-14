@@ -2,8 +2,11 @@
 
 namespace App\Modules\Registrar\Models;
 
+use App\Models\User;
+use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
 use App\Modules\Registrar\Enums\SubjectTerm;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +16,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 class EnrollmentSubject extends Model implements AuditableContract
 {
     use Auditable;
+
+    public const CLASS_SECTION = 'coalesce(enrollment_subjects.section_id, enrollments.section_id)';
 
     protected $fillable = [
         'enrollment_id', 'subject_id', 'section_id', 'term', 'part', 'final_grade', 'final_percentage', 'remark', 'prerequisite_override',
@@ -30,6 +35,7 @@ class EnrollmentSubject extends Model implements AuditableContract
             'hide_on_records' => 'boolean',
             'credit_earned' => 'decimal:1',
             'is_internship' => 'boolean',
+            'repeat_marked_at' => 'datetime',
         ];
     }
 
@@ -72,6 +78,20 @@ class EnrollmentSubject extends Model implements AuditableContract
     public function section(): BelongsTo
     {
         return $this->belongsTo(Section::class);
+    }
+
+    public function repeatMarker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'repeat_marked_by');
+    }
+
+    /** Current roster used for seat limits and minimum-size monitoring. */
+    public function scopeClassRoster(Builder $query): Builder
+    {
+        return $query->join('enrollments', 'enrollments.id', '=', 'enrollment_subjects.enrollment_id')
+            ->whereNull('enrollments.deleted_at')->where('enrollments.status', EnrollmentStatus::Enrolled)
+            ->where(fn (Builder $rows): Builder => $rows->whereNull('enrollment_subjects.remark')
+                ->orWhereNotIn('enrollment_subjects.remark', SubjectRemark::dropped()));
     }
 
     /** The section whose class schedule applies: this subject's own, else the enrollment's. */

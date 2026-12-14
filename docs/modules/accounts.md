@@ -47,7 +47,7 @@ The **Module access** section of the account form groups assignable pages by men
 - **User Account Validity** sets optional inclusive dates for staff sign-ins. This page manages other staff accounts. Super admins use the existing account activation controls.
 - **System Setting** edits official school contact details, DepEd school ID, and default document signatories. **Other System Setting** edits the default paper size and contact hours per unit. **Set Enrollment-advising Rules** controls block section and class schedule requirements for Senior High and College.
 - **Manage Module/Submodule Links** changes which modules and dropdowns appear in the Administration sidebar. Account page permissions still govern access. The Set Parameters controls remain reachable to authorized administrators.
-- **Override Parameters** links to room capacity, prerequisite exceptions, and student load. Each shortcut uses its destination's page permissions.
+- **Override Parameters** links to room capacity, prerequisite exceptions, and student load. **Min. Subject Capacity** sets a planning minimum for scheduled classes. **Student Overload Detail** shows load approval history. **Student Repeater** identifies retakes and records manual repeat designations. Each page uses its own access permission in Module access.
 - Account form: username, full name, email, HR employee record, active toggle (edit), password + confirm (create), roles with what each role can do.
 
 ## Also

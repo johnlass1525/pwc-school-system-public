@@ -38,7 +38,13 @@ trait PicksStudentEnrollment
 
     private function latestEnrollmentId(int $studentId): ?int
     {
-        return Enrollment::query()->where('student_id', $studentId)->where('status', EnrollmentStatus::Enrolled)->latest('id')->value('id');
+        return Enrollment::query()->where('student_id', $studentId)->whereIn('status', $this->pickerEnrollmentStatuses())->latest('id')->value('id');
+    }
+
+    /** @return list<EnrollmentStatus> */
+    protected function pickerEnrollmentStatuses(): array
+    {
+        return [EnrollmentStatus::Enrolled];
     }
 
     /** Per-request cache (private properties are not kept between Livewire requests). */
@@ -99,7 +105,7 @@ trait PicksStudentEnrollment
     {
         return YearSemesterPicker::enrollments(fn () => Enrollment::query()->with('term.schoolYear')
             ->where('student_id', $this->data['student_id'] ?? 0)
-            ->where('status', EnrollmentStatus::Enrolled)
+            ->whereIn('status', $this->pickerEnrollmentStatuses())
             ->get());
     }
 

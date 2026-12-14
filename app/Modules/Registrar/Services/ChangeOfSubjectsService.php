@@ -214,12 +214,9 @@ class ChangeOfSubjectsService
      */
     public function classSize(int $termId, int $sectionId, int $subjectId): int
     {
-        return EnrollmentSubject::query()
-            ->where('subject_id', $subjectId)
-            ->where(fn ($q) => $q->whereNull('remark')->orWhereNotIn('remark', SubjectRemark::dropped()))
-            ->whereHas('enrollment', fn ($q) => $q->where('term_id', $termId)->where('status', EnrollmentStatus::Enrolled))
-            ->where(fn ($q) => $q->where('section_id', $sectionId)
-                ->orWhere(fn ($q) => $q->whereNull('section_id')->whereHas('enrollment', fn ($e) => $e->where('section_id', $sectionId))))
+        return EnrollmentSubject::query()->classRoster()
+            ->where('enrollment_subjects.subject_id', $subjectId)->where('enrollments.term_id', $termId)
+            ->whereRaw(EnrollmentSubject::CLASS_SECTION.' = ?', [$sectionId])
             ->count();
     }
 

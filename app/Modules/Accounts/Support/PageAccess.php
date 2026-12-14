@@ -85,7 +85,10 @@ use App\Modules\Registrar\Filament\Pages\Graduates\GraduatesManagement;
 use App\Modules\Registrar\Filament\Pages\Graduates\SearchGraduateRecords;
 use App\Modules\Registrar\Filament\Pages\OldStudentData\OldStudentDataManagement;
 use App\Modules\Registrar\Filament\Pages\OldStudentData\OldStudentGradeEncoding;
+use App\Modules\Registrar\Filament\Pages\MinimumSubjectCapacity;
 use App\Modules\Registrar\Filament\Pages\OverrideStudentLoad;
+use App\Modules\Registrar\Filament\Pages\StudentOverloadDetail;
+use App\Modules\Registrar\Filament\Pages\StudentRepeater;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\CandidatesRecords;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\CandidatesTranscripts;
 use App\Modules\Registrar\Filament\Pages\RegistrarReports\ChedEnrolmentBilling;
@@ -283,6 +286,9 @@ final class PageAccess
         'accounts.personnel_profile' => ['Profile', SystemAdministrationMenu::GROUP, CreatePersonnelProfile::class, ['hr.view', 'hr.manage']],
         'hr.fingerprint_bypass' => ['Fingerprint Bypass', SystemAdministrationMenu::GROUP, BiometricEnrollmentPage::class, ['hr.view', 'hr.manage']],
         'accounts.branding' => ['Set System Color Scheme', SystemAdministrationMenu::GROUP, SystemColorScheme::class, ['accounts.branding']],
+        'accounts.override.minimum_subject_capacity' => ['Min. Subject Capacity', SystemAdministrationMenu::GROUP.' - Override Parameters', MinimumSubjectCapacity::class, ['registrar.view', 'registrar.setup']],
+        'accounts.override.student_overload_detail' => ['Student Overload Detail', SystemAdministrationMenu::GROUP.' - Override Parameters', StudentOverloadDetail::class, ['registrar.view']],
+        'accounts.override.student_repeater' => ['Student Repeater', SystemAdministrationMenu::GROUP.' - Override Parameters', StudentRepeater::class, ['registrar.view', 'registrar.enroll']],
     ];
 
     /** @return array<string, array{string, string, class-string, list<string>}> */

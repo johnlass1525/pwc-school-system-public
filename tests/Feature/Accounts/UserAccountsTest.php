@@ -217,7 +217,7 @@ class UserAccountsTest extends TestCase
             ],
             'override-parameters' => [
                 'Room Capacity', 'Allow Pre-requisite Subject', 'Min. Subject Capacity', 'Student Load',
-                'Student OverLoad Detail', 'Student Repeater',
+                'Student Overload Detail', 'Student Repeater',
             ],
         ];
 
@@ -228,6 +228,8 @@ class UserAccountsTest extends TestCase
 
         $parameters = $sidebar->query($group.'/li[@data-sidebar-section="set-parameters"]/details/ul')->item(0);
         $this->assertSame(13, $sidebar->query('./li/a', $parameters)->length);
+        $overrides = $sidebar->query($group.'/li[@data-sidebar-section="override-parameters"]/details/ul')->item(0);
+        $this->assertSame(6, $sidebar->query('./li/a', $overrides)->length);
 
         $userManagement = $sidebar->query($group.'/li[@data-sidebar-section="user-management"]/details[@open]')->item(0);
         $this->assertNotNull($userManagement);
