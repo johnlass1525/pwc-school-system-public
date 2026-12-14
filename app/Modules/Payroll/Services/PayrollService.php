@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Semi-monthly payroll (docs/modules/payroll.md): generate a run for a month and cut-off, recompute it while it is a
- * draft, adjust an employee's pay with one-off items, post it to the books, or reopen it.
+ * Semi-monthly payroll (docs/modules/payroll.md): generate a run for a month and cut-off, or the 13th month pay of a
+ * year; recompute it while it is a draft, adjust an employee's pay with one-off items, post it to the books, or
+ * reopen it.
  */
 class PayrollService
 {
@@ -52,7 +53,7 @@ class PayrollService
         if (! in_array($cutoff, [1, 2], true) || $month < 1 || $month > 12) {
             throw ValidationException::withMessages(['cutoff' => 'Choose the month and the 1st or 2nd cut-off.']);
         }
-        if (PayrollRun::query()->where(['period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff])->exists()) {
+        if (PayrollRun::query()->where(['type' => 'regular', 'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff])->exists()) {
             throw ValidationException::withMessages(['cutoff' => 'There is already a payroll for that cut-off; open it to recompute.']);
         }
         $period = self::period($year, $month, $cutoff);
@@ -64,6 +65,34 @@ class PayrollService
                 'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
             ]);
             $this->compute($run);
+
+            return $run;
+        });
+    }
+
+    /**
+     * 13th month pay of a year (PD 851): 1/12 of the basic salary each employee earned in the calendar year, paid on
+     * or before December 24.
+     *
+     * @throws ValidationException
+     */
+    public function generateThirteenthMonth(int $year, ?string $payDate = null, ?User $by = null): PayrollRun
+    {
+        if (PayrollRun::query()->where(['type' => 'thirteenth_month', 'period_year' => $year])->exists()) {
+            throw ValidationException::withMessages(['year' => "There is already a 13th month payroll for {$year}; open it to recompute."]);
+        }
+        $payDate = Carbon::parse($payDate ?: "{$year}-12-24")->startOfDay();
+        if ($payDate->year !== $year && $payDate->year !== $year + 1) {
+            throw ValidationException::withMessages(['pay_date' => 'Choose a pay date in that year.']);
+        }
+
+        return DB::transaction(function () use ($year, $payDate, $by) {
+            $run = PayrollRun::query()->create([
+                'type' => 'thirteenth_month', 'period_year' => $year, 'period_month' => 12, 'cutoff' => 0,
+                'period_from' => Carbon::create($year, 1, 1), 'period_to' => Carbon::create($year, 12, 31), 'pay_date' => $payDate,
+                'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
+            ]);
+            $this->computeThirteenthMonth($run);
 
             return $run;
         });
@@ -118,6 +147,7 @@ class PayrollService
 
         return DB::transaction(function () use ($run, $lines, $by) {
             $sum = fn (string $column) => round((float) $lines->sum($column), 2);
+            $payExpense = $run->isThirteenthMonth() ? 'thirteenth_month_expense' : 'salaries_expense';
             $governmentEr = round($sum('sss_er') + $sum('sss_ec') + $sum('philhealth_er') + $sum('pagibig_er'), 2);
             $er = round($governmentEr + $sum('peraa_er'), 2);
             $contributions = round($sum('sss_ee') + $sum('philhealth_ee') + $sum('pagibig_ee') + $governmentEr, 2);
@@ -129,7 +159,7 @@ class PayrollService
                 'source_id' => $run->id,
                 'reference' => 'PAYROLL-'.$run->id,
             ], [
-                ['chart_account_id' => $this->books->account('salaries_expense'), 'debit' => $sum('gross')],
+                ['chart_account_id' => $this->books->account($payExpense), 'debit' => $sum('gross')],
                 ['chart_account_id' => $this->books->account('contributions_expense'), 'debit' => $er],
                 ['chart_account_id' => $this->books->account('contributions_payable'), 'credit' => $contributions],
                 ['chart_account_id' => $this->books->account('peraa_payable'), 'credit' => round($sum('peraa_ee') + $sum('peraa_er'), 2)],
@@ -182,6 +212,11 @@ class PayrollService
     /** (Re)computes the lines of a run: every employee employed in the period with a contract, or only one. */
     private function compute(PayrollRun $run, ?int $onlyEmployeeId = null): void
     {
+        if ($run->isThirteenthMonth()) {
+            $this->computeThirteenthMonth($run, $onlyEmployeeId);
+
+            return;
+        }
         $from = $run->period_from->copy();
         $to = $run->period_to->copy();
         $employees = $this->dtr->employees($onlyEmployeeId ? ['employee_id' => $onlyEmployeeId] : [], $from, $to)->get();
@@ -319,6 +354,116 @@ class PayrollService
         ];
     }
 
+    /**
+     * 13th month lines: for each cut-off of the year, the basic pay earned (basic less late, undertime, absences and
+     * leave without pay) from regular payroll; cut-offs with no payroll yet (before the system, or still to come in
+     * December) are projected at half the monthly rate for monthly-paid employees, prorated by days employed. Not
+     * subject to contributions; tax-exempt up to `thirteenth_month_exempt`, the excess taxed at the employee's
+     * semi-monthly bracket.
+     */
+    private function computeThirteenthMonth(PayrollRun $run, ?int $onlyEmployeeId = null): void
+    {
+        $year = $run->period_year;
+        $from = $run->period_from->copy();
+        $to = $run->period_to->copy();
+        $employees = $this->dtr->employees($onlyEmployeeId ? ['employee_id' => $onlyEmployeeId] : [], $from, $to)->get();
+        $contracts = EmploymentContract::query()->whereIn('employee_id', $employees->modelKeys())
+            ->whereDate('starts_on', '<=', $to)
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $from))
+            ->orderBy('starts_on')->orderBy('id')->get()->groupBy('employee_id');
+        $regular = PayrollLine::query()->whereIn('employee_id', $employees->modelKeys())
+            ->whereHas('run', fn ($q) => $q->where(['type' => 'regular', 'period_year' => $year]))
+            ->with('run')->get()->groupBy('employee_id');
+        $existing = $run->lines()->get()->keyBy('employee_id');
+        $contributions = $this->contributions->on($to);
+        $exempt = (float) $contributions->general()['thirteenth_month_exempt'];
+        $kept = [];
+
+        foreach ($employees as $employee) {
+            $own = $contracts->get($employee->id, collect());
+            if ($own->isEmpty()) {
+                continue;
+            }
+            $lines = $regular->get($employee->id, collect())->keyBy(fn (PayrollLine $l) => $l->run->period_month.'-'.$l->run->cutoff);
+            $months = [];
+            $fromPayroll = $projected = 0.0;
+            $projectedCutoffs = 0;
+            foreach (range(1, 12) as $month) {
+                $months[$month] = 0.0;
+                foreach ([1, 2] as $cutoff) {
+                    if ($line = $lines->get("{$month}-{$cutoff}")) {
+                        $earned = max(0, (float) $line->basic - (float) $line->absence_deduction);
+                        $fromPayroll += $earned;
+                    } else {
+                        $earned = $this->projectedBasic($employee, $own, self::period($year, $month, $cutoff));
+                        $projected += $earned;
+                        $projectedCutoffs += $earned > 0 ? 1 : 0;
+                    }
+                    $months[$month] += $earned;
+                }
+                $months[$month] = round($months[$month], 2);
+            }
+            $basicEarned = round($fromPayroll + $projected, 2);
+            $amount = round($basicEarned / 12, 2);
+            $adjustments = $existing->get($employee->id)?->adjustments ?? [];
+            $earnings = collect($adjustments)->where('kind', 'earning')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount'], 'taxable' => (bool) ($i['taxable'] ?? true)])->values();
+            $otherDeductions = collect($adjustments)->where('kind', 'deduction')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount']])->values();
+            if ($amount <= 0 && $earnings->isEmpty()) {
+                continue;
+            }
+
+            $gross = round($amount + $earnings->sum('amount'), 2);
+            $taxable = round(max(0, $amount - $exempt) + $earnings->where('taxable', true)->sum('amount'), 2);
+            $regularTaxable = (float) ($lines->sortBy(fn (PayrollLine $l) => $l->run->period_month * 10 + $l->run->cutoff)->last()?->details['taxable'] ?? 0);
+            $tax = $taxable > 0 ? round($contributions->withholdingTax($regularTaxable + $taxable) - $contributions->withholdingTax($regularTaxable), 2) : 0.0;
+            $other = round((float) $otherDeductions->sum('amount'), 2);
+            $contract = $own->last();
+
+            PayrollLine::query()->updateOrCreate(['payroll_run_id' => $run->id, 'employee_id' => $employee->id], [
+                'pay_basis' => $contract->pay_basis->value, 'rate' => (float) $contract->rate,
+                'basic' => $amount, 'absence_deduction' => 0, 'earnings' => round((float) $earnings->sum('amount'), 2), 'gross' => $gross,
+                'sss_ee' => 0, 'sss_er' => 0, 'sss_ec' => 0, 'philhealth_ee' => 0, 'philhealth_er' => 0, 'pagibig_ee' => 0, 'pagibig_er' => 0,
+                'peraa_ee' => 0, 'peraa_er' => 0,
+                'withholding_tax' => $tax, 'other_deductions' => $other, 'net' => round($gross - $tax - $other, 2),
+                'details' => [
+                    'thirteenth_month' => [
+                        'basic_earned' => $basicEarned, 'from_payroll' => round($fromPayroll, 2), 'projected' => round($projected, 2),
+                        'payroll_cutoffs' => $lines->count(), 'projected_cutoffs' => $projectedCutoffs, 'months' => $months, 'exempt' => $exempt,
+                    ],
+                    'earnings' => $earnings->all(),
+                    'deductions' => $otherDeductions->all(),
+                    'taxable' => $taxable,
+                ],
+                'adjustments' => $adjustments,
+            ]);
+            $kept[] = $employee->id;
+        }
+        if (! $onlyEmployeeId) {
+            $run->lines()->whereNotIn('employee_id', $kept)->delete();
+        }
+    }
+
+    /**
+     * Basic pay a monthly-paid employee would earn in a cut-off with no payroll: half the monthly rate of the contract
+     * in effect, prorated by working days employed. Daily and hourly pay can't be projected (0).
+     *
+     * @param  Collection<int, EmploymentContract>  $contracts
+     * @param  array{from: Carbon, to: Carbon, pay_date: Carbon}  $period
+     */
+    private function projectedBasic(Employee $employee, Collection $contracts, array $period): float
+    {
+        $contract = $contracts->filter(fn (EmploymentContract $c) => $c->starts_on->lte($period['to']) && ($c->ends_on === null || $c->ends_on->gte($period['from'])))->last();
+        if (! $contract || $contract->pay_basis !== PayBasis::Monthly) {
+            return 0.0;
+        }
+        $workdays = $this->leave->countDays($period['from'], $period['to']);
+        $employed = collect(CarbonPeriod::create($period['from'], $period['to']))
+            ->filter(fn (Carbon $d) => $employee->employedOn($d) && $contract->starts_on->lte($d) && ($contract->ends_on === null || $contract->ends_on->gte($d))
+                && $this->leave->countDays($d, $d) > 0)->count();
+
+        return round((float) $contract->rate / 2 * ($workdays > 0 ? min(1, $employed / $workdays) : 1), 2);
+    }
+
     /** @return array{0: float, 1: float} paid and unpaid approved leave days (working days) within the period */
     private function leaveDays(Collection $leave, Carbon $from, Carbon $to): array
     {
@@ -336,7 +481,7 @@ class PayrollService
     private function firstCutoffBasic(PayrollRun $run, Employee $employee): float
     {
         return (float) PayrollLine::query()->where('employee_id', $employee->id)
-            ->whereHas('run', fn ($q) => $q->where(['period_year' => $run->period_year, 'period_month' => $run->period_month, 'cutoff' => 1]))
+            ->whereHas('run', fn ($q) => $q->where(['type' => 'regular', 'period_year' => $run->period_year, 'period_month' => $run->period_month, 'cutoff' => 1]))
             ->value('basic');
     }
 }

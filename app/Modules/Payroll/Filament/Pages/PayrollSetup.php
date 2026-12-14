@@ -143,6 +143,7 @@ class PayrollSetup extends Page
                         $money('contributions_min_compensation', 'No contributions below monthly pay of'),
                         TextInput::make('working_days_per_year')->label('Working days per year')->numeric()->required()->helperText('Daily rate = monthly x 12 / this.'),
                         TextInput::make('hours_per_day')->label('Hours per day')->numeric()->required(),
+                        $money('thirteenth_month_exempt', 'Tax-exempt 13th month pay and benefits (a year)'),
                     ]),
                 ], 'How payroll applies the tables.'),
             ]),

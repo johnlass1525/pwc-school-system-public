@@ -53,14 +53,18 @@ class LinesRelationManager extends RelationManager
                 TextColumn::make('employee.employee_no')->label('Emp. no.'),
                 TextColumn::make('employee.full_name')->label('Employee')
                     ->description(fn (PayrollLine $l) => ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2)),
-                $money('basic', 'Basic'),
-                $money('absence_deduction', 'Late / absences'),
+                $money('basic', 'Basic')->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
+                    ->description(fn (PayrollLine $l) => $this->run()->isThirteenthMonth()
+                        ? '1/12 of ₱'.number_format((float) ($l->details['thirteenth_month']['basic_earned'] ?? 0), 2)
+                            .(($l->details['thirteenth_month']['projected'] ?? 0) > 0 ? ' (₱'.number_format((float) $l->details['thirteenth_month']['projected'], 2).' projected)' : '')
+                        : null),
+                $money('absence_deduction', 'Late / absences')->visible(fn () => ! $this->run()->isThirteenthMonth()),
                 $money('earnings', 'Allowances'),
                 $money('gross', 'Gross'),
-                $money('sss_ee', 'SSS'),
-                $money('philhealth_ee', 'PhilHealth'),
-                $money('pagibig_ee', 'Pag-IBIG'),
-                $money('peraa_ee', 'PERAA')->toggleable(),
+                $money('sss_ee', 'SSS')->visible(fn () => ! $this->run()->isThirteenthMonth()),
+                $money('philhealth_ee', 'PhilHealth')->visible(fn () => ! $this->run()->isThirteenthMonth()),
+                $money('pagibig_ee', 'Pag-IBIG')->visible(fn () => ! $this->run()->isThirteenthMonth()),
+                $money('peraa_ee', 'PERAA')->toggleable()->visible(fn () => ! $this->run()->isThirteenthMonth()),
                 $money('withholding_tax', 'Tax'),
                 $money('other_deductions', 'Other ded.'),
                 $money('net', 'Net pay')->weight('bold')->color(fn ($state) => (float) $state < 0 ? 'danger' : null),

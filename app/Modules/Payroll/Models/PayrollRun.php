@@ -12,12 +12,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-/** A semi-monthly payroll: one per month and cut-off (1st: 1st-15th, 2nd: 16th-end). Draft until posted. */
+/**
+ * A payroll: regular (semi-monthly, one per month and cut-off: 1st 1st-15th, 2nd 16th-end) or 13th month pay (one a
+ * year, cut-off 0, the whole year). Draft until posted.
+ */
 class PayrollRun extends Model implements AuditableContract
 {
     use Auditable, SoftDeletes;
 
-    protected $fillable = ['period_year', 'period_month', 'cutoff', 'period_from', 'period_to', 'pay_date', 'status', 'remarks',
+    public const TYPES = ['regular' => 'Regular', 'thirteenth_month' => '13th month pay'];
+
+    protected $attributes = ['type' => 'regular'];
+
+    protected $fillable = ['type', 'period_year', 'period_month', 'cutoff', 'period_from', 'period_to', 'pay_date', 'status', 'remarks',
         'generated_by', 'posted_at', 'posted_by', 'journal_entry_id'];
 
     protected function casts(): array
@@ -43,15 +50,20 @@ class PayrollRun extends Model implements AuditableContract
         return $this->belongsTo(User::class, 'posted_by');
     }
 
+    public function isThirteenthMonth(): bool
+    {
+        return $this->type === 'thirteenth_month';
+    }
+
     public function isPosted(): bool
     {
         return $this->status === 'posted';
     }
 
-    /** "December 2026, 2nd cut-off (Dec 16-31)" */
+    /** "December 2026, 2nd cut-off (Dec 16-31)" or "13th month pay 2026" */
     protected function label(): Attribute
     {
-        return Attribute::get(fn () => $this->period_from?->format('F Y').', '.($this->cutoff === 1 ? '1st' : '2nd').' cut-off ('
+        return Attribute::get(fn () => $this->isThirteenthMonth() ? "13th month pay {$this->period_year}" : $this->period_from?->format('F Y').', '.($this->cutoff === 1 ? '1st' : '2nd').' cut-off ('
             .$this->period_from?->format('M j').'-'.$this->period_to?->format('j').')');
     }
 }

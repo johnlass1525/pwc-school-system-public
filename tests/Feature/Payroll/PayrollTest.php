@@ -233,6 +233,49 @@ class PayrollTest extends HrTestCase
         $this->get(route('payroll-documents.remittance', ['type' => 'peraa', 'year' => 2026, 'month' => 12]))->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_thirteenth_month_pay(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $carla = $this->hire(['last_name' => 'Cruz', 'first_name' => 'Carla', 'date_hired' => '2026-10-01'], ['rate' => 24000]);
+        $service = app(PayrollService::class);
+        $service->generate(2026, 12, 1);
+        $service->generate(2026, 12, 2);
+
+        Livewire::test(ListPayrollRuns::class)
+            ->callAction('thirteenth_month', data: ['year' => 2026, 'pay_date' => '2026-12-18'])->assertHasNoActionErrors();
+        $run = PayrollRun::query()->where('type', 'thirteenth_month')->sole();
+        $this->assertSame(['13th month pay 2026', '2026-12-18'], [$run->label, $run->pay_date->toDateString()]);
+
+        // Ana: 22 cut-offs projected at 12,500, December's from payroll (less 1,221.27 late and leave without pay).
+        $ana = $run->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([24898.23, 0, 0, 0, 24898.23], [$ana->basic, $ana->sss_ee, $ana->philhealth_ee, $ana->withholding_tax, $ana->net]);
+        $this->assertEquals([298778.73, 23778.73, 275000.0, 2, 22], array_values(array_intersect_key($ana->details['thirteenth_month'],
+            array_flip(['basic_earned', 'from_payroll', 'projected', 'payroll_cutoffs', 'projected_cutoffs']))));
+        // Carla, hired in October: 6 cut-offs of 12,000. Ben, hourly: only the pay he earned (4 hours in December).
+        $this->assertEquals(6000, (float) $run->lines()->where('employee_id', $carla->id)->value('basic'));
+        $this->assertEquals(116.67, (float) $run->lines()->where('employee_id', $this->ben->id)->value('basic'));
+        $this->expectValidation(fn () => $service->generateThirteenthMonth(2026), 'already a 13th month payroll for 2026');
+
+        // Above the tax-exempt limit, the excess is taxed at the employee's bracket.
+        app(PayrollRateService::class)->save('general', '2026-01-01', [...app(PayrollRateService::class)->get('general'), 'thirteenth_month_exempt' => 20000]);
+        $service = app(PayrollService::class); // a new request: rates are read once per request
+        $service->recompute($run);
+        $ana->refresh();
+        $this->assertEquals([4898.23, 734.73, 24163.5], [$ana->details['taxable'], (float) $ana->withholding_tax, (float) $ana->net]);
+
+        $this->get(PayrollRunResource::getUrl('view', ['record' => $run]))->assertOk()->assertSee('13th month pay (PD 851)');
+        Livewire::test(LinesRelationManager::class, ['ownerRecord' => $run, 'pageClass' => ViewPayrollRun::class])
+            ->assertSee('24,898.23')->assertSee('1/12 of ₱298,778.73');
+        $this->get(route('payroll-documents.payslip', $ana))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Posted to Employee Benefits.
+        $service->post($run, $this->userWithRole('accountant'));
+        $entry = JournalEntry::query()->with('lines')->where('source_type', 'payroll_run')->where('source_id', $run->id)->sole();
+        $benefits = ChartAccount::query()->where('system_key', 'thirteenth_month_expense')->sole();
+        $this->assertEquals(round((float) $run->lines()->sum('gross'), 2), (float) $entry->lines->firstWhere('chart_account_id', $benefits->id)->debit);
+        $this->assertEquals(round($entry->lines->sum('debit'), 2), round($entry->lines->sum('credit'), 2));
+    }
+
     private function expectValidation(callable $call, string $message): void
     {
         try {

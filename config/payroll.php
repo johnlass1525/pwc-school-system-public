@@ -20,6 +20,9 @@ return [
     // few hours; their contributions would exceed their pay.
     'contributions_min_compensation' => 4750,
 
+    // 13th month pay and other benefits are tax-exempt up to this a year (TRAIN); the excess is taxable.
+    'thirteenth_month_exempt' => 90000,
+
     // SSS (2025): monthly salary credit in 500 steps.
     'sss' => [
         'msc_min' => 5000,

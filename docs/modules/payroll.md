@@ -8,8 +8,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **payroll_pay_items**: recurring allowances and deductions per employee: kind (earning / deduction), name, amount
   per cut-off `decimal(12,2)`, taxable (earnings), cut-off (both / 1st / 2nd), effective from / to, remarks. Audited,
   soft deletes. Loans and salary deductions are deductions here.
-- **payroll_runs**: one per month and cut-off: period from / to, pay date, status (draft / posted), posted by / at,
-  journal entry. Audited, soft deletes (drafts only).
+- **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
+  Dec 31): period from / to, pay date, status (draft / posted), posted by / at, journal entry. Audited, soft deletes
+  (drafts only).
 - **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
@@ -54,10 +55,22 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   (`ContributionService::on()`), else `config/payroll.php`. Saving makes a new version from a date (replacing one
   starting that same day), so earlier payroll keeps its rates; a date covered by posted payroll is refused, and so
   is removing a version posted payroll used. General settings (contributions on, minimum pay for contributions,
-  working days per year, hours per day) are versioned the same way.
+  working days per year, hours per day, tax-exempt 13th month pay) are versioned the same way.
+- **13th month pay** (PD 851; added 2026-12-14): a run per year, pay date chosen (default December 24, the legal
+  deadline). Each employee with a contract in the year gets 1/12 of the basic salary earned in the calendar year:
+  for each cut-off with regular payroll, basic less the absence deduction (late, undertime, AWOL, leave without pay);
+  for each cut-off with none (before the system was used, or December's 2nd cut-off not yet run), monthly-paid
+  employees are projected at half the monthly rate of the contract then, prorated by working days employed (daily and
+  hourly pay can't be projected). Recompute after the remaining payroll; Adjust for corrections (e.g. a past absence).
+  No SSS, PhilHealth, Pag-IBIG or PERAA. Tax-exempt up to `thirteenth_month_exempt` (90,000, TRAIN; other benefits
+  aren't tracked, so lower it or adjust if the employee had some); the excess, plus taxable one-off earnings, is taxed
+  at the employee's bracket: tax(latest regular cut-off's taxable pay + excess) - tax(that taxable pay). Posting:
+  Dr Employee Benefits (5020, `thirteenth_month_expense`) instead of Salaries and Wages; the rest as regular payroll.
 
 ## Screens (sidebar group Payroll)
-- **Payroll Runs**: list of runs; **New payroll** (month, year, cut-off) computes every employee. A run shows the
+- **Payroll Runs**: list of runs (filter by type); **New payroll** (month, year, cut-off) computes every employee;
+  **13th month pay** (year, pay date) computes the year's 13th month (register shows 1/12 of the basic earned and
+  the projected part; payslip shows payroll and projected cut-offs). A run shows the
   register (each employee's basic, deductions, gross, contributions, tax, net) with **Adjust** (one-off items) and
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.

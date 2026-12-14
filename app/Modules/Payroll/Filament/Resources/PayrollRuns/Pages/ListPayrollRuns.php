@@ -5,6 +5,7 @@ namespace App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Services\PayrollService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -42,6 +43,28 @@ class ListPayrollRuns extends ListRecords
                         $action->halt();
                     }
                     Notification::make()->success()->title('Payroll computed')->body($run->lines()->count().' employees.')->send();
+                    $this->redirect(PayrollRunResource::getUrl('view', ['record' => $run]));
+                }),
+            Action::make('thirteenth_month')
+                ->label('13th month pay')
+                ->icon(Heroicon::OutlinedGift)
+                ->color('gray')
+                ->visible(fn () => PayrollRunResource::canManage())
+                ->modalDescription('1/12 of the basic salary each employee earned in the year (less late, undertime, absences and leave without pay), from the year\'s payroll. Cut-offs with no payroll yet are projected at the monthly rate for monthly-paid employees. Due on or before December 24; no SSS, PhilHealth or Pag-IBIG; tax-exempt up to the limit in Payroll Setup.')
+                ->schema([
+                    Grid::make(2)->schema([
+                        TextInput::make('year')->required()->numeric()->minValue(2000)->maxValue(2100)->default(now()->year)->live(onBlur: true),
+                        DatePicker::make('pay_date')->label('Pay date')->required()->default(now()->year.'-12-24'),
+                    ]),
+                ])
+                ->action(function (array $data, Action $action) {
+                    try {
+                        $run = app(PayrollService::class)->generateThirteenthMonth((int) $data['year'], $data['pay_date'], auth()->user());
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title('Not created')->body(collect($e->errors())->flatten()->first())->send();
+                        $action->halt();
+                    }
+                    Notification::make()->success()->title('13th month pay computed')->body($run->lines()->count().' employees.')->send();
                     $this->redirect(PayrollRunResource::getUrl('view', ['record' => $run]));
                 }),
         ];

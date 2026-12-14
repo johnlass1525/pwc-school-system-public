@@ -134,6 +134,7 @@ class PayrollRateService
                 'contributions_min_compensation' => $amount('contributions_min_compensation', 'minimum monthly pay for contributions'),
                 'working_days_per_year' => $amount('working_days_per_year', 'working days per year', 1),
                 'hours_per_day' => $amount('hours_per_day', 'hours per day', 1),
+                'thirteenth_month_exempt' => $amount('thirteenth_month_exempt', 'tax-exempt 13th month pay and benefits'),
             ],
         };
         if ($kind === 'sss' && ! isset($errors['msc_max']) && $out['msc_max'] <= $out['msc_min']) {
@@ -183,7 +184,8 @@ class PayrollRateService
         return match ($kind) {
             'tax' => ['brackets' => array_map(fn (array $r) => ['over' => $r[0], 'base' => $r[1], 'rate' => $r[2]], $config['tax_semi_monthly'])],
             'general' => ['contributions_on' => $config['contributions_on'], 'contributions_min_compensation' => $config['contributions_min_compensation'] ?? 0,
-                'working_days_per_year' => $config['working_days_per_year'], 'hours_per_day' => $config['hours_per_day']],
+                'working_days_per_year' => $config['working_days_per_year'], 'hours_per_day' => $config['hours_per_day'],
+                'thirteenth_month_exempt' => $config['thirteenth_month_exempt']],
             default => $config[$kind],
         };
     }

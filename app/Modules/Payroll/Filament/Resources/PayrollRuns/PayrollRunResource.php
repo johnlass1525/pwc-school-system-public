@@ -80,6 +80,7 @@ class PayrollRunResource extends Resource
             ->filters([
                 SelectFilter::make('period_year')->label('Year')
                     ->options(fn () => PayrollRun::query()->distinct()->orderByDesc('period_year')->pluck('period_year', 'period_year')->all()),
+                SelectFilter::make('type')->options(PayrollRun::TYPES),
                 SelectFilter::make('status')->options(['draft' => 'Draft', 'posted' => 'Posted']),
             ])
             ->recordActions([ViewAction::make()->label('Open')])
