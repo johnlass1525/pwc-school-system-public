@@ -3,6 +3,7 @@
 namespace App\Modules\Accounts\Services;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Illuminate\Support\Str;
@@ -13,6 +14,12 @@ final class AccountActivity
     public const SIGNED_IN = 'signed_in';
 
     public const PAGE_OPENED = 'page_opened';
+
+    public const PAGE_VISIT_RETENTION_DAYS = 90;
+
+    public const SIGN_IN_RETENTION_MONTHS = 12;
+
+    private const PRUNE_BATCH_SIZE = 1000;
 
     public function recordSignIn(User $user): void
     {
@@ -37,6 +44,30 @@ final class AccountActivity
         }
 
         return $type === User::class || str_starts_with($type, 'App\\Filament\\Auth\\') ? 'Accounts' : 'System';
+    }
+
+    /** @return array{page_visits: int, sign_ins: int} */
+    public function pruneExpired(): array
+    {
+        $now = now()->toImmutable();
+
+        return [
+            'page_visits' => $this->pruneBefore(self::PAGE_OPENED, $now->subDays(self::PAGE_VISIT_RETENTION_DAYS)),
+            'sign_ins' => $this->pruneBefore(self::SIGNED_IN, $now->subMonthsNoOverflow(self::SIGN_IN_RETENTION_MONTHS)),
+        ];
+    }
+
+    private function pruneBefore(string $event, CarbonInterface $cutoff): int
+    {
+        $total = 0;
+        do {
+            $deleted = Audit::query()
+                ->where('event', $event)->where('created_at', '<', $cutoff)
+                ->orderBy('created_at')->orderBy('id')->limit(self::PRUNE_BATCH_SIZE)->delete();
+            $total += $deleted;
+        } while ($deleted === self::PRUNE_BATCH_SIZE);
+
+        return $total;
     }
 
     /** @param array{module?: string, page?: string} $details */

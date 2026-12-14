@@ -33,6 +33,14 @@ class LoginActivity extends Page implements HasTable
         return auth()->user() instanceof User;
     }
 
+    public function getSubheading(): string
+    {
+        return sprintf('Page visits are kept for %d days and sign-ins for %d months. Audited changes are retained.',
+            AccountActivity::PAGE_VISIT_RETENTION_DAYS,
+            AccountActivity::SIGN_IN_RETENTION_MONTHS,
+        );
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([EmbeddedTable::make()]);

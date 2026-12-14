@@ -16,6 +16,7 @@ Staff login accounts for the admin panel. Code: `app/Modules/Accounts/`, screen 
 - **Reset password**: an admin sets a new password and tells the user, who can change it on their profile. Logged as `password_reset` (without the password); "remember me" sessions are cleared.
 - Role changes are logged (`sync` audit event with old and new roles).
 - Successful sign-ins update "Last sign-in" and add a Login Activity entry. Successful admin panel page visits record the module and page name. Page visit entries contain neither query strings nor form contents.
+- Login Activity retains page visits for 90 days and successful sign-ins for 12 calendar months. Laravel runs `pwc:prune-login-activity` nightly at 2:00 a.m. in the application time zone. The server must run `php artisan schedule:run` every minute. Cleanup is limited to page visits and successful sign-ins, so grade, payment, and permission audits are retained.
 
 ## Page access (per user)
 The **Module access** section of the account form groups assignable pages by menu and submodule. Its catalog in `app/Modules/Accounts/Support/PageAccess.php` includes Enrollment reports and statistics, Fees and Assessment, HR and Edtr screens, and the System Administration Profile. Shared shortcuts use the permission for their destination. Dashboard, personal account settings, and personal Login Activity are available to all signed-in staff.

@@ -3,12 +3,15 @@
 namespace Tests\Feature\Accounts;
 
 use App\Models\User;
+use App\Modules\Accounting\Models\Payment;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
 use App\Modules\Accounts\Services\AccountActivity;
+use App\Modules\Registrar\Models\GradeSheet;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use OwenIt\Auditing\Models\Audit;
 use Tests\TestCase;
@@ -42,6 +45,7 @@ class LoginActivityTest extends TestCase
         $staff->update(['email' => 'private-activity@example.test']);
         $change = Audit::query()->where('user_id', $staff->id)->where('event', 'updated')->sole();
         $this->get(LoginActivity::getUrl())->assertOk()->assertSee('Page opened')->assertSee('Fields changed')
+            ->assertSee('Page visits are kept for 90 days and sign-ins for 12 months.')
             ->assertSee('Email')->assertDontSee('private-activity@example.test');
 
         Livewire::test(LoginActivity::class)->assertCanSeeTableRecords([$visit, $change])
@@ -60,5 +64,43 @@ class LoginActivityTest extends TestCase
         $this->actingAs($admin);
         Livewire::test(LoginActivity::class)->filterTable('user_id', $staff->id)
             ->assertCanSeeTableRecords([$signIn])->assertSee('Signed in');
+    }
+
+    public function test_cleanup_removes_only_expired_visits_and_sign_ins(): void
+    {
+        $this->travelTo(Carbon::parse('2028-02-29 02:00:00'));
+        $staff = User::factory()->create();
+        $attributes = ['auditable_id' => $staff->id, 'auditable_type' => User::class, 'user_id' => $staff->id, 'user_type' => User::class];
+        $visitCutoff = '2027-12-01 02:00:00';
+        $signInCutoff = '2027-02-28 02:00:00';
+
+        $expiredVisits = array_fill(0, 1001, [...$attributes, 'event' => AccountActivity::PAGE_OPENED, 'created_at' => '2027-12-01 01:59:59']);
+        foreach (array_chunk($expiredVisits, 500) as $batch) {
+            Audit::query()->insert($batch);
+        }
+        $expiredSignIn = Audit::query()->create([...$attributes, 'event' => AccountActivity::SIGNED_IN, 'created_at' => '2027-02-28 01:59:59']);
+
+        $retained = collect([
+            ['event' => AccountActivity::PAGE_OPENED, 'created_at' => $visitCutoff],
+            ['event' => AccountActivity::SIGNED_IN, 'created_at' => $signInCutoff],
+            ['event' => AccountActivity::SIGNED_IN, 'created_at' => '2027-06-01 02:00:00'],
+            ['event' => 'updated', 'created_at' => '2025-01-01', 'auditable_type' => GradeSheet::class],
+            ['event' => 'created', 'created_at' => '2025-01-01', 'auditable_type' => Payment::class],
+            ['event' => 'sync', 'created_at' => '2025-01-01'],
+        ])->map(fn (array $audit): Audit => Audit::query()->create([...$attributes, ...$audit]));
+
+        $this->artisan('pwc:prune-login-activity')
+            ->expectsOutput('Expired records removed (1001 page visits, 1 sign-ins).')
+            ->assertSuccessful();
+
+        $this->assertDatabaseMissing('audits', ['id' => $expiredSignIn->id]);
+        $this->assertSame(1, Audit::query()->where('event', AccountActivity::PAGE_OPENED)->count());
+        foreach ($retained as $audit) {
+            $this->assertDatabaseHas('audits', ['id' => $audit->id]);
+        }
+
+        $this->artisan('pwc:prune-login-activity')
+            ->expectsOutput('Expired records removed (0 page visits, 0 sign-ins).')
+            ->assertSuccessful();
     }
 }
