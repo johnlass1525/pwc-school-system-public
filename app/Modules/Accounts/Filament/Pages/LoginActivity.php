@@ -15,6 +15,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Models\Audit;
 
@@ -97,11 +98,14 @@ class LoginActivity extends Page implements HasTable
                     'change' => $query->whereNotIn('event', [AccountActivity::SIGNED_IN, AccountActivity::PAGE_OPENED]),
                     default => $query,
                 }),
-                Filter::make('date')->schema([DatePicker::make('day')->label('Date')])
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
-                        $data['day'] ?? null,
-                        fn (Builder $query, string $day): Builder => $query->whereDate('created_at', $day),
-                    )),
+                Filter::make('date')->label('Date range')
+                    ->schema([
+                        DatePicker::make('from')->label('From date'),
+                        DatePicker::make('to')->label('To date'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query
+                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
+                        ->when($data['to'] ?? null, fn (Builder $query, string $date): Builder => $query->where('created_at', '<', Carbon::parse($date)->startOfDay()->addDay()))),
             ])
             ->emptyStateHeading('No activity found');
     }

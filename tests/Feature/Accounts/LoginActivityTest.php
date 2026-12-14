@@ -71,6 +71,31 @@ class LoginActivityTest extends TestCase
             ->assertCanSeeTableRecords([$signIn])->assertSee('Signed in');
     }
 
+    public function test_activity_date_range_includes_both_days_and_combines_with_account_and_type(): void
+    {
+        $admin = User::factory()->create()->assignRole('super_admin');
+        $staff = User::factory()->create();
+        $other = User::factory()->create();
+        $attributes = ['auditable_id' => $staff->id, 'auditable_type' => User::class, 'user_id' => $staff->id, 'user_type' => User::class];
+        $signIns = collect(['2026-12-09 23:59:59', '2026-12-10 00:00:00', '2026-12-12 23:59:59', '2026-12-13 00:00:00'])
+            ->map(fn (string $time): Audit => Audit::query()->create([...$attributes, 'event' => AccountActivity::SIGNED_IN, 'created_at' => $time]));
+        [$before, $first, $last, $after] = $signIns;
+        $otherType = Audit::query()->create([...$attributes, 'event' => 'updated', 'created_at' => '2026-12-11 08:00:00']);
+        $otherUser = Audit::query()->create([...$attributes, 'user_id' => $other->id, 'event' => AccountActivity::SIGNED_IN, 'created_at' => '2026-12-11 08:00:00']);
+
+        $this->actingAs($admin);
+        Livewire::test(LoginActivity::class)->assertSee('From date')->assertSee('To date')->assertSee('Activity type')
+            ->filterTable('user_id', $staff->id)
+            ->filterTable('kind', 'sign-in')
+            ->filterTable('date', ['from' => '2026-12-10', 'to' => '2026-12-12'])
+            ->assertCanSeeTableRecords([$first, $last])
+            ->assertCanNotSeeTableRecords([$before, $after, $otherType, $otherUser])
+            ->filterTable('date', ['from' => null, 'to' => '2026-12-10'])
+            ->assertCanSeeTableRecords([$before, $first])->assertCanNotSeeTableRecords([$last, $after])
+            ->filterTable('date', ['from' => '2026-12-12', 'to' => null])
+            ->assertCanSeeTableRecords([$last, $after])->assertCanNotSeeTableRecords([$before, $first, $otherUser]);
+    }
+
     public function test_cleanup_removes_only_expired_visits_and_sign_ins(): void
     {
         $this->travelTo(Carbon::parse('2028-02-29 02:00:00'));
