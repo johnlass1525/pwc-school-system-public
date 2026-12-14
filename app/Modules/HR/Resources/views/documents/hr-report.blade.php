@@ -30,6 +30,29 @@
             tr { break-inside: avoid; }
             .table-container { overflow: visible; }
         }
+        @if ($compactTable ?? false)
+            body { max-width: 64rem; }
+            header { margin-bottom: .85rem; }
+            h1 { font-size: 1.4rem; }
+            table { table-layout: fixed; font-size: .8125rem; line-height: 1.25; }
+            th, td { box-sizing: border-box; padding: .25rem .4rem; }
+            th:nth-child(1) { width: 20%; }
+            th:nth-child(2) { width: 13%; }
+            th:nth-child(3) { width: 14%; }
+            th:nth-child(4) { width: 26%; }
+            @page { margin: 10mm; }
+            @media print {
+                body { max-width: none; }
+                header { margin-bottom: 2mm; font-size: 9pt; line-height: 1.25; }
+                h1, p, .branding { margin-bottom: 1mm; }
+                h1 { font-size: 14pt; }
+                .branding img { width: 24px; height: 24px; }
+                dl { margin-top: 1.5mm; column-gap: 5mm; }
+                table { font-size: 9pt; line-height: 1.2; }
+                th, td { padding: .55mm 1.5mm; }
+                thead { display: table-header-group; }
+            }
+        @endif
     </style>
 </head>
 <body>

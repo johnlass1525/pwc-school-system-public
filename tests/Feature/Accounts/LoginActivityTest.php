@@ -126,7 +126,7 @@ class LoginActivityTest extends TestCase
             ->assertActionHasUrl('printActivity', $url)->assertActionShouldOpenUrlInNewTab('printActivity')
             ->filterTable('user_id', null)->assertActionDisabled('printActivity');
 
-        $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertViewHas('compactTable', true)
             ->assertSee(['Activity Report Staff', '2026-12-10', '2026-12-12', 'Page visits', 'Printed visit 1<', 'Printed visit 30<'], false)
             ->assertSee('Print report')->assertDontSee('Other account visit')->assertDontSee('Outside selected dates')->assertDontSee('Signed in');
     }

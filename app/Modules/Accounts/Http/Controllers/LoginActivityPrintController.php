@@ -34,6 +34,7 @@ class LoginActivityPrintController
 
         return response()->view('hr::documents.hr-report', [
             'title' => 'Login Activity',
+            'compactTable' => true,
             'columns' => [
                 'date' => 'Date and time', 'event' => 'Activity', 'module' => 'Module',
                 'target' => 'Page or record', 'fields' => 'Fields changed',
