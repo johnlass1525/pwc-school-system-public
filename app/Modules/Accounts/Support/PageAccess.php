@@ -64,6 +64,7 @@ use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollRunReports;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Pages\ThirteenthMonthReport;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
@@ -350,6 +351,7 @@ final class PageAccess
         'payroll.remittances' => ['Remittance Reports', 'Payroll - Reports', RemittanceReports::class, ['payroll.view']],
         'payroll.loans' => ['Loan Balances (loans and their history)', 'Payroll - Reports', LoanBalances::class, ['payroll.view']],
         'payroll.pay_history' => ['Pay History (earnings and deductions breakdown)', 'Payroll - Reports', PayHistory::class, ['payroll.view']],
+        'payroll.thirteenth_month' => ['13th Month Pay (basic earned, accrued and paid)', 'Payroll - Reports', ThirteenthMonthReport::class, ['payroll.view']],
         'payroll.my_payslips' => ['My Payslips (own payslips)', 'Payroll', MyPayslips::class, ['payroll.own_payslips']],
         'payroll.setup' => ['Payroll Setup (SSS, PhilHealth, Pag-IBIG, tax tables)', 'Payroll', PayrollSetup::class, ['payroll.view']],
 

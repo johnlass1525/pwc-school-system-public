@@ -8,16 +8,19 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Exports\BankFileExport;
 use App\Modules\Payroll\Exports\BankFileWorkbook;
 use App\Modules\Payroll\Exports\PayHistoryExport;
+use App\Modules\Payroll\Exports\ThirteenthMonthExport;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Pages\ThirteenthMonthReport;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\LoanReportService;
 use App\Modules\Payroll\Services\RemittanceService;
+use App\Modules\Payroll\Services\ThirteenthMonthReportService;
 use App\Modules\Registrar\Services\DocumentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -111,6 +114,31 @@ class PayrollDocumentController extends Controller
         $data = PayHistory::reportData($filters);
 
         return Excel::download(new PayHistoryExport($data['view'], $data['report']), "pay-history-{$filters['from']}-to-{$filters['to']}.xlsx");
+    }
+
+    /** 13th Month Pay report of a year (PDF). */
+    public function thirteenthMonth(Request $request): Response
+    {
+        abort_unless(ThirteenthMonthReport::canAccess(), 403);
+
+        return $this->pdf('payroll::pdf.thirteenth-month', ['report' => $this->thirteenthMonthReport($request)], 'thirteenth-month.pdf', 'landscape');
+    }
+
+    /** 13th Month Pay report of a year in Excel. */
+    public function thirteenthMonthExcel(Request $request): Response
+    {
+        abort_unless(ThirteenthMonthReport::canAccess(), 403);
+        $report = $this->thirteenthMonthReport($request);
+
+        return Excel::download(new ThirteenthMonthExport($report), "thirteenth-month-{$report['year']}.xlsx");
+    }
+
+    /** @return array<string, mixed> */
+    private function thirteenthMonthReport(Request $request): array
+    {
+        $year = $request->integer('year', now()->year);
+
+        return app(ThirteenthMonthReportService::class)->report($year >= 2000 && $year <= 2100 ? $year : now()->year);
     }
 
     /** @return array{view: string, from: string, to: string, employee_id: int|null, item: string|null} */

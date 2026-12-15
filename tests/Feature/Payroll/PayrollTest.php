@@ -12,12 +12,14 @@ use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
+use App\Modules\Payroll\Exports\ThirteenthMonthExport;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollRunReports;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Pages\ThirteenthMonthReport;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\Overtimes\Pages\ManageOvertimes;
 use App\Modules\Payroll\Filament\Resources\PayItems\Pages\ManagePayItems;
@@ -41,6 +43,7 @@ use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
 use App\Modules\Payroll\Services\RemittanceService;
+use App\Modules\Payroll\Services\ThirteenthMonthReportService;
 use App\Modules\Registrar\Services\DocumentService;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
@@ -145,7 +148,7 @@ class PayrollTest extends HrTestCase
         $document = new \DOMDocument;
         $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $items = (new \DOMXPath($document))->query('//li[@data-group-label="Payroll"]/ul/li[@data-sidebar-section="payroll-reports"]/details/ul/li/*');
-        $this->assertSame(['Payroll Register and Payslips', 'Remittance Reports', 'Pay History', 'Loan Balances'],
+        $this->assertSame(['Payroll Register and Payslips', 'Remittance Reports', 'Pay History', 'Loan Balances', '13th Month Pay'],
             collect(iterator_to_array($items))->map(fn ($item) => trim($item->textContent))->all());
 
         // Payroll Register and Payslips: the newest run is chosen; the bank file waits until it is posted.
@@ -722,6 +725,44 @@ class PayrollTest extends HrTestCase
         $this->assertSame('PERAA premium remittance list', $report['title']);
         $this->assertSame([['PERAA-0001', 0.0, 1000.0, 1000.0]], $report['rows']->map(fn ($r) => [$r['id_no'], $r['ee'], $r['er'], $r['total']])->all());
         $this->get(route('payroll-documents.remittance', ['type' => 'peraa', 'year' => 2026, 'month' => 12]))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_thirteenth_month_pay_report(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $service->generate(2026, 12, 1);
+        $service->generate(2026, 12, 2);
+        $reports = app(ThirteenthMonthReportService::class);
+
+        // Before the 13th month payroll: basic earned by month from regular payroll (December: 25,000 less 1,221.27
+        // late and leave without pay) and 1/12 of it accrued.
+        $report = $reports->report(2026);
+        $ana = $report['rows']->firstWhere('name', 'Santos, Ana');
+        $this->assertEquals([0.0, 23778.73, 23778.73, 1981.56, null], [$ana['months'][11], $ana['months'][12], $ana['earned'], $ana['accrued'], $ana['thirteenth']]);
+        $this->assertSame('From 2 cut-offs of regular payroll (2 draft) · 13th month payroll: not yet generated', ThirteenthMonthReportService::basis($report));
+        $this->get(ThirteenthMonthReport::getUrl())->assertOk()->assertSee('23,778.73')->assertSee('1,981.56')->assertDontSee('Net</th>', false);
+
+        // Once generated: its 13th month pay (with the projected part), tax and net.
+        $run = $service->generateThirteenthMonth(2026, '2026-12-18');
+        $report = $reports->report(2026);
+        $ana = $report['rows']->firstWhere('name', 'Santos, Ana');
+        $this->assertEquals([24898.23, 22916.67, 0.0, 24898.23], [$ana['thirteenth'], $ana['projected'], $ana['tax'], $ana['net']]);
+        $this->assertEquals(round((float) $run->lines()->sum('net'), 2), $report['totals']['net']);
+        Livewire::test(ThirteenthMonthReport::class)->assertSee(['24,898.23', 'incl. 22,916.67 projected', '13th month payroll: draft, pay date Dec 18, 2026'])
+            ->assertSee(route('payroll-documents.thirteenth-month', ['year' => 2026]))
+            ->set('data.year', 2025)->assertSee('No payroll in 2025.');
+
+        $this->get(route('payroll-documents.thirteenth-month', ['year' => 2026]))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('payroll-documents.thirteenth-month-excel', ['year' => 2026]))->assertOk()->assertDownload('thirteenth-month-2026.xlsx');
+        $sheet = (new ThirteenthMonthExport($report))->array();
+        $this->assertSame(['Employee no.', 'Employee', 'Jan'], array_slice($sheet[2], 0, 3));
+        $this->assertSame(['Basic earned', '13th month accrued', '13th month pay', 'Tax', 'Net'], array_slice($sheet[2], 14));
+        $this->assertSame('TOTAL', end($sheet)[0]);
+
+        $this->actingAs($this->userWithRole('teacher'));
+        $this->get(ThirteenthMonthReport::getUrl())->assertForbidden();
+        $this->get(route('payroll-documents.thirteenth-month', ['year' => 2026]))->assertForbidden();
     }
 
     public function test_thirteenth_month_pay(): void

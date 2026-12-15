@@ -134,6 +134,8 @@ Route::middleware('auth')->prefix('admin/payroll-documents')->name('payroll-docu
     Route::get('loans', 'loans')->name('loans');
     Route::get('pay-history', 'payHistory')->name('pay-history');
     Route::get('pay-history/excel', 'payHistoryExcel')->name('pay-history-excel');
+    Route::get('thirteenth-month', 'thirteenthMonth')->name('thirteenth-month');
+    Route::get('thirteenth-month/excel', 'thirteenthMonthExcel')->name('thirteenth-month-excel');
 });
 
 // Collections printouts (Fees & Assessment > Collections).

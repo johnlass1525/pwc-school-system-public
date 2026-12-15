@@ -113,7 +113,10 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 
 ## Screens (sidebar group Payroll)
 - **Reports** (dropdown, added 2026-12-15): **Payroll Register and Payslips** (pick any run, newest first: print its
-  register or payslips; bank file Excel / CSV once posted), **Remittance Reports**, **Pay History**, **Loan Balances**.
+  register or payslips; bank file Excel / CSV once posted), **Remittance Reports**, **Pay History**, **Loan Balances**,
+  **13th Month Pay** (a year: each employee's basic earned by month from regular payroll, posted and draft cut-offs,
+  basic less the absence deduction; 13th month accrued = 1/12 of it; once the year's 13th month payroll exists, its
+  13th month pay with the projected part, tax and net; Print and Export to Excel; page payroll.thirteenth_month).
   Page access: payroll.run_reports (granted with the other report pages to payroll officer, accountant, school head).
 - **Payroll Runs**: list of runs (filter by type); **New payroll** (month, year, cut-off) computes every employee;
   **13th month pay** (year, pay date) computes the year's 13th month (register shows 1/12 of the basic earned and
