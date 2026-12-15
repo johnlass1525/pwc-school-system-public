@@ -4,14 +4,17 @@ namespace App\Modules\Payroll\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Exports\BankFileExport;
 use App\Modules\Payroll\Exports\BankFileWorkbook;
+use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\BankFileService;
+use App\Modules\Payroll\Services\LoanReportService;
 use App\Modules\Payroll\Services\RemittanceService;
 use App\Modules\Registrar\Services\DocumentService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -21,7 +24,7 @@ use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Payroll printouts: payslip, all payslips and register of a run, and the monthly remittance reports. */
+/** Payroll printouts: payslip, all payslips and register of a run, the monthly remittance reports and loan balances. */
 class PayrollDocumentController extends Controller
 {
     public function __construct(private DocumentService $documents) {}
@@ -71,6 +74,23 @@ class PayrollDocumentController extends Controller
         $report = app(RemittanceService::class)->report((string) $request->query('type', 'sss'), (int) $request->query('year', now()->year), (int) $request->query('month', now()->month));
 
         return $this->pdf('payroll::pdf.remittance', ['report' => $report], 'remittance.pdf');
+    }
+
+    /** Loan balances of all personnel (or one employee), with the history of each loan unless history=0. */
+    public function loans(Request $request): Response
+    {
+        abort_unless(LoanBalances::canAccess(), 403);
+        $employeeId = $request->integer('employee_id') ?: null;
+        $status = (string) $request->query('status', 'all');
+        $status = array_key_exists($status, LoanReportService::STATUSES) ? $status : 'all';
+        $employee = $employeeId ? Employee::query()->find($employeeId) : null;
+        $filterLabel = ($employee ? $employee->full_name : 'All personnel').' · '.LoanReportService::STATUSES[$status];
+
+        return $this->pdf('payroll::pdf.loan-balances', [
+            'report' => app(LoanReportService::class)->report($employeeId, $status),
+            'history' => $request->query('history', '1') !== '0',
+            'filterLabel' => $filterLabel,
+        ], 'loan-balances.pdf', 'landscape');
     }
 
     /** @return Collection<int, PayrollLine> */

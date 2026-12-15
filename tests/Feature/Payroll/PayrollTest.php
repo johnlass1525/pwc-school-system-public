@@ -11,6 +11,7 @@ use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
+use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
@@ -30,6 +31,7 @@ use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
+use App\Modules\Payroll\Services\LoanReportService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
@@ -302,6 +304,43 @@ class PayrollTest extends HrTestCase
         $this->assertNull($loanOf($service->generate(2027, 2, 1)));
         $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Paid');
         $this->assertTrue(Audit::query()->where('auditable_type', (new PayItemSkip)->getMorphClass())->exists());
+    }
+
+    public function test_loan_balances_report_shows_each_loan_with_its_history(): void
+    {
+        $this->travelTo('2026-12-10');
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $computer = PayItem::query()->create(['employee_id' => $this->ana->id, 'kind' => 'deduction', 'name' => 'Computer loan', 'loan_amount' => 1000, 'amount' => 400, 'cutoff' => 'both']);
+        $salary = PayItem::query()->create(['employee_id' => $this->ana->id, 'kind' => 'deduction', 'name' => 'Salary loan', 'loan_amount' => 300, 'amount' => 300, 'cutoff' => 'first']);
+        $service->post($service->generate(2026, 12, 1));
+        $service->toggleSkip($computer, 2026, 12, 2, 'Christmas');
+        $service->post($service->generate(2026, 12, 2));
+
+        $report = app(LoanReportService::class)->report();
+        $this->assertSame(['Computer loan', 'Salary loan'], $report['rows']->pluck('loan_name')->all());
+        $row = $report['rows']->firstWhere('id', $computer->id);
+        $this->assertEquals([1000, 400, 600, 2, 'active'], [$row['loan'], $row['deducted'], $row['balance'], $row['remaining'], $row['status']]);
+        $this->assertSame([['December 2026, 1st cut-off', 400.0, 600.0, null], ['December 2026, 2nd cut-off', null, null, 'Skipped: Christmas']],
+            array_map(fn (array $e) => [$e['cutoff'], $e['amount'], $e['balance'], $e['note']], $row['history']));
+        $this->assertSame('paid', $report['rows']->firstWhere('id', $salary->id)['status']);
+        $this->assertEquals(['loan' => 1300, 'deducted' => 700, 'balance' => 600], $report['totals']);
+        $this->assertSame(['Salary loan'], app(LoanReportService::class)->report(null, 'paid')['rows']->pluck('loan_name')->all());
+
+        $salary->delete();
+        $this->assertSame('removed', app(LoanReportService::class)->report($this->ana->id)['rows']->firstWhere('id', $salary->id)['status']);
+        $computer->update(['paused' => true]);
+        $this->assertSame(['Computer loan'], app(LoanReportService::class)->report(null, 'paused')['rows']->pluck('loan_name')->all());
+
+        $this->get(LoanBalances::getUrl())->assertOk()->assertSee('Computer loan')->assertSee('Skipped: Christmas')->assertSee('600.00');
+        Livewire::test(LoanBalances::class)->set('data.status', 'removed')->assertSee('Salary loan')->assertDontSee('Skipped: Christmas');
+        $pdf = $this->get(route('payroll-documents.loans', ['employee_id' => $this->ana->id, 'history' => 0]));
+        $pdf->assertOk();
+        $this->assertSame('application/pdf', $pdf->headers->get('Content-Type'));
+
+        $this->actingAs($this->userWithRole('registrar'));
+        $this->get(LoanBalances::getUrl())->assertForbidden();
+        $this->get(route('payroll-documents.loans'))->assertForbidden();
     }
 
     public function test_daily_paid_employees_get_holiday_pay(): void

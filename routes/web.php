@@ -123,13 +123,14 @@ Route::middleware('auth')->prefix('admin/books-documents')->name('books-document
     Route::get('balance-sheet', [BooksDocumentController::class, 'balanceSheet'])->name('balance-sheet');
 });
 
-// Payroll printouts (Payroll > Payroll Runs, Remittance Reports).
+// Payroll printouts (Payroll > Payroll Runs, Remittance Reports, Loan Balances).
 Route::middleware('auth')->prefix('admin/payroll-documents')->name('payroll-documents.')->controller(PayrollDocumentController::class)->group(function () {
     Route::get('payslip/{line}', 'payslip')->name('payslip');
     Route::get('runs/{run}/payslips', 'payslips')->name('payslips');
     Route::get('runs/{run}/register', 'register')->name('register');
     Route::get('runs/{run}/bank-file', 'bankFile')->name('bank-file');
     Route::get('remittance', 'remittance')->name('remittance');
+    Route::get('loans', 'loans')->name('loans');
 });
 
 // Collections printouts (Fees & Assessment > Collections).

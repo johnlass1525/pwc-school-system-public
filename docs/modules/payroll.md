@@ -136,6 +136,11 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG, PERAA (premium
   remittance list) or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
+- **Loan Balances** (added 2026-12-15, `LoanReportService`): every loan entered in Pay Items (removed ones too) of
+  all personnel or one employee, filtered by status (all / active / paused / paid / removed): loan amount, amount per
+  cut-off, cut-offs deducted on, start, deducted in posted payroll (and how many times), balance, cut-offs left,
+  status, and totals. **Show history** lists under each loan every posted deduction (cut-off, pay date, amount,
+  balance after) and the skipped cut-offs with their reason, in order. Print (PDF, landscape).
 - **Payroll Setup**: a tab each for SSS (salary credit range and step, EE / ER %, EC; shows the resulting
   contribution table), PhilHealth (rate, floor, ceiling), Pag-IBIG (maximum fund salary, EE / ER %, low-pay rate),
   PERAA (member school on / off, school and employee %, employee share before tax; lists the members),
@@ -147,4 +152,4 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 `payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables), `payroll.own_payslips` (My Payslips: own posted payslips; every staff
 role). Roles: payroll_officer view + manage
 + setup; accountant view + post + setup; school head view. Pages: payroll.runs, payroll.pay_items,
-payroll.overtime (payroll officer, accountant, school head), payroll.remittances, payroll.setup, payroll.my_payslips (every staff role).
+payroll.overtime (payroll officer, accountant, school head), payroll.remittances, payroll.loans (same roles), payroll.setup, payroll.my_payslips (every staff role).
