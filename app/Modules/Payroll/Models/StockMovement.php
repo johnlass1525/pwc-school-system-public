@@ -17,7 +17,7 @@ class StockMovement extends Model implements AuditableContract
     protected $table = 'payroll_stock_movements';
 
     protected $fillable = [
-        'type', 'moved_on', 'quantity', 'balance_after', 'department_id', 'recorded_by', 'reference', 'notes',
+        'type', 'moved_on', 'quantity', 'balance_after', 'department_id', 'recorded_by', 'reference', 'notes', 'warehouse_request_line_id',
     ];
 
     protected function casts(): array
@@ -38,5 +38,10 @@ class StockMovement extends Model implements AuditableContract
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function warehouseRequestLine(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseRequestLine::class);
     }
 }

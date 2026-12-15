@@ -63,6 +63,7 @@ use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Pages\Warehousing;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
@@ -408,6 +409,11 @@ final class PageAccess
 
         foreach (AssetInventory::SCREENS as $screen => $label) {
             $pages[AssetInventory::permissionKey($screen)] = [$label, AssetInventory::GROUP, AssetInventory::class, ['payroll.view']];
+        }
+
+        foreach (Warehousing::SCREENS as $screen => $label) {
+            $abilities = $screen === 'department-requests' ? ['warehouse.view', 'warehouse.request'] : ['warehouse.view'];
+            $pages[Warehousing::permissionKey($screen)] = [$label, AssetInventory::GROUP.' - Warehousing', Warehousing::class, $abilities];
         }
 
         return $pages;

@@ -67,12 +67,15 @@ class AssetInventory extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return PageAccess::allows(static::class) && (bool) auth()->user()?->can('payroll.view');
+        return collect(array_keys(self::SCREENS))->contains(self::canAccessScreen(...));
     }
 
     public static function canAccessScreen(string $screen): bool
     {
-        return PageAccess::allowsPage(self::permissionKey($screen)) && (bool) auth()->user()?->can('payroll.view');
+        $user = auth()->user();
+
+        return PageAccess::allowsPage(self::permissionKey($screen)) && $user !== null
+            && ($user->can('payroll.view') || ($screen === 'stock-movements' && $user->can('warehouse.manage')));
     }
 
     public static function getNavigationItems(): array
@@ -173,7 +176,7 @@ class AssetInventory extends Page implements HasTable
             TextInput::make('acquisition_cost')->numeric()->minValue(0)->maxValue('9999999999.99')->step(0.01)->rule('decimal:0,2')->prefix('₱'),
             Select::make('status')->options(AssetStatus::class)->required()->default(AssetStatus::Available->value),
             Select::make('condition')->options(['new' => 'New', 'good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor', 'unserviceable' => 'Unserviceable']),
-            $this->roomField('Location'),
+            self::roomField('Location'),
             $this->departmentField(),
             Select::make('custodian_id')->relationship('custodian', 'last_name')
                 ->searchable(['employee_no', 'first_name', 'last_name'])->label('Custodian')
@@ -192,6 +195,8 @@ class AssetInventory extends Page implements HasTable
                 TextColumn::make('unit'),
                 TextColumn::make('on_hand')->label('On hand')->numeric()->sortable()->badge()
                     ->color(fn (InventoryItem $record): string => $record->is_active && $record->on_hand <= $record->reorder_level ? 'warning' : 'gray'),
+                TextColumn::make('reserved')->numeric(),
+                TextColumn::make('available')->state(fn (InventoryItem $record): int => $record->availableQuantity())->numeric(),
                 TextColumn::make('reorder_level')->numeric(),
                 TextColumn::make('room.label')->label('Storage location')->placeholder('—')->wrap(),
                 IconColumn::make('is_active')->label('Active')->boolean(),
@@ -199,9 +204,9 @@ class AssetInventory extends Page implements HasTable
                 Filter::make('low_stock')->label('Low stock')->query(fn (Builder $query): Builder => $query
                     ->where('is_active', true)->whereColumn('on_hand', '<=', 'reorder_level')),
             ])->headerActions([
-                CreateAction::make()->label('Add item')->authorize($this->canManageRecords(...))->schema($this->itemFields(...)),
+                CreateAction::make()->label('Add item')->authorize($this->canManageRecords(...))->schema(self::itemFields(...)),
             ])->recordActions([
-                EditAction::make()->authorize($this->canManageRecords(...))->schema($this->itemFields(...)),
+                EditAction::make()->authorize($this->canManageRecords(...))->schema(self::itemFields(...)),
                 Action::make('stockHistory')->label('Stock history')->icon(Heroicon::OutlinedClock)
                     ->visible(fn (): bool => self::canAccessScreen('stock-movements'))
                     ->url(fn (InventoryItem $record): string => self::getUrl([
@@ -210,7 +215,7 @@ class AssetInventory extends Page implements HasTable
             ]);
     }
 
-    private function itemFields(): array
+    public static function itemFields(): array
     {
         return [
             TextInput::make('sku')->label('Item code')->required()->trim()->maxLength(50)->unique(ignoreRecord: true),
@@ -218,14 +223,14 @@ class AssetInventory extends Page implements HasTable
             TextInput::make('category')->required()->trim()->maxLength(100),
             TextInput::make('unit')->label('Unit of measure')->required()->trim()->maxLength(30)->placeholder('e.g. piece, box, ream'),
             TextInput::make('reorder_level')->integer()->required()->default(0)->minValue(0)->maxValue(InventoryItem::MAX_QUANTITY),
-            $this->roomField('Storage location'),
+            self::roomField('Storage location'),
             Toggle::make('is_active')->label('Active')->default(true),
         ];
     }
 
     private function movementsTable(Table $table): Table
     {
-        return $table->query(StockMovement::query()->with(['item', 'department', 'recorder']))->defaultSort('id', 'desc')
+        return $table->query(StockMovement::query()->with(['item', 'department', 'recorder', 'warehouseRequestLine.request']))->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('moved_on')->label('Movement date')->date()->sortable(),
                 TextColumn::make('item.name')->label('Item')->searchable()->description(fn (StockMovement $record): string => $record->item->sku),
@@ -234,6 +239,14 @@ class AssetInventory extends Page implements HasTable
                 TextColumn::make('balance_after')->label('Balance after posting')->numeric()->alignEnd(),
                 TextColumn::make('department.name')->label('Office / department')->placeholder('—'),
                 TextColumn::make('reference')->searchable()->placeholder('—'),
+                TextColumn::make('warehouse_request')->label('Warehouse request')
+                    ->state(fn (StockMovement $record): ?string => $record->warehouseRequestLine?->request?->number())
+                    ->url(function (StockMovement $record): ?string {
+                        $request = $record->warehouseRequestLine?->request;
+
+                        return $request !== null && Warehousing::canAccessScreen($request->type->screen())
+                            ? Warehousing::requestUrl($request) : null;
+                    })->placeholder('—'),
                 TextColumn::make('recorder.name')->label('Recorded by')->placeholder('—'),
                 TextColumn::make('notes')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])->filters([
@@ -287,7 +300,7 @@ class AssetInventory extends Page implements HasTable
         }
     }
 
-    private function roomField(string $label): Select
+    private static function roomField(string $label): Select
     {
         return Select::make('room_id')->label($label)->relationship('room', 'code')
             ->searchable(['code', 'name', 'building'])->getOptionLabelFromRecordUsing(fn (Room $room): string => $room->label);

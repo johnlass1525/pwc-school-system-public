@@ -36,6 +36,13 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Inventory Items** tracks one on-hand balance per item code, with unit of measure, storage location, and a reorder level. The low-stock filter shows active items at or below that level. Inactive items keep their history and cannot receive new movements until reactivated.
 - **Stock Movements** records receipts, issues, and adjustments in whole units. Enter opening stock as a receipt. An adjustment requires a reason, and recorded movements remain in the history. Use an adjustment to correct a balance. Posting saves the movement and updates the item's balance together, with the date, recorder, and resulting balance. Issues and decreases cannot take stock below zero.
 
+### Warehousing
+
+- **Warehouse Stock** shows on-hand, reserved, and available quantities for the school's shared inventory. The warehouse custodian can maintain the item catalog and open **Stock Movements**.
+- **Department Requests** lets staff with an active employee department request one or more items. Department staff see their own department's requests. The warehouse custodian reviews requests and issues approved stock. Approval reserves quantities, issuance deducts them, and cancelling an approved request releases the reservation. Manual issues and decreases respect reservations.
+- **Procurement Requests** lets the warehouse custodian request replenishment for any department to draw from later. The custodian can also request replenishment directly from a pending department request, with shortages prefilled and the source request linked. A Procurement Officer reviews the request. The custodian records receipt after approval. Linked receipts hold the needed items for the originating request and make any excess available to other departments. Rejecting or cancelling the department request returns its held units to shared stock. Each request records its requester, reviewer, decision notes, completion or cancellation, and linked inventory movements.
+- Assign **Warehouse Custodian** and **Procurement Officer** through User Accounts. Department request access is available to the standard staff roles and can also be granted per page.
+
 ## Rules (`PayrollService`, `ContributionService`)
 - Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
   end), not separated before it starts.

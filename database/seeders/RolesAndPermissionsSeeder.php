@@ -106,5 +106,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 array_map(PageAccess::permission(...), PageAccess::expand($patterns))
             );
         }
+
+        $this->call(WarehousePermissionsSeeder::class);
     }
 }

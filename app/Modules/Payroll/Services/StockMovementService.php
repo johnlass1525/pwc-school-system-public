@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Payroll\Enums\StockMovementType;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\StockMovement;
+use App\Modules\Payroll\Models\WarehouseRequestLine;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class StockMovementService
 {
-    public function record(array $input, User $recorder): StockMovement
+    public function record(array $input, User $recorder, ?WarehouseRequestLine $requestLine = null): StockMovement
     {
         $data = Validator::validate($input, [
             'inventory_item_id' => ['required', 'integer'],
@@ -29,16 +30,22 @@ class StockMovementService
             throw ValidationException::withMessages(['notes' => 'Enter a reason for the adjustment.']);
         }
 
-        return DB::transaction(function () use ($data, $type, $recorder): StockMovement {
+        return DB::transaction(function () use ($data, $type, $recorder, $requestLine): StockMovement {
             $item = InventoryItem::query()->lockForUpdate()->find($data['inventory_item_id']);
             if ($item === null || ! $item->is_active) {
                 throw ValidationException::withMessages(['inventory_item_id' => 'Choose an active inventory item.']);
             }
 
             $quantity = (int) $data['quantity'];
+            if ($requestLine !== null && ((int) $requestLine->inventory_item_id !== $item->id || $requestLine->quantity !== $quantity)) {
+                throw ValidationException::withMessages(['quantity' => 'The movement must match the warehouse request line.']);
+            }
             $balance = $item->on_hand + ($type->addsStock() ? $quantity : -$quantity);
             if ($balance < 0) {
                 throw ValidationException::withMessages(['quantity' => "Only {$item->on_hand} {$item->unit} on hand."]);
+            }
+            if (! $type->addsStock() && $balance < $item->reserved) {
+                throw ValidationException::withMessages(['quantity' => "Only {$item->availableQuantity()} {$item->unit} available. The rest is reserved for approved requests."]);
             }
             if ($balance > InventoryItem::MAX_QUANTITY) {
                 throw ValidationException::withMessages(['quantity' => 'The resulting stock balance is too large.']);
@@ -46,6 +53,7 @@ class StockMovementService
 
             $movement = $item->movements()->create([
                 'type' => $type, 'moved_on' => $data['moved_on'], 'quantity' => $quantity, 'balance_after' => $balance,
+                'warehouse_request_line_id' => $requestLine?->id,
                 'department_id' => $data['department_id'] ?? null, 'recorded_by' => $recorder->id,
                 'reference' => $data['reference'] ?? null, 'notes' => $data['notes'] ?? null,
             ]);

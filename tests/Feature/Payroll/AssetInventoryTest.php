@@ -25,7 +25,7 @@ class AssetInventoryTest extends HrTestCase
         $this->assertSame('Payroll', $menu->previousElementSibling?->getAttribute('data-group-label'));
         $this->assertNull($document->querySelector('[data-group-label="Payroll"] a[href="'.AssetInventory::getUrl(['screen' => 'asset-register']).'"]'));
 
-        $links = $menu->querySelectorAll('ul li a');
+        $links = $document->querySelectorAll('[data-group-label="Asset & Inventory"] > ul > li > a');
         $this->assertCount(3, $links);
         foreach (array_values(AssetInventory::SCREENS) as $index => $label) {
             $link = $links->item($index);

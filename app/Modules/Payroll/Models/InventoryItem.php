@@ -21,7 +21,12 @@ class InventoryItem extends Model implements AuditableContract
 
     protected function casts(): array
     {
-        return ['on_hand' => 'integer', 'reorder_level' => 'integer', 'is_active' => 'boolean'];
+        return ['on_hand' => 'integer', 'reserved' => 'integer', 'reorder_level' => 'integer', 'is_active' => 'boolean'];
+    }
+
+    public function availableQuantity(): int
+    {
+        return $this->on_hand - $this->reserved;
     }
 
     public function room(): BelongsTo
