@@ -7,11 +7,13 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * Pay History in Excel: by employee, one row per employee and payroll with each earning and deduction as a column; by
- * item, one row per employee with each payroll as a column. Amounts are numbers; a TOTAL row at the bottom.
+ * item, one row per employee with each payroll as a column. Amounts are numbers; by employee a bold Total row after
+ * each employee's rows; a TOTAL row at the bottom.
  */
 class PayHistoryExport implements FromArray, ShouldAutoSize, WithStyles, WithTitle
 {
@@ -21,6 +23,9 @@ class PayHistoryExport implements FromArray, ShouldAutoSize, WithStyles, WithTit
     private array $rows;
 
     private int $firstAmountColumn;
+
+    /** @var list<int> sheet rows of the per-employee totals */
+    private array $subtotalRows = [];
 
     /** @param  array<string, mixed>  $report  PayHistoryService byEmployee / byItem */
     public function __construct(private string $view, private array $report)
@@ -46,6 +51,13 @@ class PayHistoryExport implements FromArray, ShouldAutoSize, WithStyles, WithTit
             ->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->freezePane('A'.(self::HEADER_ROW + 1));
 
+        foreach ($this->subtotalRows as $row) {
+            $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->applyFromArray([
+                'font' => ['bold' => true],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F2F2F2']],
+            ]);
+        }
+
         return [1 => ['font' => ['bold' => true, 'size' => 13]], self::HEADER_ROW => ['font' => ['bold' => true]], $last => ['font' => ['bold' => true]]];
     }
 
@@ -68,6 +80,13 @@ class PayHistoryExport implements FromArray, ShouldAutoSize, WithStyles, WithTit
                     ...array_map(fn (string $name) => $row['deductions'][$name] ?? null, $deductions), $row['total_deductions'], $row['net'],
                 ];
             }
+            $own = $employee['totals'];
+            $rows[] = [
+                $employee['employee_no'], self::safe($employee['name']), 'Total', null,
+                ...array_map(fn (string $name) => $own['earnings'][$name] ?? null, $earnings), $own['gross'],
+                ...array_map(fn (string $name) => $own['deductions'][$name] ?? null, $deductions), $own['total_deductions'], $own['net'],
+            ];
+            $this->subtotalRows[] = count($rows);
         }
         $totals = $this->report['totals'];
         $rows[] = [

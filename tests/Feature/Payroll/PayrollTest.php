@@ -490,6 +490,10 @@ class PayrollTest extends HrTestCase
         $this->assertSame(['Employee no.', 'Employee', 'Payroll', 'Status', 'Basic Pay'], array_slice($header, 0, 5));
         $ana = collect($rows)->first(fn (array $r) => $r[1] === 'Santos, Ana' && $r[3] === 'Posted');
         $this->assertEquals([12278.73, 12149.47, 1000], [$ana[array_search('Gross', $header)], $ana[array_search('Net pay', $header)], $ana[array_search('Rice allowance', $header)]]);
+        $anaTotal = collect($rows)->keys()->first(fn (int $i) => $rows[$i][1] === 'Santos, Ana' && $rows[$i][2] === 'Total'); // after her payrolls
+        $this->assertSame([3, 'Total', null], [collect($rows)->keys()->filter(fn (int $i) => $rows[$i][1] === 'Santos, Ana')->count(), $rows[$anaTotal][2], $rows[$anaTotal][3]]);
+        $this->assertEquals([2000, 25778.73], [$rows[$anaTotal][array_search('Rice allowance', $header)], $rows[$anaTotal][array_search('Gross', $header)]]);
+        $this->assertTrue($sheet->getStyle('A'.($anaTotal + 1))->getFont()->getBold());
         $this->assertSame('TOTAL', end($rows)[0]);
         $this->assertSame('#,##0.00', $sheet->getStyle('E4')->getNumberFormat()->getFormatCode());
         // By item.
