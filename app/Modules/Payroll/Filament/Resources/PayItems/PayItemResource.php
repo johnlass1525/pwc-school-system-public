@@ -4,6 +4,7 @@ namespace App\Modules\Payroll\Filament\Resources\PayItems;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\Employee;
+use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayItemSkip;
 use App\Modules\Payroll\Services\PayrollService;
@@ -29,6 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /** Payroll > Pay Items: recurring allowances and deductions per employee (payroll.manage to change). */
@@ -108,7 +110,7 @@ class PayItemResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['employee', 'skips']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['employee', 'skips', 'payments']))
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('employee.full_name')->label('Employee')
@@ -142,7 +144,7 @@ class PayItemResource extends Resource
                 TextColumn::make('ends_on')->label('Until')->date('M j, Y')->placeholder('-'),
             ])
             ->filters([SelectFilter::make('kind')->options(PayItem::KINDS), TrashedFilter::make()])
-            ->recordActions([self::skipAction(), self::pauseAction(), EditAction::make(), DeleteAction::make(), RestoreAction::make()])
+            ->recordActions([self::payLoanAction(), self::cancelPaymentAction(), self::skipAction(), self::pauseAction(), EditAction::make(), DeleteAction::make(), RestoreAction::make()])
             ->emptyStateHeading('No pay items')
             ->emptyStateDescription('Add recurring allowances (e.g. rice, transportation) and deductions (e.g. SSS or Pag-IBIG loans).');
     }
@@ -161,6 +163,59 @@ class PayItemResource extends Resource
                 [$year, $month, $cutoff] = array_map('intval', explode('-', $data['period']));
                 $skipped = app(PayrollService::class)->toggleSkip($record, $year, $month, $cutoff, $data['reason'] ?? null);
                 Notification::make()->success()->title(($skipped ? 'Skipped in ' : 'Deducted again in ').PayItem::cutoffLabel($year, $month, $cutoff))->send();
+            });
+    }
+
+    /** Pay a loan in advance or in full: outside payroll (cash / bank) or through payroll in a chosen cut-off. */
+    public static function payLoanAction(): Action
+    {
+        return Action::make('payLoan')->label('Pay loan')->icon(Heroicon::OutlinedBanknotes)->color('success')
+            ->visible(fn (PayItem $record) => self::canEdit($record) && ! $record->trashed() && $record->isLoan() && $record->balance() > 0)
+            ->modalHeading(fn (PayItem $record) => "Pay {$record->name}: {$record->employee?->full_name}")
+            ->modalDescription(fn (PayItem $record) => 'Balance after posted payroll: ₱'.number_format((float) $record->balance(), 2)
+                .'. After an advance payment the usual ₱'.number_format((float) $record->amount, 2).' per cut-off goes on, so the loan ends sooner.')
+            ->schema([
+                Select::make('method')->label('Paid')->options(LoanPayment::METHODS)->required()->default('cash')->live(),
+                Toggle::make('full_balance')->label('Pay the full balance')->live(),
+                TextInput::make('amount')->label('Amount')->numeric()->minValue(0.01)->prefix('₱')
+                    ->required(fn (Get $get) => ! $get('full_balance'))->visible(fn (Get $get) => ! $get('full_balance')),
+                DatePicker::make('paid_on')->label('Date paid')->default(today())
+                    ->required(fn (Get $get) => $get('method') === 'cash')->visible(fn (Get $get) => $get('method') === 'cash'),
+                TextInput::make('reference')->label('OR / reference no.')->maxLength(100)->visible(fn (Get $get) => $get('method') === 'cash'),
+                Select::make('period')->label('Deduct in cut-off')->options(fn (PayItem $record) => $record->upcomingCutoffs(12, true))
+                    ->required(fn (Get $get) => $get('method') === 'payroll')->visible(fn (Get $get) => $get('method') === 'payroll')
+                    ->helperText('Deducted there instead of the usual amount, even if the loan is paused or skipped then.'),
+                TextInput::make('remarks')->maxLength(255),
+            ])
+            ->action(function (PayItem $record, array $data, Action $action): void {
+                try {
+                    $payment = app(PayrollService::class)->payLoan($record, $data);
+                    Notification::make()->success()->title('Payment recorded')->body($payment->label())->send();
+                } catch (ValidationException $e) {
+                    Notification::make()->danger()->title('Not saved')->body(collect($e->errors())->flatten()->first())->send();
+                    $action->halt();
+                }
+            });
+    }
+
+    /** Cancel a loan payment (one through payroll only while its cut-off is not posted). */
+    public static function cancelPaymentAction(): Action
+    {
+        return Action::make('cancelPayment')->label('Cancel a payment')->icon(Heroicon::OutlinedXCircle)->color('gray')
+            ->visible(fn (PayItem $record) => self::canEdit($record) && $record->isLoan() && $record->payments->isNotEmpty())
+            ->schema([
+                Select::make('payment_id')->label('Payment')->required()
+                    ->options(fn (PayItem $record) => $record->payments->sortByDesc('id')
+                        ->mapWithKeys(fn (LoanPayment $p) => [$p->id => $p->label().($p->isCash() ? ': ₱'.number_format((float) $p->amount, 2) : '')])->all()),
+            ])
+            ->action(function (PayItem $record, array $data, Action $action): void {
+                try {
+                    app(PayrollService::class)->cancelLoanPayment($record->payments()->findOrFail($data['payment_id']));
+                    Notification::make()->success()->title('Payment cancelled')->send();
+                } catch (ValidationException $e) {
+                    Notification::make()->danger()->title('Not cancelled')->body(collect($e->errors())->flatten()->first())->send();
+                    $action->halt();
+                }
             });
     }
 

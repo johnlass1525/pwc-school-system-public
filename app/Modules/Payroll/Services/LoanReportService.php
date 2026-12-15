@@ -2,6 +2,7 @@
 
 namespace App\Modules\Payroll\Services;
 
+use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayItemSkip;
 use App\Modules\Payroll\Models\PayrollLine;
@@ -21,7 +22,7 @@ class LoanReportService
      */
     public function report(?int $employeeId = null, string $status = 'all'): array
     {
-        $loans = PayItem::query()->withTrashed()->with(['employee', 'skips'])
+        $loans = PayItem::query()->withTrashed()->with(['employee', 'skips', 'payments'])
             ->where('kind', 'deduction')->whereNotNull('loan_amount')
             ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
             ->get();
@@ -54,14 +55,34 @@ class LoanReportService
         $events = $lines->flatMap(fn (PayrollLine $line) => collect($line->details['deductions'] ?? [])
             ->where('pay_item_id', $loan->id)
             ->map(fn (array $d) => [
-                'sort' => sprintf('%04d%02d%d', $line->run->period_year, $line->run->period_month, $line->run->cutoff),
+                'sort' => self::sortKey($line->run->period_year, $line->run->period_month, $line->run->cutoff),
                 'cutoff' => PayItem::cutoffLabel($line->run->period_year, $line->run->period_month, $line->run->cutoff),
                 'pay_date' => $line->run->pay_date?->format('M j, Y'),
                 'amount' => round((float) $d['amount'], 2),
-                'note' => null,
+                'note' => match ($d['payment'] ?? null) {
+                    'full' => 'Full payment through payroll',
+                    'advance' => 'Advance payment through payroll',
+                    default => null,
+                },
             ]))
+            ->merge($loan->payments->map(fn (LoanPayment $p) => $p->isCash() ? [
+                'sort' => $p->paid_on?->format('Ymd').'1',
+                'cutoff' => $p->paid_on?->format('F j, Y'),
+                'pay_date' => $p->paid_on?->format('M j, Y'),
+                'amount' => round((float) $p->amount, 2),
+                'note' => $p->label().(filled($p->remarks) ? ": {$p->remarks}" : ''),
+            ] : null)->filter())
+            ->merge($loan->payments->filter(fn (LoanPayment $p) => ! $p->isCash() && ! $lines->contains(fn (PayrollLine $l) => $l->run->period_year === $p->period_year
+                && $l->run->period_month === $p->period_month && $l->run->cutoff === $p->cutoff))
+                ->map(fn (LoanPayment $p) => [
+                    'sort' => self::sortKey($p->period_year, $p->period_month, $p->cutoff),
+                    'cutoff' => PayItem::cutoffLabel($p->period_year, $p->period_month, $p->cutoff),
+                    'pay_date' => null,
+                    'amount' => null,
+                    'note' => 'Set: '.$p->label(),
+                ]))
             ->merge($loan->skips->map(fn (PayItemSkip $s) => [
-                'sort' => sprintf('%04d%02d%d', $s->period_year, $s->period_month, $s->cutoff),
+                'sort' => self::sortKey($s->period_year, $s->period_month, $s->cutoff),
                 'cutoff' => $s->label(),
                 'pay_date' => null,
                 'amount' => null,
@@ -101,5 +122,11 @@ class LoanReportService
             },
             'history' => $history,
         ];
+    }
+
+    /** Orders cut-offs by their last day, next to payments outside payroll by date. */
+    private static function sortKey(int $year, int $month, int $cutoff): string
+    {
+        return sprintf('%04d%02d%02d0', $year, $month, $cutoff === 1 ? 15 : 31);
     }
 }

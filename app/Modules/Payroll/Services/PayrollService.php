@@ -12,6 +12,7 @@ use App\Modules\HR\Models\EmploymentContract;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\DtrReportService;
 use App\Modules\HR\Services\LeaveService;
+use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\Overtime;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayrollLine;
@@ -242,9 +243,85 @@ class PayrollService
     }
 
     /**
-     * A pay item deduction in a run; a loan is capped at its balance after the other payrolls and left out once paid.
+     * Records an advance or full payment of a loan: outside payroll (cash / bank; amount, date, reference) or through
+     * payroll in a cut-off not yet posted (an amount, or the whole balance, deducted there instead of the usual
+     * amount). Draft payrolls are computed again for the employee.
      *
-     * @return array{name: string, amount: float, pay_item_id: int, balance?: float}|null
+     * @param  array{method: string, full_balance?: bool, amount?: float|string|null, paid_on?: string|null, reference?: string|null, period?: string|null, remarks?: string|null}  $data
+     */
+    public function payLoan(PayItem $item, array $data, ?User $by = null): LoanPayment
+    {
+        if (! $item->isLoan() || $item->trashed()) {
+            throw ValidationException::withMessages(['amount' => 'Only a loan can be paid in advance.']);
+        }
+        $method = ($data['method'] ?? '') === 'payroll' ? 'payroll' : 'cash';
+        $full = (bool) ($data['full_balance'] ?? false);
+        $balance = (float) $item->balance();
+        if ($balance <= 0) {
+            throw ValidationException::withMessages(['amount' => 'The loan is already paid.']);
+        }
+        $amount = $full ? null : round((float) ($data['amount'] ?? 0), 2);
+        if (! $full && ($amount <= 0 || $amount > $balance)) {
+            throw ValidationException::withMessages(['amount' => 'Enter an amount above zero and not over the balance of '.number_format($balance, 2).'.']);
+        }
+        $values = ['method' => $method, 'full_balance' => $full, 'remarks' => filled($data['remarks'] ?? null) ? trim($data['remarks']) : null,
+            'created_by' => ($by ?? auth()->user())?->id];
+        if ($method === 'cash') {
+            if (blank($data['paid_on'] ?? null)) {
+                throw ValidationException::withMessages(['paid_on' => 'Enter the date paid.']);
+            }
+            $values += ['amount' => $full ? $balance : $amount, 'paid_on' => $data['paid_on'], 'reference' => filled($data['reference'] ?? null) ? trim($data['reference']) : null];
+        } else {
+            [$year, $month, $cutoff] = array_map('intval', explode('-', (string) ($data['period'] ?? '')) + [0, 0, 0]);
+            if ($year < 2000 || $month < 1 || $month > 12 || ! in_array($cutoff, [1, 2], true)) {
+                throw ValidationException::withMessages(['period' => 'Choose the cut-off.']);
+            }
+            $run = PayrollRun::query()->where('type', 'regular')->where(['period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff])->first();
+            if ($run?->isPosted()) {
+                throw ValidationException::withMessages(['period' => 'That cut-off is already posted; reopen the payroll first.']);
+            }
+            if ($item->payrollPaymentFor($year, $month, $cutoff)) {
+                throw ValidationException::withMessages(['period' => 'A payment is already set for that cut-off; cancel it first.']);
+            }
+            $values += ['amount' => $amount, 'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff];
+        }
+
+        return DB::transaction(function () use ($item, $values) {
+            $payment = $item->payments()->create($values);
+            $this->recomputeDrafts($item);
+
+            return $payment;
+        });
+    }
+
+    /** Cancels a loan payment (outside payroll, or through payroll in a cut-off not yet posted). */
+    public function cancelLoanPayment(LoanPayment $payment): void
+    {
+        if (! $payment->isCash()) {
+            $run = PayrollRun::query()->where('type', 'regular')
+                ->where(['period_year' => $payment->period_year, 'period_month' => $payment->period_month, 'cutoff' => $payment->cutoff])->first();
+            if ($run?->isPosted()) {
+                throw ValidationException::withMessages(['payment' => 'That cut-off is already posted; reopen the payroll first.']);
+            }
+        }
+        DB::transaction(function () use ($payment) {
+            $payment->delete();
+            $this->recomputeDrafts($payment->payItem);
+        });
+    }
+
+    /** Computes the employee's pay again in every draft regular payroll. */
+    private function recomputeDrafts(PayItem $item): void
+    {
+        PayrollRun::query()->where('type', 'regular')->where('status', 'draft')->get()
+            ->each(fn (PayrollRun $run) => $this->compute($run, $item->employee_id));
+    }
+
+    /**
+     * A pay item deduction in a run. A loan is capped at its balance after the other payrolls and the payments outside
+     * payroll, and left out once paid; a payment through payroll set for the cut-off replaces the usual amount.
+     *
+     * @return array{name: string, amount: float, pay_item_id: int, balance?: float, payment?: string}|null
      */
     private function deduction(PayItem $item, PayrollRun $run): ?array
     {
@@ -252,10 +329,16 @@ class PayrollService
         if (! $item->isLoan()) {
             return ['name' => $item->name, 'amount' => $amount, 'pay_item_id' => $item->id];
         }
-        $remaining = round((float) $item->loan_amount - $item->deducted(false, $run->id), 2);
+        $remaining = round((float) $item->loan_amount - $item->deducted(false, $run->id) - $item->paidOutside(), 2);
+        $payment = $item->payrollPaymentFor($run->period_year, $run->period_month, $run->cutoff);
+        if ($payment) {
+            $amount = $payment->full_balance ? $remaining : (float) $payment->amount;
+        }
         $amount = round(min($amount, $remaining), 2);
+        $name = $item->name.($payment ? ($payment->full_balance || $amount >= $remaining ? ' (full payment)' : ' (advance payment)') : '');
 
-        return $amount > 0 ? ['name' => $item->name, 'amount' => $amount, 'pay_item_id' => $item->id, 'balance' => round($remaining - $amount, 2)] : null;
+        return $amount > 0 ? ['name' => $name, 'amount' => $amount, 'pay_item_id' => $item->id, 'balance' => round($remaining - $amount, 2),
+            ...($payment ? ['payment' => $payment->full_balance ? 'full' : 'advance'] : [])] : null;
     }
 
     private function assertDraft(PayrollRun $run): void

@@ -59,6 +59,7 @@ use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
+use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
@@ -344,6 +345,7 @@ final class PageAccess
         'payroll.overtime' => ['Overtime (approved overtime)', 'Payroll', OvertimeResource::class, ['payroll.view']],
         'payroll.remittances' => ['Remittance Reports', 'Payroll', RemittanceReports::class, ['payroll.view']],
         'payroll.loans' => ['Loan Balances (loans and their history)', 'Payroll', LoanBalances::class, ['payroll.view']],
+        'payroll.pay_history' => ['Pay History (earnings and deductions breakdown)', 'Payroll', PayHistory::class, ['payroll.view']],
         'payroll.my_payslips' => ['My Payslips (own payslips)', 'Payroll', MyPayslips::class, ['payroll.own_payslips']],
         'payroll.setup' => ['Payroll Setup (SSS, PhilHealth, Pag-IBIG, tax tables)', 'Payroll', PayrollSetup::class, ['payroll.view']],
 

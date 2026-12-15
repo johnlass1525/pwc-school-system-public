@@ -9,6 +9,7 @@ use App\Modules\Payroll\Exports\BankFileExport;
 use App\Modules\Payroll\Exports\BankFileWorkbook;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
+use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Models\PayrollLine;
@@ -24,7 +25,7 @@ use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Payroll printouts: payslip, all payslips and register of a run, the monthly remittance reports and loan balances. */
+/** Payroll printouts: payslip, all payslips and register of a run, the monthly remittance reports, loan balances and pay history. */
 class PayrollDocumentController extends Controller
 {
     public function __construct(private DocumentService $documents) {}
@@ -91,6 +92,21 @@ class PayrollDocumentController extends Controller
             'history' => $request->query('history', '1') !== '0',
             'filterLabel' => $filterLabel,
         ], 'loan-balances.pdf', 'landscape');
+    }
+
+    /** Pay history: earnings and deductions over a range of months, by employee (or all) or by item. */
+    public function payHistory(Request $request): Response
+    {
+        abort_unless(PayHistory::canAccess(), 403);
+        $data = PayHistory::reportData([
+            'view' => $request->query('view') === 'item' ? 'item' : 'employee',
+            'from' => (string) $request->query('from', PayHistory::defaultFrom()),
+            'to' => (string) $request->query('to', today()->format('Y-m')),
+            'employee_id' => $request->integer('employee_id') ?: null,
+            'item' => filled($request->query('item')) ? (string) $request->query('item') : null,
+        ]);
+
+        return $this->pdf('payroll::pdf.pay-history', $data, 'pay-history.pdf', 'landscape');
     }
 
     /** @return Collection<int, PayrollLine> */

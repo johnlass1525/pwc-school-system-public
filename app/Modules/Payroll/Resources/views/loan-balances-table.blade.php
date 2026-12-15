@@ -5,7 +5,7 @@
 <table class="grid fees-table">
     <thead>
         <tr><th>#</th><th>Employee</th><th>Loan</th><th class="r">Loan amount</th><th class="r">Per cut-off</th><th>Deducted on</th><th>Started</th>
-            <th class="r">Deducted</th><th class="r">Balance</th><th class="r">Cut-offs left</th><th>Status</th></tr>
+            <th class="r">Paid</th><th class="r">Balance</th><th class="r">Cut-offs left</th><th>Status</th></tr>
     </thead>
     <tbody>
         @forelse ($report['rows'] as $row)

@@ -11,6 +11,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   2026-12-15) is a loan; `paused` (default off) leaves the item out of every payroll until turned back on.
 - **payroll_pay_item_skips** (added 2026-12-15): cut-offs (year, month, cut-off) in which a pay item is left out,
   with a reason and who entered it. Audited.
+- **payroll_loan_payments** (added 2026-12-15): advance or full payments of a loan: method `cash` (outside payroll:
+  amount, date paid, OR / reference) or `payroll` (a cut-off: year, month, cut-off; an amount, or `full_balance`),
+  remarks, entered by. Audited, soft deletes (cancelled).
 - **payroll_overtimes** (added 2026-12-15): approved overtime: employee, date (one entry per employee and date),
   hours `decimal(5,2)`, reason, entered by. Audited, soft deletes. Locked once a posted payroll covers the date.
 - **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
@@ -122,6 +125,13 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
     next one (a skipped cut-off pushes the end of a loan back). Choosing a skipped cut-off again deducts it there
     again. A draft payroll of that cut-off is computed again for the employee at once.
   - **Pause / Resume**: left out of every payroll generated or recomputed while paused.
+  - **Pay loan** (advance or full; user decision 2026-12-15): **outside payroll** (cash / bank: amount or the full
+    balance, date paid, OR / reference; lowers the balance at once) or **through payroll** (a cut-off not yet posted:
+    an amount, or the full balance, deducted there instead of the usual amount, named "(advance payment)" / "(full
+    payment)", even if the loan is paused or skipped then; one per cut-off). Not over the balance. After an advance
+    the usual amount per cut-off goes on, so the loan ends sooner. Draft payrolls are computed again for the employee.
+    **Cancel a payment**: any outside-payroll payment; a through-payroll one while its cut-off is not posted.
+  - The balance (Pay Items, Loan Balances) is the loan less posted deductions and payments outside payroll.
 - **Overtime**: approved overtime per employee and date (hours, reason); the employee list marks those with overtime
   pay off. Edit / delete until a posted payroll covers the date.
 - **Bank file** (on a posted run, added 2026-12-14; user chose a generic layout, no specific bank): Excel (sheet
@@ -138,11 +148,19 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Remittance Reports**: posted payroll of a month for SSS, PhilHealth, Pag-IBIG, PERAA (premium
   remittance list) or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
+- **Pay History** (added 2026-12-15, `PayHistoryService`; user decisions: both views, posted and draft payrolls): the
+  breakdown of earnings and deductions in the payrolls of a range of months (by default last month to this month; regular and 13th month, which counts in
+  December), drafts marked. Items are the payslip lines (absences as negative earnings), grouped by name without the
+  part in brackets ("Holiday pay (2 days)" is "Holiday pay", "Computer loan (advance payment)" is "Computer loan").
+  **By employee** (all or one): under each employee, each payroll a row with every earning, gross, every deduction,
+  total deductions and net as columns, a total per employee and a grand total. **By item**: choose an earning or
+  deduction found in the range; each employee a row, each payroll with it a column, totals. Print (PDF, landscape).
 - **Loan Balances** (added 2026-12-15, `LoanReportService`): every loan entered in Pay Items (removed ones too) of
   all personnel or one employee, filtered by status (all / active / paused / paid / removed): loan amount, amount per
-  cut-off, cut-offs deducted on, start, deducted in posted payroll (and how many times), balance, cut-offs left,
-  status, and totals. **Show history** lists under each loan every posted deduction (cut-off, pay date, amount,
-  balance after) and the skipped cut-offs with their reason, in order. Print (PDF, landscape).
+  cut-off, cut-offs deducted on, start, paid (posted deductions and payments outside payroll; how many), balance,
+  cut-offs left, status, and totals. **Show history** lists under each loan, by date, every posted deduction (cut-off,
+  pay date, amount, balance after; advance / full payments through payroll marked), payments outside payroll, payments
+  set for cut-offs not yet posted, and the skipped cut-offs with their reason. Print (PDF, landscape).
 - **Payroll Setup**: a tab each for SSS (salary credit range and step, EE / ER %, EC; shows the resulting
   contribution table), PhilHealth (rate, floor, ceiling), Pag-IBIG (maximum fund salary, EE / ER %, low-pay rate),
   PERAA (member school on / off, school and employee %, employee share before tax; lists the members),
@@ -154,4 +172,4 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 `payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables), `payroll.own_payslips` (My Payslips: own posted payslips; every staff
 role). Roles: payroll_officer view + manage
 + setup; accountant view + post + setup; school head view. Pages: payroll.runs, payroll.pay_items,
-payroll.overtime (payroll officer, accountant, school head), payroll.remittances, payroll.loans (same roles), payroll.setup, payroll.my_payslips (every staff role).
+payroll.overtime (payroll officer, accountant, school head), payroll.remittances, payroll.loans, payroll.pay_history (same roles), payroll.setup, payroll.my_payslips (every staff role).

@@ -13,6 +13,7 @@ use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
+use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
@@ -23,6 +24,7 @@ use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ViewPayrollRun;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\RelationManagers\LinesRelationManager;
+use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\Overtime;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayItemSkip;
@@ -32,6 +34,7 @@ use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
 use App\Modules\Payroll\Services\LoanReportService;
+use App\Modules\Payroll\Services\PayHistoryService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
@@ -357,6 +360,109 @@ class PayrollTest extends HrTestCase
         $this->actingAs($this->userWithRole('registrar'));
         $this->get(LoanBalances::getUrl())->assertForbidden();
         $this->get(route('payroll-documents.loans'))->assertForbidden();
+    }
+
+    public function test_loans_can_be_paid_in_advance_or_in_full_outside_or_through_payroll(): void
+    {
+        $this->travelTo('2026-12-10');
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $loan = PayItem::query()->create(['employee_id' => $this->ana->id, 'kind' => 'deduction', 'name' => 'Computer loan', 'loan_amount' => 2500, 'amount' => 400, 'cutoff' => 'both']);
+        $loanOf = fn (PayrollRun $run) => collect($run->lines()->where('employee_id', $this->ana->id)->sole()->details['deductions'])->firstWhere('pay_item_id', $loan->id);
+        $first = $service->generate(2026, 12, 1);
+        $service->post($first);
+
+        // Outside payroll: cash with an OR no.; the balance goes down, and the same amount per cut-off goes on.
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('payLoan')->table($loan),
+            ['method' => 'cash', 'full_balance' => false, 'amount' => 500, 'paid_on' => '2026-12-10', 'reference' => 'OR-1001'])
+            ->assertNotified('Payment recorded');
+        $this->assertSame(1600.0, $loan->balance());
+        $this->expectValidation(fn () => $service->payLoan($loan, ['method' => 'cash', 'amount' => 1600.01, 'paid_on' => '2026-12-10']), 'not over the balance');
+
+        // Through payroll: 700 in the December 2nd cut-off instead of 400 (a draft there is computed again).
+        $second = $service->generate(2026, 12, 2);
+        $this->assertEquals(400, $loanOf($second)['amount']);
+        $service->payLoan($loan, ['method' => 'payroll', 'amount' => 700, 'period' => '2026-12-2']);
+        $this->assertEquals(['Computer loan (advance payment)', 700, 900, 'advance'], array_values(array_intersect_key($loanOf($second), array_flip(['name', 'amount', 'balance', 'payment']))));
+        $this->expectValidation(fn () => $service->payLoan($loan, ['method' => 'payroll', 'amount' => 100, 'period' => '2026-12-2']), 'already set for that cut-off');
+        $service->post($second);
+        $this->expectValidation(fn () => $service->cancelLoanPayment($loan->payments()->where('method', 'payroll')->sole()), 'already posted');
+        $this->assertSame(900.0, $loan->refresh()->balance());
+
+        // The full balance through payroll in January, even with the loan paused; then it is paid.
+        $loan->update(['paused' => true]);
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('payLoan')->table($loan),
+            ['method' => 'payroll', 'full_balance' => true, 'period' => '2027-1-1'])->assertNotified('Payment recorded');
+        $january = $service->generate(2027, 1, 1);
+        $this->assertEquals(['Computer loan (full payment)', 900, 0], [$loanOf($january)['name'], $loanOf($january)['amount'], $loanOf($january)['balance']]);
+        $this->assertDatabaseHas('payroll_lines', ['payroll_run_id' => $january->id, 'employee_id' => $this->ana->id]);
+        $service->post($january);
+        $this->assertSame(0.0, $loan->refresh()->balance());
+        $this->expectValidation(fn () => $service->payLoan($loan, ['method' => 'cash', 'full_balance' => true, 'paid_on' => '2027-01-10']), 'already paid');
+        Livewire::test(ManagePayItems::class)->assertTableActionHidden('payLoan', $loan);
+
+        // History: each payment and deduction by date (the cash on Dec 10 before the Dec 15 payday).
+        $row = app(LoanReportService::class)->report($this->ana->id)['rows']->firstWhere('id', $loan->id);
+        $this->assertEquals([2500, 0, 'paid'], [$row['deducted'], $row['balance'], $row['status']]);
+        $this->assertSame([[500.0, 'Advance payment outside payroll, Dec 10, 2026 (ref. OR-1001)'], [400.0, null], [700.0, 'Advance payment through payroll'], [900.0, 'Full payment through payroll']],
+            array_map(fn (array $e) => [$e['amount'], $e['note']], $row['history']));
+
+        // A cash payment can be cancelled: the balance is back.
+        $cash = $loan->payments()->where('method', 'cash')->sole();
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('cancelPayment')->table($loan), ['payment_id' => $cash->id])->assertNotified('Payment cancelled');
+        $this->assertSame(500.0, $loan->refresh()->balance());
+        $this->assertSoftDeleted($cash);
+        $this->assertTrue(Audit::query()->where('auditable_type', (new LoanPayment)->getMorphClass())->where('event', 'created')->exists());
+    }
+
+    public function test_pay_history_breaks_down_earnings_and_deductions_by_employee_or_by_item(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $first = $service->generate(2026, 12, 1);
+        $service->post($first);
+        $second = $service->generate(2026, 12, 2); // a draft
+        $history = app(PayHistoryService::class);
+
+        $this->assertSame(['Holiday pay', 'Computer loan', 'Late'], array_map(PayHistoryService::itemName(...), ['Holiday pay (2 days)', 'Computer loan (advance payment)', 'Late']));
+
+        // By employee: each payroll a row, each earning and deduction a column; the draft is marked.
+        $report = $history->byEmployee(null, '2026-12', '2026-12');
+        $this->assertSame(['Reyes, Ben', 'Santos, Ana'], array_column($report['employees'], 'name'));
+        $this->assertSame(['Basic Pay', 'Tardiness', 'Leave Without Pay', 'Rice allowance'], array_values(array_intersect(['Basic Pay', 'Tardiness', 'Leave Without Pay', 'Rice allowance'], $report['earnings'])));
+        $this->assertContains('SSS loan', $report['deductions']);
+        $this->assertSame(['SSS/EC Premiums', 'PhilHealth Premiums', 'HDMF Premiums'], array_slice($report['deductions'], 0, 3)); // payslip order
+        $ana = $report['employees'][1];
+        $this->assertSame([false, true], array_column($ana['rows'], 'draft'));
+        $this->assertEquals([-71.84, -1149.43, 1000, 12278.73, 129.26, 12149.47], [$ana['rows'][0]['earnings']['Tardiness'], $ana['rows'][0]['earnings']['Leave Without Pay'],
+            $ana['rows'][0]['earnings']['Rice allowance'], $ana['rows'][0]['gross'], $ana['rows'][0]['total_deductions'], $ana['rows'][0]['net']]);
+        $this->assertEquals(2000, $ana['totals']['earnings']['Rice allowance']);
+        $this->assertEquals(round($ana['rows'][0]['net'] + $ana['rows'][1]['net'], 2), $ana['totals']['net']);
+        $this->assertSame([], $history->byEmployee(null, '2026-11', '2026-11')['employees']);
+
+        // By item: one earning or deduction, each employee a row and each payroll a column.
+        $this->assertSame('Deduction: SSS loan', $history->itemOptions('2026-12', '2026-12')['SSS loan']);
+        $this->assertSame('Earning: Rice allowance', $history->itemOptions('2026-12', '2026-12')['Rice allowance']);
+        $loan = $history->byItem('SSS loan', '2026-12', '2026-12');
+        $this->assertSame([$second->id => 'Dec 2026 2nd (draft)'], $loan['columns']);
+        $this->assertEquals(['Santos, Ana', [$second->id => 500.0], 500.0], [$loan['rows'][0]['name'], $loan['rows'][0]['amounts'], $loan['totals']['total']]);
+        $this->assertSame('deductions', $loan['kind']);
+
+        $this->get(PayHistory::getUrl())->assertOk()->assertSee('Rice allowance')->assertSee('(draft)');
+        $this->travelTo('2027-01-20');
+        Livewire::test(PayHistory::class)->assertSet('data.from', '2026-12')->assertSet('data.to', '2027-01'); // last month to this month
+        $this->assertArrayHasKey('2026-12', PayHistory::monthOptions());
+        $this->travelBack();
+        Livewire::test(PayHistory::class)->set('data.from', '2026-12')->set('data.to', '2026-12')->assertSee('12,149.47')
+            ->set('data.view', 'item')->assertSee('Choose an earning or deduction.')
+            ->set('data.item', 'Rice allowance')->assertSee('Earning: Rice allowance')->assertSee('2,000.00');
+        foreach ([['view' => 'employee', 'from' => '2026-12', 'to' => '2026-12'], ['view' => 'item', 'item' => 'SSS loan', 'from' => '2026-12', 'to' => '2026-12']] as $query) {
+            $this->get(route('payroll-documents.pay-history', $query))->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+
+        $this->actingAs($this->userWithRole('registrar'));
+        $this->get(PayHistory::getUrl())->assertForbidden();
+        $this->get(route('payroll-documents.pay-history'))->assertForbidden();
     }
 
     public function test_daily_paid_employees_get_holiday_pay(): void
