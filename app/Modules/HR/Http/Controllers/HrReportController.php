@@ -2,15 +2,18 @@
 
 namespace App\Modules\HR\Http\Controllers;
 
+use App\Modules\HR\Enums\EdtrReport;
 use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Filament\Pages\Edtr;
+use App\Modules\HR\Filament\Pages\EdtrReports;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveInterval;
 use App\Modules\HR\Models\LeaveType;
+use App\Modules\HR\Services\EdtrReportService;
 use App\Modules\HR\Services\HrReportService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -44,6 +47,20 @@ class HrReportController
     {
         abort_unless(HrReports::canAccessReport($report), 403);
         $filters = Validator::validate(array_replace($report->defaults(), $request->query()), $report->filterRules());
+
+        return response()->view('hr::documents.hr-report', [
+            'title' => $report->label(),
+            'columns' => $report->columns(),
+            'rows' => $reports->rows($report, $filters),
+            'filterLabels' => $this->filterLabels($filters),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function edtr(Request $request, EdtrReport $report, EdtrReportService $reports): Response
+    {
+        abort_if($report->dtrFormat(), 404);
+        abort_unless(EdtrReports::canAccessReport($report), 403);
+        $filters = $report->filters($request->query());
 
         return response()->view('hr::documents.hr-report', [
             'title' => $report->label(),

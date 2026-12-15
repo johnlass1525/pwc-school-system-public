@@ -116,7 +116,7 @@ class DtrReportService
                 return $this->day(
                     $employee, $date, $schedules[$employee->id][$key], $logs->get($employee->id)?->get($key)?->first(),
                     $punches->get($employee->id)?->get($key, collect()) ?? collect(), $holidays->get($key),
-                    $filters['exclude_grace'] ?? true,
+                    $filters['exclude_grace'] ?? true, $filters['recompute'] ?? false,
                 );
             });
 
@@ -150,7 +150,7 @@ class DtrReportService
         return $query->where($column, '>=', $from->toDateString())->where($column, '<', $through->copy()->addDay()->toDateString());
     }
 
-    private function day(Employee $employee, Carbon $date, array $schedule, ?AttendanceLog $log, Collection $punches, ?EdtrHoliday $holiday, bool $excludeGrace): array
+    private function day(Employee $employee, Carbon $date, array $schedule, ?AttendanceLog $log, Collection $punches, ?EdtrHoliday $holiday, bool $excludeGrace, bool $recompute): array
     {
         $employed = $employee->employedOn($date);
         $scheduled = $employed && ! $schedule['non_dtr'] && ! $schedule['rest_day'] && $holiday === null;
@@ -162,13 +162,26 @@ class DtrReportService
             $late = $this->attendance->computeMinutes($log->time_in, $log->time_out, ['grace_minutes' => 0] + $schedule)['minutes_late'];
         }
 
+        $undertime = (int) ($log?->minutes_undertime ?? 0);
+        $recomputed = ['minutes_late' => $late, 'minutes_undertime' => $undertime];
+        if ($recompute && $log && $log->source !== 'manual' && blank($log->exception_status)) {
+            $recomputed = $scheduled ? $this->attendance->computeMinutes($log->time_in, $log->time_out, $schedule)
+                : ['minutes_late' => 0, 'minutes_undertime' => 0];
+        }
+
         return [
             'date' => $date,
             'punches' => $pairs,
             'required' => $required,
             'worked' => $worked,
             'late' => $late,
-            'undertime' => (int) ($log?->minutes_undertime ?? 0),
+            'undertime' => $undertime,
+            'recomputed_late' => $recomputed['minutes_late'],
+            'recomputed_undertime' => $recomputed['minutes_undertime'],
+            'scheduled' => $scheduled,
+            'non_dtr' => $employed && $schedule['non_dtr'],
+            'invalid_hours' => $scheduled && ($required <= 0 || substr($schedule['time_in'], 0, 5) >= substr($schedule['time_out'], 0, 5)),
+            'has_log' => $log !== null,
             'awol' => $log?->exception_status === 'awol' ? $required : 0,
             'exception' => match ($log?->exception_status) {
                 'awol' => 'AWOL', 'adjusted' => 'Reclassified AWOL', default => null

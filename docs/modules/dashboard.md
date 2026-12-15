@@ -20,7 +20,7 @@ Every widget shows only to users who can open the pages it is about (PageAccess)
 
 ## Sidebar
 - The sidebar is 15rem wide with smaller text and tighter spacing. Group and dropdown headings appear in uppercase, with dividers between groups.
-- Groups can be folded. **Registrar setup**, **Edtr**, and **System Administration** start folded. Within **System Administration**, **User Management**, **Set Parameters**, and **Override Parameters** expand independently. Within **Edtr**, **Working Hours Management** and **DTR Operations** expand independently.
+- Groups can be folded. **Registrar setup**, **Edtr**, and **System Administration** start folded. Within **System Administration**, **User Management**, **Set Parameters**, and **Override Parameters** expand independently. Within **Edtr**, **Working Hours Management**, **DTR Operations**, and **Statistics & Reports** expand independently.
 - The arrow at the top collapses the sidebar to icons only.
 
 ## Sign-in page

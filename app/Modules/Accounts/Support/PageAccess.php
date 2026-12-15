@@ -33,11 +33,13 @@ use App\Modules\Accounts\Filament\Pages\StudentPassword;
 use App\Modules\Accounts\Filament\Pages\SystemColorScheme;
 use App\Modules\Accounts\Filament\Resources\Users\UserResource;
 use App\Modules\Accounts\Filament\SystemAdministrationMenu;
+use App\Modules\HR\Enums\EdtrReport;
 use App\Modules\HR\Enums\HrReport;
 use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
 use App\Modules\HR\Filament\Pages\Edtr;
+use App\Modules\HR\Filament\Pages\EdtrReports;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Filament\Pages\LeaveWorkflows;
 use App\Modules\HR\Filament\Pages\OfficialBusiness;
@@ -385,6 +387,12 @@ final class PageAccess
                 if ($screen !== 'adjust-punches') {
                     $pages['hr.edtr.'.$screen] = [$label, 'Edtr - '.$group, Edtr::class, ['hr.view', 'hr.attendance', 'hr.manage']];
                 }
+            }
+        }
+
+        foreach (EdtrReport::cases() as $report) {
+            if (! $report->dtrFormat()) {
+                $pages[$report->permissionKey()] = [$report->label(), 'Edtr - '.EdtrReports::GROUP, EdtrReports::class, $report->abilities()];
             }
         }
 

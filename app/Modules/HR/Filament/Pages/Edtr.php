@@ -4,6 +4,7 @@ namespace App\Modules\HR\Filament\Pages;
 
 use App\Models\User;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\HR\Enums\EdtrReport;
 use App\Modules\HR\Enums\EdtrScheduleType;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
@@ -127,6 +128,9 @@ class Edtr extends Page implements HasTable
     public ?int $dtrEmployeeId = null;
 
     #[Locked]
+    public ?EdtrReport $dtrReportMode = null;
+
+    #[Locked]
     public int $holidayYear;
 
     public static function canAccess(): bool
@@ -161,7 +165,8 @@ class Edtr extends Page implements HasTable
                 $children[] = NavigationItem::make($label)
                     ->url($screen === 'adjust-punches' ? AttendanceLogResource::getUrl('index') : self::getUrl(['screen' => $screen]))
                     ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
-                        && original_request()->input('screen', 'regular-hours') === $screen);
+                        && original_request()->input('screen', 'regular-hours') === $screen
+                        && ($screen !== 'print-dtr' || ! original_request()->has('report')));
             }
 
             if ($children === []) {
@@ -200,8 +205,12 @@ class Edtr extends Page implements HasTable
         }
 
         if ($screen === 'print-dtr') {
+            $selection = request()->query('report');
+            $report = is_string($selection) ? EdtrReport::tryFrom($selection) : null;
+            abort_if($selection !== null && ! $report?->dtrFormat(), 404);
+            $this->dtrReportMode = $report;
             $this->form->fill($this->dtrCutoff() + [
-                'monthly' => false, 'date_mode' => 'cutoff', 'view_type' => 'summary',
+                'monthly' => $this->usesMonthlyDtr(), 'date_mode' => 'cutoff', 'view_type' => 'summary',
                 'month' => now()->format('Y-m'), 'exclude_grace' => true, 'employees_per_sheet' => '1',
             ]);
         } elseif ($screen === 'holidays') {
@@ -226,7 +235,7 @@ class Edtr extends Page implements HasTable
 
     public function getTitle(): string
     {
-        return array_merge(...array_values(self::SCREENS))[$this->screen];
+        return $this->dtrReportMode?->label() ?? array_merge(...array_values(self::SCREENS))[$this->screen];
     }
 
     public function getSubheading(): ?string
@@ -384,14 +393,15 @@ class Edtr extends Page implements HasTable
 
     private function dtrFields(): array
     {
-        $standard = fn (Get $get): bool => ! $get('monthly');
-        $monthly = fn (Get $get): bool => (bool) $get('monthly');
-        $custom = fn (Get $get): bool => ! $get('monthly') && $get('date_mode') === 'custom';
+        $monthly = fn (Get $get): bool => $this->usesMonthlyDtr() || (bool) $get('monthly');
+        $standard = fn (Get $get): bool => ! $monthly($get);
+        $custom = fn (Get $get): bool => $standard($get) && $get('date_mode') === 'custom';
         $letters = array_combine(range('A', 'Z'), range('A', 'Z'));
         $cutoff = $this->dtrCutoff();
 
         return [
             Checkbox::make('monthly')->label('Go to other report format')->live()->columnSpanFull()
+                ->hidden($this->usesMonthlyDtr())
                 ->afterStateUpdated(function (): void {
                     $this->dtrFilters = [];
                     $this->dtrEmployeeId = null;
@@ -406,7 +416,9 @@ class Edtr extends Page implements HasTable
                 ->helperText('The report includes every day of the selected month.'),
             Select::make('employees_per_sheet')->label('Employees per printed page')->options(['1' => 'One', '2' => 'Two'])
                 ->required()->visible($monthly),
-            $this->employeePicker('employee_id', true)->label('Employee ID or name')->placeholder('All employees'),
+            $this->employeePicker('employee_id', true)->label('Employee ID or name')
+                ->required($this->dtrReportMode === EdtrReport::IndividualMonthly)
+                ->placeholder($this->dtrReportMode === EdtrReport::IndividualMonthly ? 'Select an employee' : 'All employees'),
             Select::make('employment_type')->label('Employment type')->placeholder('All employment types')->searchable()
                 ->options(fn (): array => EmployeeDropdownOptions::choices('employment_type')),
             Select::make('college')->placeholder('All colleges')->searchable()
@@ -434,6 +446,7 @@ class Edtr extends Page implements HasTable
     {
         abort_unless($this->screen === 'print-dtr' && self::canAccessScreen('print-dtr'), 403);
         $filters = $this->form->getState();
+        $filters['monthly'] = $this->usesMonthlyDtr() || (bool) ($filters['monthly'] ?? false);
         if (filled($filters['last_from'] ?? null) && filled($filters['last_through'] ?? null) && $filters['last_from'] > $filters['last_through']) {
             throw ValidationException::withMessages(['data.last_through' => 'Choose an initial at or after the starting initial.']);
         }
@@ -464,6 +477,11 @@ class Edtr extends Page implements HasTable
             'from' => now()->startOfMonth()->toDateString(),
             'through' => now()->toDateString(),
         ];
+    }
+
+    private function usesMonthlyDtr(): bool
+    {
+        return in_array($this->dtrReportMode, [EdtrReport::IndividualMonthly, EdtrReport::Monthly], true);
     }
 
     private function dtrReport(): array
