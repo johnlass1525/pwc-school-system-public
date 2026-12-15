@@ -12,6 +12,7 @@ use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -48,6 +49,17 @@ class OvertimeResource extends Resource
     protected static ?string $slug = 'payroll/overtime';
 
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
+
+    public static function getNavigationItems(): array
+    {
+        $items = parent::getNavigationItems();
+
+        return [
+            ...$items,
+            NavigationItem::make('Overtime Management')->group('Edtr')->sort(20)->icon(Heroicon::OutlinedClock)
+                ->extraAttributes(['data-edtr-section' => true])->childItems($items),
+        ];
+    }
 
     public static function canViewAny(): bool
     {
