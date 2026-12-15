@@ -7,6 +7,7 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Exports\BankFileExport;
 use App\Modules\Payroll\Exports\BankFileWorkbook;
+use App\Modules\Payroll\Exports\PayHistoryExport;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
@@ -98,15 +99,30 @@ class PayrollDocumentController extends Controller
     public function payHistory(Request $request): Response
     {
         abort_unless(PayHistory::canAccess(), 403);
-        $data = PayHistory::reportData([
+
+        return $this->pdf('payroll::pdf.pay-history', PayHistory::reportData($this->payHistoryFilters($request)), 'pay-history.pdf', 'landscape');
+    }
+
+    /** Pay history in Excel, with the same filters. */
+    public function payHistoryExcel(Request $request): Response
+    {
+        abort_unless(PayHistory::canAccess(), 403);
+        $filters = $this->payHistoryFilters($request);
+        $data = PayHistory::reportData($filters);
+
+        return Excel::download(new PayHistoryExport($data['view'], $data['report']), "pay-history-{$filters['from']}-to-{$filters['to']}.xlsx");
+    }
+
+    /** @return array{view: string, from: string, to: string, employee_id: int|null, item: string|null} */
+    private function payHistoryFilters(Request $request): array
+    {
+        return [
             'view' => $request->query('view') === 'item' ? 'item' : 'employee',
             'from' => (string) $request->query('from', PayHistory::defaultFrom()),
             'to' => (string) $request->query('to', today()->format('Y-m')),
             'employee_id' => $request->integer('employee_id') ?: null,
             'item' => filled($request->query('item')) ? (string) $request->query('item') : null,
-        ]);
-
-        return $this->pdf('payroll::pdf.pay-history', $data, 'pay-history.pdf', 'landscape');
+        ];
     }
 
     /** @return Collection<int, PayrollLine> */

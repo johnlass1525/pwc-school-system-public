@@ -2,6 +2,7 @@
 
 namespace App\Modules\Payroll\Services;
 
+use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
 use Carbon\Carbon;
@@ -11,39 +12,56 @@ use Illuminate\Support\Collection;
  * Pay History (Payroll > Pay History): the breakdown of earnings and deductions in the payrolls of a range of months,
  * posted and drafts (drafts marked). By employee: each payroll a row and each earning / deduction a column. By item:
  * one earning or deduction, each employee a row and each payroll a column. Items are the payslip lines
- * (PayslipLayout), grouped by name without the part in brackets (e.g. "Holiday pay (2 days)" is "Holiday pay").
+ * (PayslipLayout), grouped by name without the part in brackets (e.g. "Holiday pay (2 days)" is "Holiday pay"); a
+ * loan's advance or full payment is its own item, and payments outside payroll are shown too.
  */
 class PayHistoryService
 {
     public function __construct(private PayslipLayout $layout) {}
 
     /**
+     * Each payroll of an employee is a row; loan payments outside payroll are rows too (only the loan's advance / full
+     * payment column filled; not in gross, deductions or net).
+     *
      * @return array{period: string, runs: Collection<int, PayrollRun>, earnings: list<string>, deductions: list<string>, employees: list<array<string, mixed>>, totals: array<string, mixed>}
      */
     public function byEmployee(?int $employeeId, string $from, string $to): array
     {
         $runs = $this->runs($from, $to);
-        $lines = $this->lines($runs, $employeeId);
-        $earnings = [];
-        $deductions = [];
-        $employees = $lines->groupBy('employee_id')->map(function (Collection $own) use ($runs, &$earnings, &$deductions) {
-            $rows = $runs->filter(fn (PayrollRun $run) => $own->contains('payroll_run_id', $run->id))->map(function (PayrollRun $run) use ($own, &$earnings, &$deductions) {
-                $line = $own->firstWhere('payroll_run_id', $run->id);
-                $items = $this->items($line, $run);
-                $earnings = array_values(array_unique([...$earnings, ...array_keys($items['earnings'])]));
-                $deductions = array_values(array_unique([...$deductions, ...array_keys($items['deductions'])]));
+        $entries = $this->lines($runs, $employeeId)->map(function (PayrollLine $line) use ($runs) {
+            $run = $runs->firstWhere('id', $line->payroll_run_id);
+            $items = $this->items($line, $run);
 
-                return [
-                    'payroll' => $this->runLabel($run),
-                    'draft' => ! $run->isPosted(),
-                    'earnings' => $items['earnings'],
-                    'deductions' => $items['deductions'],
-                    'gross' => round((float) $line->gross, 2),
-                    'total_deductions' => round(array_sum($items['deductions']), 2),
-                    'net' => round((float) $line->net, 2),
-                ];
-            })->values();
-            $employee = $own->first()->employee;
+            return [
+                'employee' => $line->employee,
+                'sort' => $this->runSortKey($run),
+                'payroll' => $this->runLabel($run),
+                'draft' => ! $run->isPosted(),
+                'outside' => false,
+                'earnings' => $items['earnings'],
+                'deductions' => $items['deductions'],
+                'gross' => round((float) $line->gross, 2),
+                'total_deductions' => round(array_sum($items['deductions']), 2),
+                'net' => round((float) $line->net, 2),
+            ];
+        })->merge($this->outsidePayments($from, $to, $employeeId)->map(fn (LoanPayment $payment) => [
+            'employee' => $payment->payItem->employee,
+            'sort' => $payment->paid_on->format('Ymd').'1',
+            'payroll' => 'Paid outside payroll, '.$payment->paid_on->format('M j, Y').(filled($payment->reference) ? " (ref. {$payment->reference})" : ''),
+            'draft' => false,
+            'outside' => true,
+            'earnings' => [],
+            'deductions' => [self::paymentItem($payment) => round((float) $payment->amount, 2)],
+            'gross' => null,
+            'total_deductions' => null,
+            'net' => null,
+        ]))->filter(fn (array $entry) => $entry['employee'] !== null);
+
+        $earnings = array_values(array_unique($entries->flatMap(fn (array $e) => array_keys($e['earnings']))->all()));
+        $deductions = array_values(array_unique($entries->flatMap(fn (array $e) => array_keys($e['deductions']))->all()));
+        $employees = $entries->groupBy(fn (array $e) => $e['employee']->id)->map(function (Collection $own) {
+            $rows = $own->sortBy('sort')->map(fn (array $e) => collect($e)->except(['employee', 'sort'])->all())->values();
+            $employee = $own->first()['employee'];
 
             return [
                 'name' => $employee->full_name,
@@ -64,30 +82,46 @@ class PayHistoryService
     }
 
     /**
-     * @return array{period: string, item: string|null, kind: string|null, runs: Collection<int, PayrollRun>, columns: array<int, string>, rows: list<array<string, mixed>>, totals: array<int|string, float>}
+     * One item: each employee a row, each payroll with it a column, and "Outside payroll" for loan payments made
+     * outside payroll in the range.
+     *
+     * @return array{period: string, item: string|null, kind: string|null, runs: Collection<int, PayrollRun>, columns: array<int|string, string>, rows: list<array<string, mixed>>, totals: array<int|string, float>}
      */
     public function byItem(?string $item, string $from, string $to): array
     {
         $runs = $this->runs($from, $to);
-        $lines = $this->lines($runs, null);
         $kind = null;
-        $rows = $lines->groupBy('employee_id')->map(function (Collection $own) use ($runs, $item, &$kind) {
-            $amounts = [];
-            foreach ($own as $line) {
-                $items = $this->items($line, $runs->firstWhere('id', $line->payroll_run_id));
-                foreach (['earnings', 'deductions'] as $group) {
-                    if ($item !== null && array_key_exists($item, $items[$group])) {
-                        $amounts[$line->payroll_run_id] = $items[$group][$item];
-                        $kind = $group;
-                    }
+        $amounts = [];
+        $employees = [];
+        foreach ($this->lines($runs, null) as $line) {
+            $items = $this->items($line, $runs->firstWhere('id', $line->payroll_run_id));
+            foreach (['earnings', 'deductions'] as $group) {
+                if ($item !== null && array_key_exists($item, $items[$group])) {
+                    $amounts[$line->employee_id][$line->payroll_run_id] = $items[$group][$item];
+                    $employees[$line->employee_id] = $line->employee;
+                    $kind = $group;
                 }
             }
-            $employee = $own->first()->employee;
-
-            return ['name' => $employee->full_name, 'employee_no' => $employee->employee_no, 'amounts' => $amounts, 'total' => round(array_sum($amounts), 2)];
-        })->filter(fn (array $row) => $row['amounts'] !== [])->sortBy('name')->values();
+        }
+        foreach ($this->outsidePayments($from, $to, null) as $payment) {
+            if ($item !== null && self::paymentItem($payment) === $item && $payment->payItem->employee) {
+                $employeeId = $payment->payItem->employee_id;
+                $amounts[$employeeId]['outside'] = round(($amounts[$employeeId]['outside'] ?? 0) + (float) $payment->amount, 2);
+                $employees[$employeeId] = $payment->payItem->employee;
+                $kind = 'deductions';
+            }
+        }
+        $rows = collect($amounts)->map(fn (array $own, int $employeeId) => [
+            'name' => $employees[$employeeId]->full_name,
+            'employee_no' => $employees[$employeeId]->employee_no,
+            'amounts' => $own,
+            'total' => round(array_sum($own), 2),
+        ])->sortBy('name')->values();
         $columns = $runs->filter(fn (PayrollRun $run) => $rows->contains(fn (array $row) => array_key_exists($run->id, $row['amounts'])))
             ->mapWithKeys(fn (PayrollRun $run) => [$run->id => $this->runLabel($run, short: true).($run->isPosted() ? '' : ' (draft)')])->all();
+        if ($rows->contains(fn (array $row) => array_key_exists('outside', $row['amounts']))) {
+            $columns['outside'] = 'Outside payroll';
+        }
 
         return [
             'period' => $this->periodLabel($from, $to),
@@ -96,13 +130,14 @@ class PayHistoryService
             'runs' => $runs,
             'columns' => $columns,
             'rows' => $rows->all(),
-            'totals' => collect($columns)->keys()->mapWithKeys(fn (int $id) => [$id => round((float) $rows->sum(fn (array $r) => $r['amounts'][$id] ?? 0), 2)])->all()
+            'totals' => collect($columns)->keys()->mapWithKeys(fn (int|string $key) => [$key => round((float) $rows->sum(fn (array $r) => $r['amounts'][$key] ?? 0), 2)])->all()
                 + ['total' => round((float) $rows->sum('total'), 2)],
         ];
     }
 
     /**
-     * Earning and deduction items in the payrolls of the range, for the item filter: name => "Earning: name".
+     * Earning and deduction items in the payrolls of the range (and loan payments outside payroll), for the item
+     * filter: name => "Earning: name".
      *
      * @return array<string, string>
      */
@@ -118,8 +153,42 @@ class PayHistoryService
                 }
             }
         }
+        foreach ($this->outsidePayments($from, $to, null) as $payment) {
+            $options['deductions'][self::paymentItem($payment)] = 'Deduction: '.self::paymentItem($payment);
+        }
 
         return $options['earnings'] + $options['deductions'];
+    }
+
+    /**
+     * Loan payments outside payroll (cash / bank) dated in the range.
+     *
+     * @return Collection<int, LoanPayment>
+     */
+    private function outsidePayments(string $from, string $to, ?int $employeeId): Collection
+    {
+        [$start, $end] = [$this->month($from), $this->month($to)];
+        if ($start->gt($end)) {
+            [$start, $end] = [$end, $start];
+        }
+
+        return LoanPayment::query()->with('payItem.employee')->where('method', 'cash')
+            ->whereDate('paid_on', '>=', $start->toDateString())->whereDate('paid_on', '<=', $end->copy()->endOfMonth()->toDateString())
+            ->when($employeeId, fn ($q) => $q->whereHas('payItem', fn ($i) => $i->withTrashed()->where('employee_id', $employeeId)))
+            ->orderBy('paid_on')->orderBy('id')->get();
+    }
+
+    /** The item a loan payment outside payroll shows under: "Computer loan (advance payment)" or "(full payment)". */
+    private static function paymentItem(LoanPayment $payment): string
+    {
+        return $payment->payItem->name.($payment->full_balance ? ' (full payment)' : ' (advance payment)');
+    }
+
+    private function runSortKey(PayrollRun $run): string
+    {
+        $date = $run->isThirteenthMonth() ? Carbon::create($run->period_year, 12, 31) : $run->period_to;
+
+        return $date->format('Ymd').'0';
     }
 
     /**
@@ -183,9 +252,16 @@ class PayHistoryService
         return [...array_values(array_intersect($first, $names)), ...array_values(array_diff($names, $first))];
     }
 
-    /** An item's name without the part in brackets: "Holiday pay (2 days)" is "Holiday pay". */
+    /**
+     * An item's name without the part in brackets ("Holiday pay (2 days)" is "Holiday pay"), except a loan's advance
+     * or full payment, which stays its own item ("Computer loan (advance payment)").
+     */
     public static function itemName(string $label): string
     {
+        if (preg_match('/\((advance|full) payment\)$/', $label)) {
+            return $label;
+        }
+
         return trim(preg_replace('/\s*\([^()]*\)\s*$/', '', $label)) ?: $label;
     }
 

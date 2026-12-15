@@ -33,11 +33,11 @@
             @forelse ($report['employees'] as $employee)
                 <tr class="group"><td colspan="{{ $cols }}">{{ $employee['name'] }} ({{ $employee['employee_no'] }})</td></tr>
                 @foreach ($employee['rows'] as $row)
-                    <tr><td>{{ $row['payroll'] }}@if ($row['draft']) <span class="muted">(draft)</span>@endif</td>
+                    <tr class="{{ $row['outside'] ? 'muted' : '' }}"><td>{{ $row['payroll'] }}@if ($row['draft']) <span class="muted">(draft)</span>@endif</td>
                         @foreach ($report['earnings'] as $name)<td class="r">{{ array_key_exists($name, $row['earnings']) ? $m($row['earnings'][$name]) : '' }}</td>@endforeach
-                        <td class="r">{{ $m($row['gross']) }}</td>
+                        <td class="r">{{ $row['gross'] !== null ? $m($row['gross']) : '' }}</td>
                         @foreach ($report['deductions'] as $name)<td class="r">{{ array_key_exists($name, $row['deductions']) ? $m($row['deductions'][$name]) : '' }}</td>@endforeach
-                        <td class="r">{{ $m($row['total_deductions']) }}</td><td class="r b">{{ $m($row['net']) }}</td></tr>
+                        <td class="r">{{ $row['total_deductions'] !== null ? $m($row['total_deductions']) : '' }}</td><td class="r b">{{ $row['net'] !== null ? $m($row['net']) : '' }}</td></tr>
                 @endforeach
                 @if (count($employee['rows']) > 1 || count($report['employees']) === 1)
                     <tr class="b"><td>Total</td>

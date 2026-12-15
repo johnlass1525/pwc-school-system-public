@@ -133,6 +133,7 @@ Route::middleware('auth')->prefix('admin/payroll-documents')->name('payroll-docu
     Route::get('remittance', 'remittance')->name('remittance');
     Route::get('loans', 'loans')->name('loans');
     Route::get('pay-history', 'payHistory')->name('pay-history');
+    Route::get('pay-history/excel', 'payHistoryExcel')->name('pay-history-excel');
 });
 
 // Collections printouts (Fees & Assessment > Collections).

@@ -90,6 +90,8 @@ class PayHistory extends Page
             Actions::make([
                 Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('gray')
                     ->url(fn () => route('payroll-documents.pay-history', array_filter($this->filters(), fn ($v) => $v !== null)), shouldOpenInNewTab: true),
+                Action::make('excel')->label('Export to Excel')->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
+                    ->url(fn () => route('payroll-documents.pay-history-excel', array_filter($this->filters(), fn ($v) => $v !== null))),
             ]),
             View::make('payroll::pay-history')->viewData(fn () => self::reportData($this->filters())),
         ]);

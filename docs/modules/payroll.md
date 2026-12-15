@@ -151,10 +151,16 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Pay History** (added 2026-12-15, `PayHistoryService`; user decisions: both views, posted and draft payrolls): the
   breakdown of earnings and deductions in the payrolls of a range of months (by default last month to this month; regular and 13th month, which counts in
   December), drafts marked. Items are the payslip lines (absences as negative earnings), grouped by name without the
-  part in brackets ("Holiday pay (2 days)" is "Holiday pay", "Computer loan (advance payment)" is "Computer loan").
+  part in brackets ("Holiday pay (2 days)" is "Holiday pay"), except a loan's advance / full payment, which is its
+  own item ("Computer loan (advance payment)"). Loan payments **outside payroll** dated in the range are shown too:
+  by employee, a row of their own ("Paid outside payroll, Dec 5, 2026 (ref. OR-9)") with only the payment's column
+  filled, not counted in gross, total deductions or net; by item, an "Outside payroll" column.
   **By employee** (all or one): under each employee, each payroll a row with every earning, gross, every deduction,
   total deductions and net as columns, a total per employee and a grand total. **By item**: choose an earning or
   deduction found in the range; each employee a row, each payroll with it a column, totals. Print (PDF, landscape).
+  **Export to Excel** (same filters; `PayHistoryExport`): by employee, one row per employee and payroll (employee no.,
+  name, payroll, status, each earning, gross, each deduction, total deductions, net); by item, one row per employee
+  with each payroll as a column; amounts as numbers, a TOTAL row.
 - **Loan Balances** (added 2026-12-15, `LoanReportService`): every loan entered in Pay Items (removed ones too) of
   all personnel or one employee, filtered by status (all / active / paused / paid / removed): loan amount, amount per
   cut-off, cut-offs deducted on, start, paid (posted deductions and payments outside payroll; how many), balance,

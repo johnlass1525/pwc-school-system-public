@@ -419,12 +419,17 @@ class PayrollTest extends HrTestCase
     {
         $this->actingAs($this->userWithRole('payroll_officer'));
         $service = app(PayrollService::class);
+        // Ben's computer loan: 400 a cut-off, 1,000 paid in cash on Dec 5, and a 700 advance through the 2nd cut-off.
+        $loan = PayItem::query()->create(['employee_id' => $this->ben->id, 'kind' => 'deduction', 'name' => 'Computer loan', 'loan_amount' => 5000, 'amount' => 400, 'cutoff' => 'both']);
+        $service->payLoan($loan, ['method' => 'cash', 'amount' => 1000, 'paid_on' => '2026-12-05', 'reference' => 'OR-9']);
+        $service->payLoan($loan, ['method' => 'payroll', 'amount' => 700, 'period' => '2026-12-2']);
         $first = $service->generate(2026, 12, 1);
         $service->post($first);
         $second = $service->generate(2026, 12, 2); // a draft
         $history = app(PayHistoryService::class);
+        $this->assertSame('Computer loan (advance payment)', PayHistoryService::itemName('Computer loan (advance payment)'));
 
-        $this->assertSame(['Holiday pay', 'Computer loan', 'Late'], array_map(PayHistoryService::itemName(...), ['Holiday pay (2 days)', 'Computer loan (advance payment)', 'Late']));
+        $this->assertSame(['Holiday pay', 'Overtime', 'Late'], array_map(PayHistoryService::itemName(...), ['Holiday pay (2 days)', 'Overtime (3 h x 125%)', 'Late']));
 
         // By employee: each payroll a row, each earning and deduction a column; the draft is marked.
         $report = $history->byEmployee(null, '2026-12', '2026-12');
@@ -440,6 +445,22 @@ class PayrollTest extends HrTestCase
         $this->assertEquals(round($ana['rows'][0]['net'] + $ana['rows'][1]['net'], 2), $ana['totals']['net']);
         $this->assertSame([], $history->byEmployee(null, '2026-11', '2026-11')['employees']);
 
+        // Loan advances: the payment outside payroll is a row of its own (not in gross or net); the advance through
+        // payroll is its own column.
+        $ben = $history->byEmployee($this->ben->id, '2026-12', '2026-12')['employees'][0];
+        $this->assertSame(['Paid outside payroll, Dec 5, 2026 (ref. OR-9)', 'December 2026 1st', 'December 2026 2nd'], array_column($ben['rows'], 'payroll'));
+        $this->assertEquals([['Computer loan (advance payment)' => 1000], null, null], [$ben['rows'][0]['deductions'], $ben['rows'][0]['gross'], $ben['rows'][0]['net']]);
+        $this->assertEquals(400, $ben['rows'][1]['deductions']['Computer loan']);
+        $this->assertEquals(700, $ben['rows'][2]['deductions']['Computer loan (advance payment)']);
+        $this->assertEquals([400, 1700], [$ben['totals']['deductions']['Computer loan'], $ben['totals']['deductions']['Computer loan (advance payment)']]);
+        $this->assertEquals(round($ben['rows'][1]['net'] + $ben['rows'][2]['net'], 2), $ben['totals']['net']);
+        $advance = $history->byItem('Computer loan (advance payment)', '2026-12', '2026-12');
+        $this->assertSame([$second->id => 'Dec 2026 2nd (draft)', 'outside' => 'Outside payroll'], $advance['columns']);
+        $this->assertEquals([$second->id => 700, 'outside' => 1000], $advance['rows'][0]['amounts']);
+        $this->assertEquals(1700, $advance['totals']['total']);
+        $this->assertArrayHasKey('Computer loan (advance payment)', $history->itemOptions('2026-12', '2026-12'));
+        $this->assertSame([], $history->byEmployee($this->ben->id, '2026-11', '2026-11')['employees']);
+
         // By item: one earning or deduction, each employee a row and each payroll a column.
         $this->assertSame('Deduction: SSS loan', $history->itemOptions('2026-12', '2026-12')['SSS loan']);
         $this->assertSame('Earning: Rice allowance', $history->itemOptions('2026-12', '2026-12')['Rice allowance']);
@@ -448,7 +469,7 @@ class PayrollTest extends HrTestCase
         $this->assertEquals(['Santos, Ana', [$second->id => 500.0], 500.0], [$loan['rows'][0]['name'], $loan['rows'][0]['amounts'], $loan['totals']['total']]);
         $this->assertSame('deductions', $loan['kind']);
 
-        $this->get(PayHistory::getUrl())->assertOk()->assertSee('Rice allowance')->assertSee('(draft)');
+        $this->get(PayHistory::getUrl())->assertOk()->assertSee('Rice allowance')->assertSee('(draft)')->assertSee('Paid outside payroll, Dec 5, 2026 (ref. OR-9)');
         $this->travelTo('2027-01-20');
         Livewire::test(PayHistory::class)->assertSet('data.from', '2026-12')->assertSet('data.to', '2027-01'); // last month to this month
         $this->assertArrayHasKey('2026-12', PayHistory::monthOptions());
@@ -460,9 +481,28 @@ class PayrollTest extends HrTestCase
             $this->get(route('payroll-documents.pay-history', $query))->assertOk()->assertHeader('content-type', 'application/pdf');
         }
 
+        // Excel: by employee, a row per employee and payroll, amounts as numbers, a TOTAL row.
+        $xlsx = $this->get(route('payroll-documents.pay-history-excel', ['view' => 'employee', 'from' => '2026-12', 'to' => '2026-12']))->assertOk();
+        $this->assertStringContainsString('pay-history-2026-12-to-2026-12.xlsx', $xlsx->headers->get('content-disposition'));
+        $sheet = IOFactory::load($xlsx->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $rows = $sheet->toArray(null, false, false);
+        $header = $rows[2];
+        $this->assertSame(['Employee no.', 'Employee', 'Payroll', 'Status', 'Basic Pay'], array_slice($header, 0, 5));
+        $ana = collect($rows)->first(fn (array $r) => $r[1] === 'Santos, Ana' && $r[3] === 'Posted');
+        $this->assertEquals([12278.73, 12149.47, 1000], [$ana[array_search('Gross', $header)], $ana[array_search('Net pay', $header)], $ana[array_search('Rice allowance', $header)]]);
+        $this->assertSame('TOTAL', end($rows)[0]);
+        $this->assertSame('#,##0.00', $sheet->getStyle('E4')->getNumberFormat()->getFormatCode());
+        // By item.
+        $xlsx = $this->get(route('payroll-documents.pay-history-excel', ['view' => 'item', 'item' => 'SSS loan', 'from' => '2026-12', 'to' => '2026-12']))->assertOk();
+        $rows = IOFactory::load($xlsx->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false);
+        $this->assertSame(['Employee no.', 'Employee', 'Dec 2026 2nd (draft)', 'Total'], $rows[2]);
+        $this->assertEquals(['Santos, Ana', 500, 500], array_slice($rows[3], 1, 3));
+        Livewire::test(PayHistory::class)->assertSee('Export to Excel');
+
         $this->actingAs($this->userWithRole('registrar'));
         $this->get(PayHistory::getUrl())->assertForbidden();
         $this->get(route('payroll-documents.pay-history'))->assertForbidden();
+        $this->get(route('payroll-documents.pay-history-excel'))->assertForbidden();
     }
 
     public function test_daily_paid_employees_get_holiday_pay(): void
