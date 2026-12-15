@@ -58,9 +58,13 @@ class SetParametersTest extends TestCase
 
         $staff = User::factory()->create(['name' => 'Sample Teacher'])->assignRole('teacher');
         Employee::factory()->create(['user_id' => $staff->id, 'birthdate' => '1992-12-14']);
-        $this->actingAs($staff)->get('/admin')->assertOk()->assertSee('Happy birthday, Sample Teacher!');
+        $this->actingAs($staff)->get('/admin')->assertOk()
+            ->assertSee('<aside class="pwc-birthday-banner">', false)
+            ->assertSee('Happy birthday, Sample Teacher!');
         $this->travel(1)->day();
-        $this->get('/admin')->assertOk()->assertDontSee('Happy birthday, Sample Teacher!');
+        $this->get('/admin')->assertOk()
+            ->assertDontSee('<aside class="pwc-birthday-banner">', false)
+            ->assertDontSee('Happy birthday, Sample Teacher!');
     }
 
     public function test_locked_curriculum_and_fee_year_are_readable_but_reject_changes(): void
