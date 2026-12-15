@@ -30,7 +30,7 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 
 ## Asset & Inventory
 
-**Payroll → Asset & Inventory** has three separately permissioned pages. Viewing requires `payroll.view`, and recording or editing requires `payroll.manage`.
+**Asset & Inventory** is a separate sidebar menu directly below Payroll. Viewing its three pages requires `payroll.view` and the corresponding page permission. Recording or editing requires `payroll.manage`.
 
 - **Asset Register** tracks tagged equipment, serial number, acquisition date and cost, condition, status, room, office, and employee custodian. Mark retired assets as Retired to keep their records. Changes are audited.
 - **Inventory Items** tracks one on-hand balance per item code, with unit of measure, storage location, and a reorder level. The low-stock filter shows active items at or below that level. Inactive items keep their history and cannot receive new movements until reactivated.

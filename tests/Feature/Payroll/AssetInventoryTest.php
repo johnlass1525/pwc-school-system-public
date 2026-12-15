@@ -15,14 +15,15 @@ use Tests\Feature\HR\HrTestCase;
 
 class AssetInventoryTest extends HrTestCase
 {
-    public function test_asset_inventory_pages_are_in_the_payroll_dropdown(): void
+    public function test_asset_inventory_has_its_own_menu_below_payroll(): void
     {
         $this->actingAs($this->userWithRole('payroll_officer'));
         $response = $this->get(AssetInventory::getUrl())->assertOk();
         $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
-        $menu = $document->querySelector('[data-group-label="Payroll"] [data-sidebar-section="asset-inventory"] details');
+        $menu = $document->querySelector('[data-group-label="Asset & Inventory"]');
         $this->assertNotNull($menu);
-        $this->assertTrue($menu->hasAttribute('open'));
+        $this->assertSame('Payroll', $menu->previousElementSibling?->getAttribute('data-group-label'));
+        $this->assertNull($document->querySelector('[data-group-label="Payroll"] a[href="'.AssetInventory::getUrl(['screen' => 'asset-register']).'"]'));
 
         $links = $menu->querySelectorAll('ul li a');
         $this->assertCount(3, $links);

@@ -12,6 +12,7 @@ use App\Modules\HR\Filament\Resources\FacultyEvaluations\Pages\ManageFacultyEval
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\CreateFacultyQuestionnaire;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\EditFacultyQuestionnaire;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\ListFacultyQuestionnaires;
+use App\Modules\Payroll\Filament\Pages\AssetInventory;
 use App\Providers\AppServiceProvider;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -52,6 +53,7 @@ class AdminPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make('Edtr')->collapsed(),
                 NavigationGroup::make('Accounting'),
                 NavigationGroup::make('Payroll'),
+                NavigationGroup::make(AssetInventory::GROUP),
                 NavigationGroup::make(SystemAdministrationMenu::GROUP)->collapsed(),
             ])
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('hr::evaluation.panel-style'), scopes: [

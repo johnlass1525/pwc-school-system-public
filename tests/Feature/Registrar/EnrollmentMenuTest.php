@@ -58,7 +58,7 @@ class EnrollmentMenuTest extends RegistrarTestCase
         $this->assertContains('Grade Sheets', $groups['Registrar']); // in the Grades dropdown
 
         $this->assertSame([
-            '', 'Admission', 'Enrollment', 'Fees & Assessment', 'Registrar', 'HR', 'Edtr', 'Accounting', 'Payroll', 'System Administration',
+            '', 'Admission', 'Enrollment', 'Fees & Assessment', 'Registrar', 'HR', 'Edtr', 'Accounting', 'Payroll', 'Asset & Inventory', 'System Administration',
         ], array_keys($groups));
         $this->assertSame(['Dashboard'], $groups['']);
     }

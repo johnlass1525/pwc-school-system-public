@@ -407,7 +407,7 @@ final class PageAccess
         }
 
         foreach (AssetInventory::SCREENS as $screen => $label) {
-            $pages[AssetInventory::permissionKey($screen)] = [$label, 'Payroll - '.AssetInventory::GROUP, AssetInventory::class, ['payroll.view']];
+            $pages[AssetInventory::permissionKey($screen)] = [$label, AssetInventory::GROUP, AssetInventory::class, ['payroll.view']];
         }
 
         return $pages;

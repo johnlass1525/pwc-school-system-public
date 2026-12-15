@@ -77,21 +77,18 @@ class AssetInventory extends Page implements HasTable
 
     public static function getNavigationItems(): array
     {
-        $children = [];
+        $items = [];
         foreach (self::SCREENS as $screen => $label) {
             if (! self::canAccessScreen($screen)) {
                 continue;
             }
 
-            $children[] = NavigationItem::make($label)->url(self::getUrl(['screen' => $screen]))
+            $items[] = NavigationItem::make($label)->group(self::GROUP)->url(self::getUrl(['screen' => $screen]))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
                     && original_request()->query('screen', 'asset-register') === $screen);
         }
 
-        return $children === [] ? [] : [
-            NavigationItem::make(self::GROUP)->group('Payroll')->sort(75)->icon(Heroicon::OutlinedArchiveBox)
-                ->extraAttributes(['data-sidebar-section' => 'asset-inventory'])->childItems($children),
-        ];
+        return $items;
     }
 
     public function mount(): void
