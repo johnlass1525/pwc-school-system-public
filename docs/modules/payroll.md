@@ -97,7 +97,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Payroll Runs**: list of runs (filter by type); **New payroll** (month, year, cut-off) computes every employee;
   **13th month pay** (year, pay date) computes the year's 13th month (register shows 1/12 of the basic earned and
   the projected part; payslip shows payroll and projected cut-offs). A run shows the
-  register (each employee's basic, deductions, gross, contributions, tax, net) with **Adjust** (one-off items) and
+  register (each employee's basic, deductions, gross, contributions, tax, net; a column with no amount for anyone in
+  the run is left out, e.g. SSS / PhilHealth / Pag-IBIG on the 1st cut-off, PERAA on the 2nd; basic, gross and net
+  always show; the printed register too) with **Adjust** (one-off items) and
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Payslip** (layout from the school's sample payslip.pdf, 2026-12-15; `PayslipLayout`): school name, payroll period

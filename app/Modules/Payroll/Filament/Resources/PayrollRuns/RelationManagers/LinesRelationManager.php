@@ -42,7 +42,8 @@ class LinesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         $money = fn (string $column, string $label) => TextColumn::make($column)->label($label)->numeric(2)->alignEnd()
-            ->summarize(Sum::make()->numeric(2)->label(''));
+            ->summarize(Sum::make()->numeric(2)->label(''))
+            ->visible(fn () => $this->hasAmounts($column));
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with('employee')
@@ -53,21 +54,21 @@ class LinesRelationManager extends RelationManager
                 TextColumn::make('employee.employee_no')->label('Emp. no.'),
                 TextColumn::make('employee.full_name')->label('Employee')
                     ->description(fn (PayrollLine $l) => ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2)),
-                $money('basic', 'Basic')->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
+                $money('basic', 'Basic')->visible(true)->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
                     ->description(fn (PayrollLine $l) => $this->run()->isThirteenthMonth()
                         ? '1/12 of ₱'.number_format((float) ($l->details['thirteenth_month']['basic_earned'] ?? 0), 2)
                             .(($l->details['thirteenth_month']['projected'] ?? 0) > 0 ? ' (₱'.number_format((float) $l->details['thirteenth_month']['projected'], 2).' projected)' : '')
                         : null),
-                $money('absence_deduction', 'Late / absences')->visible(fn () => ! $this->run()->isThirteenthMonth()),
+                $money('absence_deduction', 'Late / absences'),
                 $money('earnings', 'Allowances'),
-                $money('gross', 'Gross'),
-                $money('sss_ee', 'SSS')->visible(fn () => ! $this->run()->isThirteenthMonth()),
-                $money('philhealth_ee', 'PhilHealth')->visible(fn () => ! $this->run()->isThirteenthMonth()),
-                $money('pagibig_ee', 'Pag-IBIG')->visible(fn () => ! $this->run()->isThirteenthMonth()),
-                $money('peraa_ee', 'PERAA')->toggleable()->visible(fn () => ! $this->run()->isThirteenthMonth()),
+                $money('gross', 'Gross')->visible(true),
+                $money('sss_ee', 'SSS'),
+                $money('philhealth_ee', 'PhilHealth'),
+                $money('pagibig_ee', 'Pag-IBIG'),
+                $money('peraa_ee', 'PERAA'),
                 $money('withholding_tax', 'Tax'),
                 $money('other_deductions', 'Other ded.'),
-                $money('net', 'Net pay')->weight('bold')->color(fn ($state) => (float) $state < 0 ? 'danger' : null),
+                $money('net', 'Net pay')->visible(true)->weight('bold')->color(fn ($state) => (float) $state < 0 ? 'danger' : null),
             ])
             ->recordActions([
                 Action::make('adjust')->label('Adjust')->icon(Heroicon::OutlinedPencilSquare)
@@ -95,6 +96,23 @@ class LinesRelationManager extends RelationManager
             ])
             ->emptyStateHeading('No employees')
             ->emptyStateDescription('No employee has a contract in force in this period.');
+    }
+
+    /** @var array<string, bool>|null amount columns with any amount in the run */
+    private ?array $columnsWithAmounts = null;
+
+    /** Whether any employee in the run has an amount in the column; columns with none are left out of the table. */
+    private function hasAmounts(string $column): bool
+    {
+        if ($this->columnsWithAmounts === null) {
+            $columns = ['basic', 'absence_deduction', 'earnings', 'sss_ee', 'philhealth_ee', 'pagibig_ee', 'peraa_ee', 'withholding_tax', 'other_deductions'];
+            $row = $this->run()->lines()->toBase()
+                ->selectRaw(collect($columns)->map(fn (string $c) => "sum(case when {$c} <> 0 then 1 else 0 end) as {$c}")->implode(', '))
+                ->first();
+            $this->columnsWithAmounts = collect($columns)->mapWithKeys(fn (string $c) => [$c => (int) ($row->{$c} ?? 0) > 0])->all();
+        }
+
+        return $this->columnsWithAmounts[$column] ?? true;
     }
 
     private function run(): PayrollRun

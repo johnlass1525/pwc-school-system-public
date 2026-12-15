@@ -1,7 +1,8 @@
 @extends('registrar::pdf.layout')
 @section('title', 'Payroll register')
 @section('content')
-    @php $m = fn ($v) => number_format((float) $v, 2); $cols = ['basic' => 'Basic', 'absence_deduction' => 'Late/Abs.', 'earnings' => 'Allow.', 'gross' => 'Gross', 'sss_ee' => 'SSS', 'philhealth_ee' => 'PhilHealth', 'pagibig_ee' => 'Pag-IBIG', 'peraa_ee' => 'PERAA', 'withholding_tax' => 'Tax', 'other_deductions' => 'Other ded.', 'net' => 'Net pay']; @endphp
+    @php $m = fn ($v) => number_format((float) $v, 2); $cols = ['basic' => 'Basic', 'absence_deduction' => 'Late/Abs.', 'earnings' => 'Allow.', 'gross' => 'Gross', 'sss_ee' => 'SSS', 'philhealth_ee' => 'PhilHealth', 'pagibig_ee' => 'Pag-IBIG', 'peraa_ee' => 'PERAA', 'withholding_tax' => 'Tax', 'other_deductions' => 'Other ded.', 'net' => 'Net pay'];
+        $cols = array_filter($cols, fn ($label, $key) => in_array($key, ['basic', 'gross', 'net'], true) || $lines->contains(fn ($line) => (float) $line->{$key} != 0), ARRAY_FILTER_USE_BOTH); @endphp
     @include('registrar::pdf.partials.header')
     <div class="doc-title">Payroll register</div>
     <p class="c">{{ $run->label }} · Pay date {{ $run->pay_date->format('F j, Y') }} · {{ $run->isPosted() ? 'Posted' : 'DRAFT' }}</p>

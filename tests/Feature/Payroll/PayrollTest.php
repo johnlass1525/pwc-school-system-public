@@ -36,6 +36,7 @@ use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
 use App\Modules\Payroll\Services\RemittanceService;
+use App\Modules\Registrar\Services\DocumentService;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -141,7 +142,17 @@ class PayrollTest extends HrTestCase
         $this->get(PayrollRunResource::getUrl())->assertOk()->assertSee('December 2026, 1st cut-off (Dec 1-15)');
         $this->get(PayrollRunResource::getUrl('view', ['record' => $run]))->assertOk()->assertSee('Gross pay');
         Livewire::test(LinesRelationManager::class, ['ownerRecord' => $run, 'pageClass' => ViewPayrollRun::class])
-            ->assertSee('Santos, Ana')->assertSee('12,149.47')->assertTableActionVisible('adjust', $line);
+            ->assertSee('Santos, Ana')->assertSee('12,149.47')->assertTableActionVisible('adjust', $line)
+            ->assertTableColumnVisible('absence_deduction')->assertTableColumnVisible('earnings')->assertTableColumnVisible('withholding_tax')
+            ->assertTableColumnHidden('sss_ee')->assertTableColumnHidden('philhealth_ee')->assertTableColumnHidden('pagibig_ee')
+            ->assertTableColumnHidden('peraa_ee')->assertTableColumnHidden('other_deductions');
+        $second = app(PayrollService::class)->generate(2026, 12, 2);
+        Livewire::test(LinesRelationManager::class, ['ownerRecord' => $second, 'pageClass' => ViewPayrollRun::class])
+            ->assertTableColumnVisible('sss_ee')->assertTableColumnVisible('pagibig_ee')->assertTableColumnVisible('other_deductions')
+            ->assertTableColumnHidden('peraa_ee');
+        $this->assertStringNotContainsString('<th class="r">PhilHealth</th>', view('payroll::pdf.register', ['run' => $run, 'school' => app(DocumentService::class)->school(), 'lines' => $run->lines()->with('employee')->get()])->render());
+        $second->lines()->delete();
+        $second->forceDelete();
         Livewire::test(ViewPayrollRun::class, ['record' => $run->id])->assertActionVisible('recompute')->assertActionHidden('post');
         $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Rice allowance');
         $this->get(RemittanceReports::getUrl())->assertOk()->assertSee('SSS remittance report');
