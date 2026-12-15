@@ -9,8 +9,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   per cut-off `decimal(12,2)`, taxable (earnings), cut-off (both / 1st / 2nd), effective from / to, remarks. Audited,
   soft deletes. Loans and salary deductions are deductions here.
 - **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
-  Dec 31): period from / to, pay date, status (draft / posted), posted by / at, journal entry. Audited, soft deletes
-  (drafts only).
+  Dec 31): period from / to, pay date, `dtr_deductions` (regular runs; off = no DTR deductions for anyone in the
+  cut-off), status (draft / posted), posted by / at, journal entry. Audited, soft deletes (drafts only).
 - **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
@@ -28,6 +28,12 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   undertime minutes, AWOL (from the DTR), and approved leave of an unpaid type (leave without pay) in the period.
 - **Daily** rate: days worked (DTR) plus approved paid leave days in the period, less late and undertime minutes.
 - **Hourly** rate: hours worked (DTR punches).
+- **No DTR deductions** (late, undertime, AWOL, leave without pay): per employee (`employees.no_dtr_deductions`, HR >
+  Employees, Government IDs and bank: "No DTR deductions (payroll)"; full basic pay every cut-off) or per run (New
+  payroll / Recompute toggle "Deduct late, undertime, absences and leave without pay"; the run's subheading says so).
+  The DTR figures still show on the line; `details.dtr_deductions_waived` is `employee` or `run`. Daily-paid staff are
+  still paid by days worked and hourly-paid by hours worked (no work, no pay); only late / undertime are left out.
+  The 13th month follows (basic less a zero absence deduction).
 - Gross = basic - absence deduction + earnings (pay items and one-off adjustments).
 - **Government contributions** on the month's pay (monthly rate; daily / hourly: both cut-offs' basic pay), deducted
   on the 2nd cut-off (`payroll.contributions_on` = second; `split` = half on each). None when the month's pay is below

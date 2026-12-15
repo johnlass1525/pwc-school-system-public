@@ -242,6 +242,8 @@ class EmployeeResource extends Resource
                     TextInput::make('pagibig_no')->label('Pag-IBIG MID no.')->maxLength(20),
                     TextInput::make('peraa_no')->label('PERAA no.')->maxLength(30),
                     TextInput::make('bank_account_no')->label('Bank account no. (payroll)')->maxLength(30),
+                    Toggle::make('no_dtr_deductions')->label('No DTR deductions (payroll)')->columnSpanFull()
+                        ->helperText('Full basic pay every cut-off: no late, undertime, absence or leave-without-pay deductions.'),
                 ]),
 
             Section::make('Parents')
@@ -477,6 +479,8 @@ class EmployeeResource extends Resource
                         TextEntry::make('pagibig_no')->label('Pag-IBIG MID no.')->placeholder('-'),
                         TextEntry::make('peraa_no')->label('PERAA no.')->placeholder('-'),
                         TextEntry::make('bank_account_no')->label('Bank account no.')->placeholder('-'),
+                        TextEntry::make('dtr_deductions_setting')->label('DTR deductions (payroll)')
+                            ->state(fn (Employee $record) => $record->no_dtr_deductions ? 'None: full basic pay' : 'Deducted'),
                     ]),
                     Tab::make('Leave balances')->schema([
                         RepeatableEntry::make('leave_balances')

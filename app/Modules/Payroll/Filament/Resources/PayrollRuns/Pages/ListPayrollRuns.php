@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
@@ -34,10 +35,12 @@ class ListPayrollRuns extends ListRecords
                         Select::make('cutoff')->label('Cut-off')->required()->default(now()->day > (int) config('payroll.first_cutoff_end', 15) ? 2 : 1)
                             ->options([1 => '1st (1st-15th)', 2 => '2nd (16th-end)']),
                     ]),
+                    Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')->default(true)
+                        ->helperText('Turn off to give everyone in this cut-off their full basic pay. Employees set to "No DTR deductions" in HR are never deducted.'),
                 ])
                 ->action(function (array $data, Action $action) {
                     try {
-                        $run = app(PayrollService::class)->generate((int) $data['year'], (int) $data['month'], (int) $data['cutoff'], auth()->user());
+                        $run = app(PayrollService::class)->generate((int) $data['year'], (int) $data['month'], (int) $data['cutoff'], auth()->user(), (bool) ($data['dtr_deductions'] ?? true));
                     } catch (ValidationException $e) {
                         Notification::make()->danger()->title('Not created')->body(collect($e->errors())->flatten()->first())->send();
                         $action->halt();

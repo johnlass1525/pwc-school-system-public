@@ -150,6 +150,40 @@ class PayrollTest extends HrTestCase
         $this->get(route('payroll-documents.payslip', $line))->assertForbidden();
     }
 
+    public function test_dtr_deductions_can_be_left_out_per_employee_or_per_run(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+
+        // Per employee: Ana is set to full basic pay; she is not deducted for being late or the day without pay.
+        $this->ana->update(['no_dtr_deductions' => true]);
+        $first = $service->generate(2026, 12, 1);
+        $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([12500, 0, 13500], [(float) $ana->basic, (float) $ana->absence_deduction, (float) $ana->gross]);
+        $this->assertSame([], $ana->details['absences']);
+        $this->assertSame('employee', $ana->details['dtr_deductions_waived']);
+        $this->assertSame(30, $ana->details['dtr']['late']); // the DTR is still shown
+
+        // Back to deducted: the recompute takes it off again.
+        $this->ana->update(['no_dtr_deductions' => false]);
+        $service->recompute($first);
+        $this->assertEquals(1221.27, (float) $first->lines()->where('employee_id', $this->ana->id)->value('absence_deduction'));
+
+        // Per run: turned off on Recompute (and on New payroll), nobody in the cut-off is deducted.
+        Livewire::test(ViewPayrollRun::class, ['record' => $first->getRouteKey()])
+            ->callAction('recompute', ['dtr_deductions' => false])->assertNotified('Payroll recomputed');
+        $first->refresh();
+        $this->assertFalse($first->dtr_deductions);
+        $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([0, 'run'], [(float) $ana->absence_deduction, $ana->details['dtr_deductions_waived']]);
+        $this->get(PayrollRunResource::getUrl('view', ['record' => $first]))->assertOk()->assertSee('No DTR deductions in this cut-off.');
+        $this->assertTrue(Audit::query()->where('auditable_type', $first->getMorphClass())->where('auditable_id', $first->id)
+            ->where('event', 'updated')->get()->contains(fn (Audit $a) => array_key_exists('dtr_deductions', $a->new_values)));
+
+        Livewire::test(ListPayrollRuns::class)->callAction('generate', ['month' => 12, 'year' => 2026, 'cutoff' => 2, 'dtr_deductions' => false]);
+        $this->assertFalse(PayrollRun::query()->where(['period_month' => 12, 'cutoff' => 2])->sole()->dtr_deductions);
+    }
+
     public function test_payroll_setup_rates_are_effective_dated(): void
     {
         $this->actingAs($officer = $this->userWithRole('payroll_officer'));

@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\View;
@@ -32,9 +33,11 @@ class ViewPayrollRun extends ViewRecord
     {
         $run = $this->run();
 
-        return $run->isPosted()
+        $status = $run->isPosted()
             ? 'Posted '.$run->posted_at?->format('M j, Y g:i A').' by '.($run->poster?->name ?? '-').($run->journalEntry ? " · {$run->journalEntry->entry_no}" : '')
             : 'Draft: recompute after DTR, leave or pay item changes; post when it is final.'.($run->remarks ? " ({$run->remarks})" : '');
+
+        return $status.(! $run->isThirteenthMonth() && ! $run->dtr_deductions ? ' No DTR deductions in this cut-off.' : '');
     }
 
     private function run(): PayrollRun
@@ -58,9 +61,13 @@ class ViewPayrollRun extends ViewRecord
             Action::make('recompute')->label('Recompute')->icon(Heroicon::OutlinedArrowPath)->color('gray')
                 ->visible(fn () => ! $this->run()->isPosted() && PayrollRunResource::canManage())
                 ->requiresConfirmation()->modalDescription('Computes every employee again from the current contracts, DTR, leave and pay items. One-off adjustments are kept.')
-                ->action(function () use ($fail) {
+                ->schema(fn () => $this->run()->isThirteenthMonth() ? [] : [
+                    Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')
+                        ->default(fn () => $this->run()->dtr_deductions),
+                ])
+                ->action(function (array $data) use ($fail) {
                     try {
-                        app(PayrollService::class)->recompute($this->run());
+                        app(PayrollService::class)->recompute($this->run(), isset($data['dtr_deductions']) ? (bool) $data['dtr_deductions'] : null);
                         Notification::make()->success()->title('Payroll recomputed')->send();
                     } catch (ValidationException $e) {
                         $fail($e);

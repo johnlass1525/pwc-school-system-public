@@ -48,7 +48,7 @@ class PayrollService
     }
 
     /** @throws ValidationException */
-    public function generate(int $year, int $month, int $cutoff, ?User $by = null): PayrollRun
+    public function generate(int $year, int $month, int $cutoff, ?User $by = null, bool $dtrDeductions = true): PayrollRun
     {
         if (! in_array($cutoff, [1, 2], true) || $month < 1 || $month > 12) {
             throw ValidationException::withMessages(['cutoff' => 'Choose the month and the 1st or 2nd cut-off.']);
@@ -58,9 +58,9 @@ class PayrollService
         }
         $period = self::period($year, $month, $cutoff);
 
-        return DB::transaction(function () use ($year, $month, $cutoff, $period, $by) {
+        return DB::transaction(function () use ($year, $month, $cutoff, $period, $by, $dtrDeductions) {
             $run = PayrollRun::query()->create([
-                'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff,
+                'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff, 'dtr_deductions' => $dtrDeductions,
                 'period_from' => $period['from'], 'period_to' => $period['to'], 'pay_date' => $period['pay_date'],
                 'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
             ]);
@@ -99,10 +99,15 @@ class PayrollService
     }
 
     /** Computes every employee of a draft run again (DTR, leave, contracts and pay items may have changed); adjustments are kept. */
-    public function recompute(PayrollRun $run): PayrollRun
+    public function recompute(PayrollRun $run, ?bool $dtrDeductions = null): PayrollRun
     {
         $this->assertDraft($run);
-        DB::transaction(fn () => $this->compute($run));
+        DB::transaction(function () use ($run, $dtrDeductions) {
+            if ($dtrDeductions !== null && ! $run->isThirteenthMonth() && $run->dtr_deductions !== $dtrDeductions) {
+                $run->update(['dtr_deductions' => $dtrDeductions]);
+            }
+            $this->compute($run);
+        });
 
         return $run->refresh();
     }
@@ -288,6 +293,11 @@ class PayrollService
         } else {
             $basic = round(((int) ($dtr['worked'] ?? 0)) / 60 * $rate, 2);
         }
+        // DTR deductions left out for the whole run, or for an employee set to full basic pay.
+        $dtrWaived = ! $run->dtr_deductions ? 'run' : ($employee->no_dtr_deductions ? 'employee' : null);
+        if ($dtrWaived) {
+            $deductions = [];
+        }
         $deductions = collect($deductions)->map(fn ($v) => round($v, 2))->filter(fn ($v) => $v > 0);
         $absence = round(min($basic, (float) $deductions->sum()), 2);
 
@@ -342,6 +352,7 @@ class PayrollService
                 'dtr' => ['late' => $late, 'undertime' => $undertime, 'awol' => $awol, 'worked' => (int) ($dtr['worked'] ?? 0), 'days_worked' => (int) ($dtr['days_worked'] ?? 0)],
                 'paid_leave_days' => $paidLeave,
                 'unpaid_leave_days' => $unpaidLeave,
+                'dtr_deductions_waived' => $dtrWaived,
                 'absences' => $deductions->map(fn ($v, $k) => ['name' => $k, 'amount' => $v])->values()->all(),
                 'earnings' => $earnings->values()->all(),
                 'deductions' => $otherDeductions->values()->all(),
