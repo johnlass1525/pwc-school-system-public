@@ -21,17 +21,23 @@ class StudentPortalController
 
     public function __construct(private StudentPortalAccounts $accounts) {}
 
-    public function login(): View|RedirectResponse
+    public function login(Request $request): View|RedirectResponse
     {
+        $account = $request->query('account') === 'parent' ? 'parent' : 'student';
         $student = Auth::guard('student')->user();
 
-        return $student instanceof Student && $student->status === StudentStatus::Active && ! $student->portal_requires_setup
+        return $account === 'student' && $student instanceof Student && $student->status === StudentStatus::Active && ! $student->portal_requires_setup
             ? redirect()->route('student-portal.home')
-            : view('students::portal.login');
+            : view('students::portal.login', ['account' => $account]);
     }
 
-    public function authenticate(Request $request): RedirectResponse
+    public function authenticate(Request $request, ParentPortalController $parentPortal): RedirectResponse
     {
+        $selection = $request->validate(['account' => ['sometimes', 'required', 'string', 'in:student,parent']]);
+        if (($selection['account'] ?? 'student') === 'parent') {
+            return $parentPortal->authenticate($request);
+        }
+
         $credentials = $request->validate([
             'username' => ['required', 'string', 'max:40'],
             'password' => ['required', 'string', 'max:128'],

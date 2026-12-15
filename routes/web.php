@@ -46,7 +46,7 @@ Route::prefix('student/evaluation')->name('student-evaluation.')
 Route::prefix('student')->name('student-portal.')
     ->middleware(['panel:student', 'cache.headers:private;no_store'])->controller(StudentPortalController::class)->group(function () {
         Route::get('login', 'login')->name('login');
-        Route::post('login', 'authenticate')->middleware('throttle:10,1,student-portal-login')->name('authenticate');
+        Route::post('login', 'authenticate')->middleware('throttle:10,1,student-parent-login')->name('authenticate');
         Route::get('setup', 'setup')->name('setup');
         Route::get('setup/link/{student}/{token}', 'verifySetupLink')->whereNumber('student')->where('token', '[A-Za-z0-9]{32}')
             ->middleware('throttle:20,1,student-portal-setup-link')->name('setup-link');
@@ -62,7 +62,7 @@ Route::prefix('student')->name('student-portal.')
 Route::prefix('parent')->name('parent-portal.')
     ->middleware(['panel:parent', 'cache.headers:private;no_store'])->controller(ParentPortalController::class)->group(function () {
         Route::get('login', 'login')->name('login');
-        Route::post('login', 'authenticate')->middleware('throttle:10,1,parent-portal-login')->name('authenticate');
+        Route::post('login', 'authenticate')->middleware('throttle:10,1,student-parent-login')->name('authenticate');
         Route::get('setup', 'setup')->name('setup');
         Route::post('setup', 'completeSetup')->middleware('throttle:10,1,parent-portal-setup')->name('complete-setup');
 

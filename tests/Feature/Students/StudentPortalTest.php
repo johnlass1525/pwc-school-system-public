@@ -61,11 +61,11 @@ class StudentPortalTest extends RegistrarTestCase
         $home = route('student-portal.home');
 
         $this->get($home)->assertRedirect($login);
-        $this->get($login)->assertOk()->assertSee('Student sign in');
+        $this->get($login)->assertOk()->assertSee('Student/Parent sign in');
         $this->from($login)->post(route('student-portal.authenticate'), ['username' => $student->student_no])->assertSessionHasErrors('password');
         $this->post(route('student-portal.authenticate'), ['username' => $student->student_no, 'password' => 'incorrect'])->assertSessionHasErrors('username');
         $this->assertSame(1, $student->fresh()->portal_failed_attempts);
-        $this->post(route('student-portal.authenticate'), ['username' => $student->student_no, 'password' => 'student-pass-2026'])->assertRedirect($home);
+        $this->post(route('student-portal.authenticate'), ['account' => 'student', 'username' => $student->student_no, 'password' => 'student-pass-2026'])->assertRedirect($home);
         $this->assertSame(0, $student->fresh()->portal_failed_attempts);
         $this->assertAuthenticatedAs($student, 'student');
         $this->assertGuest('web');

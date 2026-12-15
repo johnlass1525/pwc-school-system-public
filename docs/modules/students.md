@@ -61,7 +61,7 @@ students.update, Create Old Student students.create).
 ## Student Portal
 
 - Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields at `/student/login` and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
-- **Student** on the shared sign-in card opens this portal. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
+- Choose **Student/Parent**, then select **Student** on the shared sign-in form. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
 - Students may use any characters in an available username. Sign-in is case-insensitive and Student Password displays the username as chosen. Personal passwords require at least six characters and are stored as hashes.
 - Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, issue a six-digit temporary password, or clear the retry count. The temporary password is stored encrypted for staff to view after reloading the page. It stays valid until the student sets new credentials or staff reset it and locks after five failed attempts. Student sign-in is separate from staff sign-in.
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.
@@ -72,7 +72,7 @@ students.update, Create Old Student students.create).
 
 ## Parent Portal
 
-- **Parent** on the shared sign-in card opens the portal at /parent/login. Staff register or reset a guardian’s account with a temporary username and password. After signing in with them, the guardian must choose a personal username and password before opening student records. The system stores password hashes and invalidates the temporary credentials after setup. For an account that was waiting on a setup link, staff can issue temporary credentials from **Parent Accounts**.
+- Choose **Student/Parent**, then select **Parent or guardian** on the shared sign-in form. The previous `/parent/login` address still opens the shared form with that option selected. Staff register or reset a guardian’s account with a temporary username and password. After signing in with them, the guardian must choose a personal username and password before opening student records. The system stores password hashes and invalidates the temporary credentials after setup. For an account that was waiting on a setup link, staff can issue temporary credentials from **Parent Accounts**.
 - Parents see the same read-only enrollment, account, attendance and academic records as the Student Portal and can switch between active students linked to their guardian record. Grade visibility follows the same Registrar verification and release rules. Removing a guardian link removes visibility of that student immediately.
 
 ## Services

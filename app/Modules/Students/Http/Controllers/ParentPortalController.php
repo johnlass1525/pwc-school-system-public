@@ -19,13 +19,13 @@ class ParentPortalController
 
     public function __construct(private ParentPortalAccounts $accounts) {}
 
-    public function login(): View|RedirectResponse
+    public function login(): RedirectResponse
     {
         $guardian = Auth::guard('parent')->user();
 
         return $guardian instanceof Guardian && $guardian->portal_enabled && ! $guardian->portal_requires_setup && $guardian->portalStudents()->exists()
             ? redirect()->route('parent-portal.home')
-            : view('students::portal.login', ['isParentPortal' => true]);
+            : redirect()->route('student-portal.login', ['account' => 'parent']);
     }
 
     public function authenticate(Request $request): RedirectResponse

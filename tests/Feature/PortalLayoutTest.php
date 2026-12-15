@@ -26,6 +26,7 @@ class PortalLayoutTest extends RegistrarTestCase
                 $response->assertSee('href="'.$destination.'"', escape: false)->assertSee($label);
             }
             $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+            $this->assertCount(3, $document->querySelectorAll('.pwc-login-options a'), $url);
             $selected = $document->querySelector('.pwc-login-options a[aria-current="page"]');
             $this->assertSame($active, trim($selected?->textContent ?? ''), $url);
         }

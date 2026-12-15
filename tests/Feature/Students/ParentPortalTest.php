@@ -126,10 +126,13 @@ class ParentPortalTest extends RegistrarTestCase
         $guardian = $this->linkGuardian($student);
         $home = route('parent-portal.home');
         $login = route('parent-portal.login');
+        $sharedLogin = route('student-portal.login', ['account' => 'parent']);
+        $authenticate = route('student-portal.authenticate');
         $setup = route('parent-portal.setup');
         $this->get($home)->assertRedirect($login);
-        $this->get($login)->assertOk()->assertSee(['Parent sign in', route('student-portal.login')]);
-        $this->get(route('student-portal.login'))->assertOk()->assertSee($login);
+        $this->get($login)->assertRedirect($sharedLogin);
+        $this->get($sharedLogin)->assertOk()->assertSee('Student/Parent sign in')
+            ->assertSeeHtml('<option value="parent" selected>Parent or guardian</option>');
         $this->get($setup)->assertRedirect($login);
 
         $this->actingAs($staff = $this->userWithRole('teacher'), 'web');
@@ -154,7 +157,7 @@ class ParentPortalTest extends RegistrarTestCase
         $this->post(route('parent-portal.authenticate'), ['username' => $student->student_no, 'password' => $student->student_no])
             ->assertSessionHasErrors('username');
         $this->post(route('parent-portal.complete-setup'), $credentials)->assertRedirect($login);
-        $this->post(route('parent-portal.authenticate'), $temporary)->assertRedirect($setup);
+        $this->post($authenticate, ['account' => 'parent', ...$temporary])->assertRedirect($setup);
         $this->assertGuest('parent');
         $this->get($home)->assertRedirect($login);
         $this->get($setup)->assertOk()->assertSee(['New username', 'New password']);
@@ -172,8 +175,33 @@ class ParentPortalTest extends RegistrarTestCase
         $this->get('/parent/setup/link/'.$guardian->id.'/'.str_repeat('A', 48))->assertNotFound();
         $this->post(route('parent-portal.logout'))->assertRedirect($login);
         $this->post(route('parent-portal.authenticate'), $temporary)->assertSessionHasErrors('username');
-        $this->post(route('parent-portal.authenticate'), [...$credentials, 'username' => 'FAMILY.HOME'])->assertRedirect($home);
+        $this->post($authenticate, ['account' => 'parent', ...$credentials, 'username' => 'FAMILY.HOME'])->assertRedirect($home);
         $this->get($home)->assertOk()->assertSee($student->full_name);
+    }
+
+    public function test_shared_sign_in_uses_the_selected_account_when_both_portals_have_the_same_username(): void
+    {
+        $credentials = ['username' => 'shared-account', 'password' => 'family-password'];
+        $student = Student::factory()->create();
+        $student->forceFill(['portal_username' => $credentials['username'], 'portal_password' => $credentials['password']])->save();
+        $guardian = $this->linkGuardian($student);
+        $guardian->forceFill(['portal_username' => $credentials['username'], 'portal_password' => $credentials['password'], 'portal_enabled' => true])->save();
+        $login = route('student-portal.login');
+        $authenticate = route('student-portal.authenticate');
+
+        $this->from($login)->post($authenticate, ['account' => 'faculty', ...$credentials])->assertSessionHasErrors('account');
+        $this->from($login)->post($authenticate, ['account' => 'parent', ...$credentials, 'password' => 'wrong-password'])
+            ->assertRedirect($login)->assertSessionHasErrors('username')->assertSessionHasInput('account', 'parent');
+        $this->assertSame(0, $student->fresh()->portal_failed_attempts);
+
+        $this->post($authenticate, ['account' => 'student', ...$credentials])->assertRedirect(route('student-portal.home'));
+        $this->assertAuthenticatedAs($student, 'student');
+        $this->assertGuest('parent');
+
+        $this->get(route('student-portal.login', ['account' => 'parent']))->assertOk();
+        $this->post($authenticate, ['account' => 'parent', ...$credentials])->assertRedirect(route('parent-portal.home'));
+        $this->assertAuthenticatedAs($guardian, 'parent');
+        $this->assertAuthenticatedAs($student, 'student');
     }
 
     public function test_parents_can_switch_linked_students_and_see_only_their_student_portal_records(): void

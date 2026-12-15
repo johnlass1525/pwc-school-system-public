@@ -25,8 +25,8 @@ Every widget shows only to users who can open the pages it is about (PageAccess)
 
 ## Sign-in page
 - The sign-in screen uses the configured system name, logo, and theme colors. The footer uses the school address (`SCHOOL_ADDRESS`).
-- The shared sign-in card links to **Student/Parent**, **Faculty**, and **Administration**. Each option opens its own account sign-in. Student/Parent uses the existing Student Portal credentials.
-- Mobile: full-width card, larger tap targets, 16px inputs so phones don't zoom in on focus.
+- The shared sign-in card has three choices: **Student/Parent**, **Faculty**, and **Administration**. In the **Student/Parent** form, choose **Student** or **Parent or guardian**.
+- The sign-in card uses tighter spacing on small screens and keeps form controls at 16px to avoid zooming on focus.
 - The panels share their branding, compact sidebar, and top bar through `SchoolPanelProvider`. Each panel registers its own navigation. The Faculty and Administration sign-ins use scoped render hooks for the shared login card, and the Student Portal uses the same card for sign-in and setup.
 - The system logo is also the browser tab icon and appears on printed documents such as report cards, transcripts, and certificates.
 
