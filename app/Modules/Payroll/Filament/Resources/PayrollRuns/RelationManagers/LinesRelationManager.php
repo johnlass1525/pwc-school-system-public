@@ -50,9 +50,19 @@ class LinesRelationManager extends RelationManager
                 ->join('employees', 'employees.id', '=', 'payroll_lines.employee_id')
                 ->orderBy('employees.last_name')->orderBy('employees.first_name')->select('payroll_lines.*'))
             ->paginated([25, 50, 100])
+            ->searchPlaceholder('Search employee name or no.')
             ->columns([
-                TextColumn::make('employee.employee_no')->label('Emp. no.'),
+                TextColumn::make('employee.employee_no')->label('Emp. no.')
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where('employees.employee_no', 'like', "%{$search}%")),
                 TextColumn::make('employee.full_name')->label('Employee')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        foreach (preg_split('/[\s,]+/', trim($search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+                            $query->where(fn (Builder $q) => $q->where('employees.last_name', 'like', "%{$word}%")
+                                ->orWhere('employees.first_name', 'like', "%{$word}%")->orWhere('employees.middle_name', 'like', "%{$word}%"));
+                        }
+
+                        return $query;
+                    })
                     ->description(fn (PayrollLine $l) => ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2)),
                 $money('basic', 'Basic')->visible(true)->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
                     ->description(fn (PayrollLine $l) => $this->run()->isThirteenthMonth()

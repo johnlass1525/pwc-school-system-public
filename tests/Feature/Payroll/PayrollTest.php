@@ -146,6 +146,11 @@ class PayrollTest extends HrTestCase
             ->assertTableColumnVisible('absence_deduction')->assertTableColumnVisible('earnings')->assertTableColumnVisible('withholding_tax')
             ->assertTableColumnHidden('sss_ee')->assertTableColumnHidden('philhealth_ee')->assertTableColumnHidden('pagibig_ee')
             ->assertTableColumnHidden('peraa_ee')->assertTableColumnHidden('other_deductions');
+        $benLine = PayrollLine::query()->where('employee_id', $this->ben->id)->sole();
+        foreach (['santos', 'Ana Santos', 'Santos, Ana', $this->ana->employee_no] as $search) {
+            Livewire::test(LinesRelationManager::class, ['ownerRecord' => $run, 'pageClass' => ViewPayrollRun::class])
+                ->searchTable($search)->assertCanSeeTableRecords([$line])->assertCanNotSeeTableRecords([$benLine]);
+        }
         $second = app(PayrollService::class)->generate(2026, 12, 2);
         Livewire::test(LinesRelationManager::class, ['ownerRecord' => $second, 'pageClass' => ViewPayrollRun::class])
             ->assertTableColumnVisible('sss_ee')->assertTableColumnVisible('pagibig_ee')->assertTableColumnVisible('other_deductions')
