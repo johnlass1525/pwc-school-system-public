@@ -16,6 +16,7 @@ use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\Overtimes\Pages\ManageOvertimes;
+use App\Modules\Payroll\Filament\Resources\PayItems\Pages\ManagePayItems;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ViewPayrollRun;
@@ -23,6 +24,7 @@ use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\RelationManagers\LinesRelationManager;
 use App\Modules\Payroll\Models\Overtime;
 use App\Modules\Payroll\Models\PayItem;
+use App\Modules\Payroll\Models\PayItemSkip;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -32,6 +34,7 @@ use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
 use App\Modules\Payroll\Services\RemittanceService;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use OwenIt\Auditing\Models\Audit;
@@ -240,6 +243,65 @@ class PayrollTest extends HrTestCase
         $this->assertFalse(OvertimeResource::canEdit($entry));
         Livewire::test(ManageOvertimes::class)->callAction('create', ['employee_id' => $this->ben->id, 'work_date' => '2026-12-04', 'hours' => 1, 'reason' => 'Late add'])
             ->assertHasActionErrors(['work_date']);
+    }
+
+    public function test_loans_are_deducted_until_paid_and_cut_offs_can_be_skipped_or_paused(): void
+    {
+        $this->travelTo('2026-12-10');
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+
+        // A loan paid in 3 years, every cut-off: 72 deductions, rounded up, so the last is smaller.
+        $this->assertSame(347.23, PayItem::installment(25000, 36, 'both'));
+        $this->assertSame(694.45, PayItem::installment(25000, 36, 'second'));
+
+        Livewire::test(ManagePayItems::class)->callAction('create', ['employee_id' => $this->ana->id, 'kind' => 'deduction', 'name' => 'Computer loan',
+            'loan_amount' => 1100, 'amount' => 400, 'cutoff' => 'both', 'starts_on' => '2026-12-01'])->assertHasNoActionErrors();
+        $loan = PayItem::query()->where('name', 'Computer loan')->sole();
+        $this->assertTrue($loan->isLoan());
+        $loanOf = fn (PayrollRun $run) => collect($run->lines()->where('employee_id', $this->ana->id)->sole()->details['deductions'])
+            ->firstWhere('pay_item_id', $loan->id);
+
+        // December 1st cut-off: deducted, 700 left.
+        $first = $service->generate(2026, 12, 1);
+        $this->assertEquals(['name' => 'Computer loan', 'amount' => 400, 'pay_item_id' => $loan->id, 'balance' => 700], $loanOf($first));
+        $service->post($first);
+        $this->assertSame(700.0, $loan->balance());
+
+        // Skipped in the December 2nd cut-off; choosing it again deducts it there again.
+        $this->assertSame(['2026-12-2', '2027-1-1', '2027-1-2'], array_slice(array_keys($loan->upcomingCutoffs()), 0, 3));
+        $second = $service->generate(2026, 12, 2);
+        $this->assertNotNull($loanOf($second));
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('skip')->table($loan), ['period' => '2026-12-2', 'reason' => 'Christmas'])
+            ->assertNotified('Skipped in December 2026, 2nd cut-off');
+        $this->assertNull($loanOf($second));
+        $this->assertSame('Christmas', PayItemSkip::query()->sole()->reason);
+        $this->assertStringContainsString('(skipped', $loan->upcomingCutoffs()['2026-12-2']);
+        $service->toggleSkip($loan, 2026, 12, 2);
+        $this->assertNotNull($loanOf($second));
+        $service->toggleSkip($loan, 2026, 12, 2);
+        $this->assertNull($loanOf($second));
+        $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Skipped: December 2026, 2nd cut-off');
+        $service->post($second);
+        $this->expectValidation(fn () => $service->toggleSkip($loan, 2026, 12, 2), 'already posted');
+
+        // Paused: left out until resumed.
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('pause')->table($loan))->assertNotified('Paused');
+        $january = $service->generate(2027, 1, 1);
+        $this->assertNull($loanOf($january));
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('pause')->table($loan->refresh()))->assertNotified('Resumed');
+        $service->recompute($january);
+        $this->assertEquals(400, $loanOf($january)['amount']);
+        $service->post($january);
+
+        // The last deduction is the balance, then the loan is paid and no longer deducted.
+        $january2 = $service->generate(2027, 1, 2);
+        $this->assertEquals([300, 0], [$loanOf($january2)['amount'], $loanOf($january2)['balance']]);
+        $service->post($january2);
+        $this->assertSame(0.0, $loan->refresh()->balance());
+        $this->assertNull($loanOf($service->generate(2027, 2, 1)));
+        $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Paid');
+        $this->assertTrue(Audit::query()->where('auditable_type', (new PayItemSkip)->getMorphClass())->exists());
     }
 
     public function test_daily_paid_employees_get_holiday_pay(): void

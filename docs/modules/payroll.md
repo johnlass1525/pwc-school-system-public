@@ -7,7 +7,10 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 ## Data
 - **payroll_pay_items**: recurring allowances and deductions per employee: kind (earning / deduction), name, amount
   per cut-off `decimal(12,2)`, taxable (earnings), cut-off (both / 1st / 2nd), effective from / to, remarks. Audited,
-  soft deletes. Loans and salary deductions are deductions here.
+  soft deletes. Loans and salary deductions are deductions here. A deduction with a **loan amount** (added
+  2026-12-15) is a loan; `paused` (default off) leaves the item out of every payroll until turned back on.
+- **payroll_pay_item_skips** (added 2026-12-15): cut-offs (year, month, cut-off) in which a pay item is left out,
+  with a reason and who entered it. Audited.
 - **payroll_overtimes** (added 2026-12-15): approved overtime: employee, date (one entry per employee and date),
   hours `decimal(5,2)`, reason, entered by. Audited, soft deletes. Locked once a posted payroll covers the date.
 - **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
@@ -107,6 +110,16 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   deductions, else that row takes a page (2 a page). One payslip prints at the same size (half the page width). A
   draft says DRAFT after the period.
 - **Pay Items**: recurring allowances and deductions per employee.
+  - **Loans** (2026-12-15): enter the loan amount and the term in months; the amount per cut-off is filled in (loan /
+    deductions in the term, rounded up to the centavo; e.g. 25,000 in 36 months every cut-off = 347.23). Deducted on
+    the cut-offs chosen (every / 1st / 2nd) from the start date until paid: each deduction is capped at the balance
+    after the other payrolls (drafts included), so the last one is smaller, then the loan stops. The balance shown
+    is the loan less posted deductions; status Active / Paused / Paid. Each deduction in `details.deductions` keeps
+    its `pay_item_id` and the balance after it.
+  - **Skip a cut-off**: choose a cut-off not yet posted; the item is left out of that cut-off only and goes on in the
+    next one (a skipped cut-off pushes the end of a loan back). Choosing a skipped cut-off again deducts it there
+    again. A draft payroll of that cut-off is computed again for the employee at once.
+  - **Pause / Resume**: left out of every payroll generated or recomputed while paused.
 - **Overtime**: approved overtime per employee and date (hours, reason); the employee list marks those with overtime
   pay off. Edit / delete until a posted payroll covers the date.
 - **Bank file** (on a posted run, added 2026-12-14; user chose a generic layout, no specific bank): Excel (sheet

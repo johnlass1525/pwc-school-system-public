@@ -212,6 +212,52 @@ class PayrollService
         });
     }
 
+    /**
+     * Skips a pay item in a cut-off, or deducts it again there if it was skipped. A draft payroll of that cut-off is
+     * computed again for the employee.
+     *
+     * @return bool true when the cut-off is now skipped
+     */
+    public function toggleSkip(PayItem $item, int $year, int $month, int $cutoff, ?string $reason = null, ?User $by = null): bool
+    {
+        $run = PayrollRun::query()->where('type', 'regular')->where('period_year', $year)->where('period_month', $month)->where('cutoff', $cutoff)->first();
+        if ($run?->isPosted()) {
+            throw ValidationException::withMessages(['cutoff' => 'That cut-off is already posted; reopen the payroll first.']);
+        }
+
+        return DB::transaction(function () use ($item, $year, $month, $cutoff, $reason, $by, $run) {
+            $skip = $item->skips()->where('period_year', $year)->where('period_month', $month)->where('cutoff', $cutoff)->first();
+            if ($skip) {
+                $skip->delete();
+            } else {
+                $item->skips()->create(['period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff,
+                    'reason' => filled($reason) ? trim($reason) : null, 'created_by' => ($by ?? auth()->user())?->id]);
+            }
+            if ($run) {
+                $this->compute($run, $item->employee_id);
+            }
+
+            return ! $skip;
+        });
+    }
+
+    /**
+     * A pay item deduction in a run; a loan is capped at its balance after the other payrolls and left out once paid.
+     *
+     * @return array{name: string, amount: float, pay_item_id: int, balance?: float}|null
+     */
+    private function deduction(PayItem $item, PayrollRun $run): ?array
+    {
+        $amount = (float) $item->amount;
+        if (! $item->isLoan()) {
+            return ['name' => $item->name, 'amount' => $amount, 'pay_item_id' => $item->id];
+        }
+        $remaining = round((float) $item->loan_amount - $item->deducted(false, $run->id), 2);
+        $amount = round(min($amount, $remaining), 2);
+
+        return $amount > 0 ? ['name' => $item->name, 'amount' => $amount, 'pay_item_id' => $item->id, 'balance' => round($remaining - $amount, 2)] : null;
+    }
+
     private function assertDraft(PayrollRun $run): void
     {
         if ($run->isPosted()) {
@@ -332,7 +378,7 @@ class PayrollService
             $earnings->push(['name' => 'Overtime ('.rtrim(rtrim(number_format($overtimeHours, 2), '0'), '.').' h x '.round($overtimeRate * 100, 2).'%)',
                 'amount' => round($overtimeHours * $dailyRate / $hoursPerDay * $overtimeRate, 2), 'taxable' => true]);
         }
-        $otherDeductions = collect($items->where('kind', 'deduction')->map(fn (PayItem $i) => ['name' => $i->name, 'amount' => (float) $i->amount])->values())
+        $otherDeductions = collect($items->where('kind', 'deduction')->map(fn (PayItem $i) => $this->deduction($i, $run))->filter()->values())
             ->merge(collect($adjustments)->where('kind', 'deduction')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount']]));
         $gross = round($basic - $absence + $earnings->sum('amount'), 2);
 

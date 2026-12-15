@@ -5,6 +5,9 @@ namespace App\Modules\Payroll\Filament\Resources\PayItems;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\PayItem;
+use App\Modules\Payroll\Models\PayItemSkip;
+use App\Modules\Payroll\Services\PayrollService;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -12,8 +15,10 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -77,13 +82,25 @@ class PayItemResource extends Resource
                 ->options(fn () => Employee::query()->orderBy('last_name')->orderBy('first_name')->get()
                     ->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->employee_no} · {$e->full_name}"])->all()),
             Select::make('kind')->options(PayItem::KINDS)->required()->default('earning')->live(),
-            TextInput::make('name')->required()->maxLength(150)->placeholder('Rice allowance, SSS loan, Pag-IBIG loan'),
+            TextInput::make('name')->required()->maxLength(150)->placeholder('Rice allowance, SSS loan, Computer loan'),
+            TextInput::make('loan_amount')->label('Loan amount')->numeric()->minValue(0.01)->prefix('₱')
+                ->visible(fn (Get $get) => $get('kind') === 'deduction')
+                ->helperText('For a loan: deducted every cut-off it applies to until paid; the last deduction is the balance. Leave blank if not a loan.')
+                ->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => self::fillInstallment($get, $set)),
+            TextInput::make('term_months')->label('Pay in (months)')->integer()->minValue(1)->maxValue(600)->dehydrated(false)
+                ->visible(fn (Get $get) => $get('kind') === 'deduction' && filled($get('loan_amount')))
+                ->helperText('e.g. 36 for 3 years. Fills in the amount per cut-off.')
+                ->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => self::fillInstallment($get, $set)),
             TextInput::make('amount')->label('Amount per cut-off')->required()->numeric()->minValue(0.01)->prefix('₱'),
-            Select::make('cutoff')->label('Paid on')->options(PayItem::CUTOFFS)->required()->default('both'),
+            Select::make('cutoff')->label(fn (Get $get) => $get('kind') === 'deduction' ? 'Deducted on' : 'Paid on')
+                ->options(PayItem::CUTOFFS)->required()->default('both')
+                ->live()->afterStateUpdated(fn (Get $get, Set $set) => self::fillInstallment($get, $set)),
             Toggle::make('taxable')->default(true)->visible(fn (Get $get) => $get('kind') === 'earning')
                 ->helperText('Off for non-taxable (de minimis) allowances.'),
-            DatePicker::make('starts_on')->label('From'),
+            DatePicker::make('starts_on')->label(fn (Get $get) => $get('kind') === 'deduction' ? 'Start deducting from' : 'From'),
             DatePicker::make('ends_on')->label('Until')->afterOrEqual('starts_on'),
+            Toggle::make('paused')->label('Paused')->columnSpanFull()
+                ->helperText('Not paid or deducted while paused; turn it off to go on in the next payroll.'),
             TextInput::make('remarks')->maxLength(255)->columnSpanFull(),
         ]);
     }
@@ -91,7 +108,7 @@ class PayItemResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('employee'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['employee', 'skips']))
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('employee.full_name')->label('Employee')
@@ -100,16 +117,76 @@ class PayItemResource extends Resource
                 TextColumn::make('kind')->formatStateUsing(fn (string $state) => PayItem::KINDS[$state] ?? $state)->badge()
                     ->color(fn (string $state) => $state === 'earning' ? 'success' : 'warning'),
                 TextColumn::make('name')->searchable(),
-                TextColumn::make('amount')->money('PHP')->alignEnd(),
-                TextColumn::make('cutoff')->label('Paid on')->formatStateUsing(fn (string $state) => PayItem::CUTOFFS[$state] ?? $state),
+                TextColumn::make('amount')->label('Per cut-off')->money('PHP')->alignEnd(),
+                TextColumn::make('loan_amount')->label('Loan')->money('PHP')->alignEnd()->placeholder('-'),
+                TextColumn::make('loan_balance')->label('Balance')->alignEnd()->placeholder('-')
+                    ->state(fn (PayItem $record) => $record->balance())
+                    ->formatStateUsing(fn ($state) => $state === null ? null : '₱'.number_format((float) $state, 2)),
+                TextColumn::make('cutoff')->label('Cut-off')->formatStateUsing(fn (string $state) => PayItem::CUTOFFS[$state] ?? $state),
+                TextColumn::make('item_status')->label('Status')->badge()
+                    ->state(fn (PayItem $record) => match (true) {
+                        $record->isLoan() && $record->balance() <= 0 => 'Paid',
+                        $record->paused => 'Paused',
+                        default => 'Active',
+                    })
+                    ->color(fn (string $state) => match ($state) {
+                        'Paid' => 'success',
+                        'Paused' => 'gray',
+                        default => 'info',
+                    })
+                    ->description(fn (PayItem $record) => $record->skips->isEmpty() ? null
+                        : 'Skipped: '.$record->skips->sortBy(fn (PayItemSkip $s) => sprintf('%04d%02d%d', $s->period_year, $s->period_month, $s->cutoff))
+                            ->map(fn (PayItemSkip $s) => $s->label())->implode('; ')),
                 IconColumn::make('taxable')->boolean(),
                 TextColumn::make('starts_on')->label('From')->date('M j, Y')->placeholder('-'),
                 TextColumn::make('ends_on')->label('Until')->date('M j, Y')->placeholder('-'),
             ])
             ->filters([SelectFilter::make('kind')->options(PayItem::KINDS), TrashedFilter::make()])
-            ->recordActions([EditAction::make(), DeleteAction::make(), RestoreAction::make()])
+            ->recordActions([self::skipAction(), self::pauseAction(), EditAction::make(), DeleteAction::make(), RestoreAction::make()])
             ->emptyStateHeading('No pay items')
             ->emptyStateDescription('Add recurring allowances (e.g. rice, transportation) and deductions (e.g. SSS or Pag-IBIG loans).');
+    }
+
+    /** Skip the item in one cut-off (or deduct it there again); it goes on in the cut-offs after. */
+    public static function skipAction(): Action
+    {
+        return Action::make('skip')->label('Skip a cut-off')->icon(Heroicon::OutlinedForward)->color('gray')
+            ->visible(fn (PayItem $record) => self::canEdit($record) && ! $record->trashed())
+            ->modalDescription('The item is left out of the payroll of that cut-off only and goes on in the next one. Choose a skipped cut-off to deduct it there again.')
+            ->schema([
+                Select::make('period')->label('Cut-off')->required()->options(fn (PayItem $record) => $record->upcomingCutoffs()),
+                TextInput::make('reason')->maxLength(255),
+            ])
+            ->action(function (PayItem $record, array $data): void {
+                [$year, $month, $cutoff] = array_map('intval', explode('-', $data['period']));
+                $skipped = app(PayrollService::class)->toggleSkip($record, $year, $month, $cutoff, $data['reason'] ?? null);
+                Notification::make()->success()->title(($skipped ? 'Skipped in ' : 'Deducted again in ').PayItem::cutoffLabel($year, $month, $cutoff))->send();
+            });
+    }
+
+    /** Pause the item until it is turned back on. */
+    public static function pauseAction(): Action
+    {
+        return Action::make('pause')
+            ->label(fn (PayItem $record) => $record->paused ? 'Resume' : 'Pause')
+            ->icon(fn (PayItem $record) => $record->paused ? Heroicon::OutlinedPlay : Heroicon::OutlinedPause)->color('gray')
+            ->visible(fn (PayItem $record) => self::canEdit($record) && ! $record->trashed())
+            ->requiresConfirmation()
+            ->modalDescription(fn (PayItem $record) => $record->paused ? 'It is paid or deducted again from the next payroll generated or recomputed.'
+                : 'It is left out of every payroll generated or recomputed until you resume it.')
+            ->action(function (PayItem $record): void {
+                $record->update(['paused' => ! $record->paused]);
+                Notification::make()->success()->title($record->paused ? 'Paused' : 'Resumed')->send();
+            });
+    }
+
+    private static function fillInstallment(Get $get, Set $set): void
+    {
+        $loan = (float) $get('loan_amount');
+        $months = (int) $get('term_months');
+        if ($loan > 0 && $months > 0) {
+            $set('amount', number_format(PayItem::installment($loan, $months, (string) ($get('cutoff') ?: 'both')), 2, '.', ''));
+        }
     }
 
     public static function getEloquentQuery(): Builder
