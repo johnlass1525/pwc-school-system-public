@@ -20,7 +20,7 @@ use Livewire\Livewire;
 
 class EdtrTest extends HrTestCase
 {
-    public function test_edtr_sidebar_contains_four_collapsible_sections_with_plain_links(): void
+    public function test_edtr_sidebar_contains_five_collapsible_sections_with_plain_links(): void
     {
         $this->actingAs($this->userWithRole('super_admin'));
 
@@ -32,13 +32,14 @@ class EdtrTest extends HrTestCase
         $sidebar = new DOMXPath($document);
         $sections = $sidebar->query('//li[@data-group-label="Edtr"]/ul/li[@data-edtr-section]/details');
 
-        $this->assertCount(4, $sections);
+        $this->assertCount(5, $sections);
         $this->assertTrue($sections->item(0)->hasAttribute('open'));
         $this->assertFalse($sections->item(1)->hasAttribute('open'));
         $this->assertSame('Working Hours Management', $sidebar->query('./summary', $sections->item(0))->item(0)->getAttribute('aria-label'));
         $this->assertSame('DTR Operations', $sidebar->query('./summary', $sections->item(1))->item(0)->getAttribute('aria-label'));
-        $this->assertSame('Overtime Management', $sidebar->query('./summary', $sections->item(2))->item(0)->getAttribute('aria-label'));
-        $this->assertSame('Statistics & Reports', $sidebar->query('./summary', $sections->item(3))->item(0)->getAttribute('aria-label'));
+        $this->assertSame('DTR Zoning', $sidebar->query('./summary', $sections->item(2))->item(0)->getAttribute('aria-label'));
+        $this->assertSame('Overtime Management', $sidebar->query('./summary', $sections->item(3))->item(0)->getAttribute('aria-label'));
+        $this->assertSame('Statistics & Reports', $sidebar->query('./summary', $sections->item(4))->item(0)->getAttribute('aria-label'));
         $this->assertCount(1, $sidebar->query('./ul/li/a[@aria-current="page"]', $sections->item(0)));
         $this->assertCount(0, $sidebar->query('//li[@data-group-label="Edtr"]//*[contains(@class, "fi-sidebar-item-grouped-border")]'));
 

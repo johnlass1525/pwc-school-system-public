@@ -40,6 +40,8 @@ use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
 use App\Modules\HR\Filament\Pages\Edtr;
 use App\Modules\HR\Filament\Pages\EdtrReports;
+use App\Modules\HR\Filament\Pages\EdtrZonePunchHistory;
+use App\Modules\HR\Filament\Pages\EdtrZoning;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Filament\Pages\LeaveWorkflows;
 use App\Modules\HR\Filament\Pages\OfficialBusiness;
@@ -394,6 +396,11 @@ final class PageAccess
             if (! $report->dtrFormat()) {
                 $pages[$report->permissionKey()] = [$report->label(), 'Edtr - '.EdtrReports::GROUP, EdtrReports::class, $report->abilities()];
             }
+        }
+
+        foreach (EdtrZoning::SCREENS as $screen => $label) {
+            $class = $screen === 'zone-punch-history' ? EdtrZonePunchHistory::class : EdtrZoning::class;
+            $pages[EdtrZoning::permissionKey($screen)] = [$label, 'Edtr - '.EdtrZoning::GROUP, $class, EdtrZoning::ABILITIES];
         }
 
         return $pages;

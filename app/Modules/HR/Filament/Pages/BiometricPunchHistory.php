@@ -14,6 +14,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -46,7 +47,7 @@ class BiometricPunchHistory extends Page implements HasTable
             ->query(function (): Builder {
                 abort_unless(static::canAccess(), 403);
 
-                return BiometricPunch::query()->with(['enrollment.employee', 'enrollment.student']);
+                return BiometricPunch::query()->with(['enrollment.employee', 'enrollment.student', 'zone']);
             })
             ->defaultSort('punched_at', 'desc')
             ->columns([
@@ -62,6 +63,11 @@ class BiometricPunchHistory extends Page implements HasTable
                     ->state(fn (BiometricPunch $record): string => $record->enrollment->employee_id === null ? 'Student assistant' : 'Employee'),
                 TextColumn::make('direction')->label('Punch')->badge()
                     ->formatStateUsing(fn (BiometricPunch $record): string => $record->directionLabel()),
+                TextColumn::make('zone.name')->label('Zone')->placeholder('Unzoned'),
+                TextColumn::make('zone_assignment')->label('Zone assignment')->badge()
+                    ->state(fn (BiometricPunch $record): ?string => match ($record->zone_assignment_matched) {
+                        true => 'Assigned zone', false => 'Outside assigned zone', null => null,
+                    })->color(fn (string $state): string => $state === 'Assigned zone' ? 'success' : 'warning'),
                 TextColumn::make('fingerprint_check')->label('Fingerprint')->badge()
                     ->state(fn (BiometricPunch $record): string => $record->fingerprint_bypassed ? 'Bypassed' : 'Verified')
                     ->color(fn (BiometricPunch $record): string => $record->fingerprint_bypassed ? 'warning' : 'success'),
@@ -70,6 +76,9 @@ class BiometricPunchHistory extends Page implements HasTable
                 Filter::make('work_date')->schema([DatePicker::make('date')])
                     ->query(fn (Builder $query, array $data): Builder => $query
                         ->when($data['date'] ?? null, fn (Builder $query, string $date) => $query->whereDate('work_date', $date))),
+                SelectFilter::make('edtr_zone_id')->label('Zone')->relationship('zone', 'name')->searchable(),
+                TernaryFilter::make('zone_assignment_matched')->label('Zone assignment')
+                    ->trueLabel('Assigned zone')->falseLabel('Outside assigned zone'),
                 SelectFilter::make('person_type')->label('Type')
                     ->options(['employee' => 'Employee', 'student-assistant' => 'Student assistant'])
                     ->query(fn (Builder $query, array $data): Builder => $query

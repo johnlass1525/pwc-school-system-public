@@ -30,7 +30,7 @@ class Employee extends Model implements AuditableContract
 
     protected $fillable = [
         'employee_no', 'biometric_id', 'user_id', 'last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex',
-        'civil_status', 'address', 'contact_no', 'email', 'photo_path', 'department_id', 'position_id', 'supervisor_id',
+        'civil_status', 'address', 'contact_no', 'email', 'photo_path', 'department_id', 'position_id', 'supervisor_id', 'edtr_zone_id',
         'employment_status', 'date_hired', 'planned_contract_end', 'date_separated', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no',
         'bank_account_no', 'no_dtr_deductions', 'overtime_pay', 'emergency_contact_name', 'emergency_contact_no', 'max_load_units',
         'salutation', 'employment_category', 'employment_type', 'college', 'team', 'place_of_birth',
@@ -90,6 +90,11 @@ class Employee extends Model implements AuditableContract
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    public function edtrZone(): BelongsTo
+    {
+        return $this->belongsTo(EdtrZone::class);
     }
 
     public function position(): BelongsTo

@@ -7,6 +7,7 @@ use App\Modules\Accounts\Services\SystemParameters;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\BiometricPunch;
+use App\Modules\HR\Models\EdtrZone;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Facades\DB;
@@ -107,11 +108,15 @@ class BiometricAttendanceService
                 throw ValidationException::withMessages(['card_code' => 'A punch was just recorded for this card.']);
             }
 
+            $zoneId = EdtrZone::localKioskZoneId();
+            $employeeZoneId = $owner instanceof Employee ? $owner->edtr_zone_id : null;
             $punch = $current->punches()->create([
                 'work_date' => $date,
                 'punched_at' => $now,
                 'direction' => $lastPunch?->direction === 'in' ? 'out' : 'in',
                 'fingerprint_bypassed' => $current->fingerprint_bypass,
+                'edtr_zone_id' => $zoneId,
+                'zone_assignment_matched' => $zoneId !== null && $employeeZoneId !== null ? $zoneId === (int) $employeeZoneId : null,
             ]);
 
             if ($owner instanceof Employee) {
