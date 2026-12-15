@@ -312,13 +312,10 @@ class PayrollService
             $philhealth = $share($contributions->philhealth($monthly)) + ['ec' => 0.0];
             $pagibig = $share($contributions->pagibig($monthly)) + ['ec' => 0.0];
         }
-        // PERAA members (a PERAA no. in HR): premiums on the basic monthly salary, with the government contributions.
-        if ($monthly !== null && filled($employee->peraa_no)) {
-            $peraa = $contributions->peraa($monthly);
-            if ($split) {
-                $peraa['ee'] = round($peraa['ee'] / 2, 2);
-                $peraa['er'] = round($peraa['er'] / 2, 2);
-            }
+        // PERAA members (a PERAA no. in HR): the whole month's premium on the 1st cut-off, on the basic monthly
+        // salary (monthly-paid by the rate; others by the 1st cut-off's basic pay times two).
+        if ($run->cutoff === 1 && filled($employee->peraa_no)) {
+            $peraa = $contributions->peraa($basis === PayBasis::Monthly ? $rate : $basic * 2);
         }
         $governmentShare = round($sss['ee'] + $philhealth['ee'] + $pagibig['ee'], 2);
         $employeeShare = round($governmentShare + $peraa['ee'], 2);

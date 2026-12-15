@@ -37,8 +37,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   - PhilHealth (2025): 5% of the month's basic, floor 10,000, ceiling 100,000; half EE, half ER.
   - Pag-IBIG: 2% EE (1% at 1,500 or less) and 2% ER of pay up to 10,000 (at most 200 each).
 - **PERAA** (Private Education Retirement Annuity Association, www.peraa.org, read 2026-12-14; Employees' Trust plan):
-  for members, i.e. employees with a PERAA no. in HR, premiums on the basic monthly salary (the monthly rate; month's
-  basic for daily / hourly), deducted with the government contributions (not subject to the minimum pay). School
+  for members, i.e. employees with a PERAA no. in HR, premiums on the basic monthly salary (the monthly rate; daily /
+  hourly: the 1st cut-off's basic pay times two), the whole month's premium deducted on the 1st cut-off (the
+  government contributions stay on the 2nd; not subject to the minimum pay). School
   share at least 4% (PERAA's minimum; saving less is refused), employee share optional (0% to start). The employee
   share is taxable unless "deducted before tax" is turned on (the site says nothing on it; only if the school's plan
   qualifies). PERAA loan (MPL) amortization is a Pay Items deduction. The site gives no remittance deadline,
