@@ -117,8 +117,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   the projected part; payslip shows payroll and projected cut-offs). A run shows the
   register (each employee's basic, deductions, gross, contributions, tax, net; a column with no amount for anyone in
   the run is left out, e.g. SSS / PhilHealth / Pag-IBIG on the 1st cut-off, PERAA on the 2nd; basic, gross and net
-  always show; the printed register too) with **Adjust** (one-off items) and
-  **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
+  always show; the printed register too; under an employee whose approved overtime was not paid, a note says why: the
+  employee's or the run's overtime pay is off) with **Adjust** (one-off items) and
+  **Payslip** per employee; **Recompute**, **Post**, **Reopen** (each reloads the page), **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Payslip** (layout from the school's sample payslip.pdf, 2026-12-15; `PayslipLayout`): school name, payroll period
   (mm/dd/yyyy - mm/dd/yyyy), NAME: Last, First M. (employee no., as entered); EARNINGS: Basic Pay, then late / undertime /

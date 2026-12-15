@@ -146,7 +146,7 @@ class PayrollTest extends HrTestCase
         $this->get(PayrollRunResource::getUrl('view', ['record' => $run]))->assertOk()->assertSee('Gross pay');
         Livewire::test(LinesRelationManager::class, ['ownerRecord' => $run, 'pageClass' => ViewPayrollRun::class])
             ->assertSee('Santos, Ana')->assertSee('12,149.47')->assertTableActionVisible('adjust', $line)
-            ->assertTableColumnVisible('absence_deduction')->assertTableColumnVisible('earnings')->assertTableColumnVisible('withholding_tax')
+            ->assertSee('Other income')->assertDontSee('Allowances')->assertTableColumnVisible('absence_deduction')->assertTableColumnVisible('earnings')->assertTableColumnVisible('withholding_tax')
             ->assertTableColumnHidden('sss_ee')->assertTableColumnHidden('philhealth_ee')->assertTableColumnHidden('pagibig_ee')
             ->assertTableColumnHidden('peraa_ee')->assertTableColumnHidden('other_deductions');
         $benLine = PayrollLine::query()->where('employee_id', $this->ben->id)->sole();
@@ -162,6 +162,15 @@ class PayrollTest extends HrTestCase
         $second->lines()->delete();
         $second->forceDelete();
         Livewire::test(ViewPayrollRun::class, ['record' => $run->id])->assertActionVisible('recompute')->assertActionHidden('post');
+
+        // Recompute opens the page again, so the totals and the register show the new figures.
+        PayItem::query()->where('name', 'Rice allowance')->update(['amount' => 1500]);
+        Livewire::test(ViewPayrollRun::class, ['record' => $run->id])->callAction('recompute')
+            ->assertNotified('Payroll recomputed')->assertRedirect(PayrollRunResource::getUrl('view', ['record' => $run]));
+        Livewire::test(LinesRelationManager::class, ['ownerRecord' => $run->refresh(), 'pageClass' => ViewPayrollRun::class])->assertSee('12,649.47');
+        PayItem::query()->where('name', 'Rice allowance')->update(['amount' => 1000]);
+        app(PayrollService::class)->recompute($run);
+        $line->refresh();
         $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Rice allowance');
         $this->get(RemittanceReports::getUrl())->assertOk()->assertSee('SSS remittance report');
         foreach ([route('payroll-documents.payslip', $line), route('payroll-documents.payslips', $run), route('payroll-documents.register', $run),
@@ -233,6 +242,8 @@ class PayrollTest extends HrTestCase
         $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
         $this->assertEquals(1000, (float) $ana->earnings);
         $this->assertSame(['hours' => 3, 'rate' => 1.25, 'unpaid' => 'employee'], $ana->details['overtime']);
+        $register = fn () => Livewire::test(LinesRelationManager::class, ['ownerRecord' => $first->refresh(), 'pageClass' => ViewPayrollRun::class]);
+        $register()->assertSee('3 h overtime not paid: overtime pay is off for this employee (HR &gt; Employees)', false);
 
         // On for the employee: 3 h x hourly rate (25,000 x 12 / 261 / 8) x 125%, taxable.
         $this->ana->update(['overtime_pay' => true]);
@@ -241,12 +252,14 @@ class PayrollTest extends HrTestCase
         $this->assertEquals([1538.79, 12278.73 + 538.79], [(float) $ana->earnings, (float) $ana->gross]);
         $this->assertEquals(['name' => 'Overtime (3 h x 125%)', 'amount' => 538.79, 'taxable' => true], collect($ana->details['earnings'])->last());
         $this->assertEquals(0, (float) $first->lines()->where('employee_id', $this->ben->id)->value('earnings')); // no overtime entered
+        $register()->assertDontSee('overtime not paid');
 
         // Off for the run (Recompute toggle): nobody is paid overtime in that cut-off.
         Livewire::test(ViewPayrollRun::class, ['record' => $first->getRouteKey()])
             ->callAction('recompute', ['dtr_deductions' => true, 'overtime_pay' => false])->assertNotified('Payroll recomputed');
         $this->assertFalse($first->refresh()->overtime_pay);
         $this->assertSame('run', $first->lines()->where('employee_id', $this->ana->id)->sole()->details['overtime']['unpaid']);
+        $register()->assertSee('3 h overtime not paid: overtime pay is off for this payroll (Recompute)');
         $this->get(PayrollRunResource::getUrl('view', ['record' => $first]))->assertSee('No overtime pay in this cut-off.');
 
         // The rate is in Payroll Setup (General); 150% from January.

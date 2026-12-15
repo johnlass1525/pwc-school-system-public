@@ -72,6 +72,7 @@ class ViewPayrollRun extends ViewRecord
                         app(PayrollService::class)->recompute($this->run(), isset($data['dtr_deductions']) ? (bool) $data['dtr_deductions'] : null,
                             isset($data['overtime_pay']) ? (bool) $data['overtime_pay'] : null);
                         Notification::make()->success()->title('Payroll recomputed')->send();
+                        $this->reloadPage();
                     } catch (ValidationException $e) {
                         $fail($e);
                     }
@@ -83,6 +84,7 @@ class ViewPayrollRun extends ViewRecord
                     try {
                         app(PayrollService::class)->post($this->run(), auth()->user());
                         Notification::make()->success()->title('Payroll posted')->send();
+                        $this->reloadPage();
                     } catch (ValidationException $e) {
                         $fail($e);
                     }
@@ -95,6 +97,7 @@ class ViewPayrollRun extends ViewRecord
                     try {
                         app(PayrollService::class)->reopen($this->run(), $data['reason'], auth()->user());
                         Notification::make()->success()->title('Payroll reopened')->send();
+                        $this->reloadPage();
                     } catch (ValidationException $e) {
                         $fail($e);
                     }
@@ -138,5 +141,11 @@ class ViewPayrollRun extends ViewRecord
                     $this->redirect(PayrollRunResource::getUrl());
                 }),
         ];
+    }
+
+    /** Opens the run page again so the totals and the register below show the new figures. */
+    private function reloadPage(): void
+    {
+        $this->redirect(PayrollRunResource::getUrl('view', ['record' => $this->run()]));
     }
 }

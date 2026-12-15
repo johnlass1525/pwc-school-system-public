@@ -20,6 +20,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
 /** The payroll register: each employee's pay in the run. */
@@ -63,14 +64,15 @@ class LinesRelationManager extends RelationManager
 
                         return $query;
                     })
-                    ->description(fn (PayrollLine $l) => ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2)),
+                    ->description(fn (PayrollLine $l) => new HtmlString(e(ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2))
+                        .(($note = self::unpaidOvertimeNote($l)) ? '<br><span style="color: var(--warning-600)">'.e($note).'</span>' : ''))),
                 $money('basic', 'Basic')->visible(true)->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
                     ->description(fn (PayrollLine $l) => $this->run()->isThirteenthMonth()
                         ? '1/12 of ₱'.number_format((float) ($l->details['thirteenth_month']['basic_earned'] ?? 0), 2)
                             .(($l->details['thirteenth_month']['projected'] ?? 0) > 0 ? ' (₱'.number_format((float) $l->details['thirteenth_month']['projected'], 2).' projected)' : '')
                         : null),
                 $money('absence_deduction', 'Late / absences'),
-                $money('earnings', 'Allowances'),
+                $money('earnings', 'Other income'),
                 $money('gross', 'Gross')->visible(true),
                 $money('sss_ee', 'SSS'),
                 $money('philhealth_ee', 'PhilHealth'),
@@ -106,6 +108,20 @@ class LinesRelationManager extends RelationManager
             ])
             ->emptyStateHeading('No employees')
             ->emptyStateDescription('No employee has a contract in force in this period.');
+    }
+
+    /** Why an employee's approved overtime in the period was not paid, if it was not. */
+    public static function unpaidOvertimeNote(PayrollLine $line): ?string
+    {
+        $overtime = $line->details['overtime'] ?? [];
+        $hours = (float) ($overtime['hours'] ?? 0);
+        $reason = match ($overtime['unpaid'] ?? null) {
+            'employee' => 'overtime pay is off for this employee (HR > Employees)',
+            'run' => 'overtime pay is off for this payroll (Recompute)',
+            default => null,
+        };
+
+        return $hours > 0 && $reason ? rtrim(rtrim(number_format($hours, 2), '0'), '.')." h overtime not paid: {$reason}" : null;
     }
 
     /** @var array<string, bool>|null amount columns with any amount in the run */
