@@ -57,9 +57,10 @@ class EnrollmentMenuTest extends RegistrarTestCase
         }
         $this->assertContains('Grade Sheets', $groups['Registrar']); // in the Grades dropdown
 
-        // Enrollment comes right before Registrar.
-        $order = array_keys($groups);
-        $this->assertSame(array_search('Registrar', $order, true) - 1, array_search('Enrollment', $order, true));
+        $this->assertSame([
+            '', 'Admission', 'Enrollment', 'Fees & Assessment', 'Registrar', 'HR', 'Edtr', 'Accounting', 'Payroll', 'System Administration',
+        ], array_keys($groups));
+        $this->assertSame(['Dashboard'], $groups['']);
     }
 
     public function test_grades_is_a_dropdown_in_the_registrar_menu(): void
