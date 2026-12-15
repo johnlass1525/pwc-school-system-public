@@ -174,6 +174,8 @@ class DtrReportService
                 'awol' => 'AWOL', 'adjusted' => 'Reclassified AWOL', default => null
             },
             'is_holiday' => $holiday !== null,
+            // A holiday on a day the employee would have worked (employed, not a rest day or Non-DTR date).
+            'workday_holiday' => $holiday !== null && $employed && ! $schedule['non_dtr'] && ! $schedule['rest_day'],
             'status' => $holiday?->name ?? match (true) {
                 ! $employed => 'Outside employment dates',
                 $schedule['non_dtr'] => 'Non-DTR schedule',

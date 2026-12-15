@@ -248,7 +248,7 @@ class PayrollService
         foreach ($employees as $employee) {
             $values = $this->line($run, $employee, $contracts[$employee->id], $dtr[$employee->id]['totals'] ?? [],
                 $items->get($employee->id, collect()), $leave->get($employee->id, collect()), $existing->get($employee->id)?->adjustments ?? [],
-                (float) $overtime->get($employee->id, collect())->sum('hours'));
+                (float) $overtime->get($employee->id, collect())->sum('hours'), $dtr[$employee->id]['rows'] ?? collect());
             PayrollLine::query()->updateOrCreate(['payroll_run_id' => $run->id, 'employee_id' => $employee->id], $values);
         }
         if (! $onlyEmployeeId) {
@@ -262,9 +262,10 @@ class PayrollService
      * @param  Collection<int, LeaveRequest>  $leave
      * @param  list<array<string, mixed>>  $adjustments
      * @param  float  $overtimeHours  approved overtime in the period
+     * @param  Collection<int, array<string, mixed>>  $dtrRows  DtrReportService day rows of the period
      * @return array<string, mixed>
      */
-    private function line(PayrollRun $run, Employee $employee, EmploymentContract $contract, array $dtr, Collection $items, Collection $leave, array $adjustments, float $overtimeHours = 0): array
+    private function line(PayrollRun $run, Employee $employee, EmploymentContract $contract, array $dtr, Collection $items, Collection $leave, array $adjustments, float $overtimeHours = 0, ?Collection $dtrRows = null): array
     {
         $from = $run->period_from->copy();
         $to = $run->period_to->copy();
@@ -312,6 +313,17 @@ class PayrollService
 
         $earnings = collect($items->where('kind', 'earning')->map(fn (PayItem $i) => ['name' => $i->name, 'amount' => (float) $i->amount, 'taxable' => $i->taxable])->values())
             ->merge(collect($adjustments)->where('kind', 'earning')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount'], 'taxable' => (bool) ($i['taxable'] ?? true)]));
+        // Holiday pay (daily-paid): a day's pay for each holiday (Edtr > Set Holidays) on a scheduled workday that wasn't
+        // worked or already paid as leave. Monthly-paid are paid holidays in their rate; hourly-paid by hours worked.
+        $holidayDays = 0;
+        if ($basis === PayBasis::Daily) {
+            $paidLeaveDates = $this->paidLeaveDates($leave, $from, $to);
+            $holidayDays = ($dtrRows ?? collect())->filter(fn (array $row) => ($row['workday_holiday'] ?? false) && (int) $row['worked'] === 0
+                && ! in_array($row['date']->toDateString(), $paidLeaveDates, true))->count();
+            if ($holidayDays > 0) {
+                $earnings->push(['name' => 'Holiday pay ('.$holidayDays.' day'.($holidayDays === 1 ? '' : 's').')', 'amount' => round($holidayDays * $dailyRate, 2), 'taxable' => true]);
+            }
+        }
         // Approved overtime (Payroll > Overtime): hours x hourly rate x the overtime rate, taxable; only when the run pays
         // overtime and the employee has overtime pay on.
         $overtimeRate = (float) ($general['overtime_rate'] ?? config('payroll.overtime_rate', 1.25));
@@ -370,6 +382,7 @@ class PayrollService
                 'paid_leave_days' => $paidLeave,
                 'unpaid_leave_days' => $unpaidLeave,
                 'dtr_deductions_waived' => $dtrWaived,
+                'holiday_days' => $holidayDays,
                 'overtime' => ['hours' => $overtimeHours, 'rate' => $overtimeRate, 'unpaid' => $overtimeUnpaid],
                 'absences' => $deductions->map(fn ($v, $k) => ['name' => $k, 'amount' => $v])->values()->all(),
                 'earnings' => $earnings->values()->all(),
@@ -502,6 +515,24 @@ class PayrollService
         }
 
         return [$paid, $unpaid];
+    }
+
+    /**
+     * Workdays in the period covered by approved paid leave (already paid as leave days).
+     *
+     * @param  Collection<int, LeaveRequest>  $leave
+     * @return list<string>
+     */
+    private function paidLeaveDates(Collection $leave, Carbon $from, Carbon $to): array
+    {
+        $dates = [];
+        foreach ($leave->filter(fn (LeaveRequest $r) => $r->leaveType?->is_paid !== false) as $request) {
+            foreach (CarbonPeriod::create($request->starts_on->max($from), $request->ends_on->min($to)) as $day) {
+                $dates[] = $day->toDateString();
+            }
+        }
+
+        return $dates;
     }
 
     private function firstCutoffBasic(PayrollRun $run, Employee $employee): float

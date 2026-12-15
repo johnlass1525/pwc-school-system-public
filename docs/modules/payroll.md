@@ -29,6 +29,12 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   Daily rate = monthly x 12 / 261 (`payroll.working_days_per_year`), 8 hours a day. Deducted at that rate: late and
   undertime minutes, AWOL (from the DTR), and approved leave of an unpaid type (leave without pay) in the period.
 - **Daily** rate: days worked (DTR) plus approved paid leave days in the period, less late and undertime minutes.
+- **Holiday pay** (added 2026-12-15; user decisions: daily-paid only, every holiday in Edtr > Set Holidays, no
+  premium for working one, no on / off switch): a daily-paid employee gets a day's pay (taxable earning "Holiday pay
+  (N days)") for each holiday in the period on a day they'd have worked (employed; not a rest day or Non-DTR date)
+  that they didn't work (a worked holiday is already in days worked) and that isn't covered by approved paid leave.
+  Monthly-paid have holidays in their rate (never deducted); hourly-paid are paid by hours worked. Not part of the
+  13th month (basic only) or of contributions. `details.holiday_days` holds the count.
 - **Hourly** rate: hours worked (DTR punches).
 - **No DTR deductions** (late, undertime, AWOL, leave without pay): per employee (`employees.no_dtr_deductions`, HR >
   Employees, Government IDs and bank: "No DTR deductions (payroll)"; full basic pay every cut-off) or per run (New
@@ -43,7 +49,7 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   payroll / Recompute toggle "Pay overtime", on by default; the run's subheading says when off). Unpaid hours are
   noted on the line (`details.overtime`: hours, rate, unpaid = `employee` / `run`). No rest-day or holiday premiums;
   not part of the 13th month (basic only) or of contributions. The Edtr "Set Without Overtime" list isn't used.
-- Gross = basic - absence deduction + earnings (pay items, overtime and one-off adjustments).
+- Gross = basic - absence deduction + earnings (pay items, holiday pay, overtime and one-off adjustments).
 - **Government contributions** on the month's pay (monthly rate; daily / hourly: both cut-offs' basic pay), deducted
   on the 2nd cut-off (`payroll.contributions_on` = second; `split` = half on each). None when the month's pay is below
   the lowest SSS bracket (`payroll.contributions_min_compensation`, 4,750), e.g. a part-timer with a few hours:
@@ -91,6 +97,15 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   register (each employee's basic, deductions, gross, contributions, tax, net) with **Adjust** (one-off items) and
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
+- **Payslip** (layout from the school's sample payslip.pdf, 2026-12-15; `PayslipLayout`): school name, payroll period
+  (mm/dd/yyyy - mm/dd/yyyy), NAME: Last, First M. (employee no., as entered); EARNINGS: Basic Pay, then late / undertime /
+  absences / leave without pay as negative lines (Late is "Tardiness"), pay items, holiday pay, overtime, GROSS PAY;
+  DEDUCTIONS: SSS/EC Premiums, PhilHealth Premiums, HDMF Premiums, PERAA, W/ Tax, other deductions, TOTAL
+  DEDUCTIONS, NET PAY. Only items with an amount are listed. A dashed cut line, then a stub (gross, total deductions,
+  net, Received by / Date, signature). On paper (letter): two payslips side by side in dashed boxes; **Print all
+  payslips** puts 4 a page (two rows) while each payslip of a row has at most `HALF_PAGE_ITEMS` (12) earnings +
+  deductions, else that row takes a page (2 a page). One payslip prints at the same size (half the page width). A
+  draft says DRAFT after the period.
 - **Pay Items**: recurring allowances and deductions per employee.
 - **Overtime**: approved overtime per employee and date (hours, reason); the employee list marks those with overtime
   pay off. Edit / delete until a posted payroll covers the date.

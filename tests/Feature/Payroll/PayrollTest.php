@@ -6,6 +6,8 @@ use App\Modules\Accounting\Models\ChartAccount;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Enums\PayBasis;
+use App\Modules\HR\Models\EdtrHoliday;
+use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\AttendanceService;
@@ -28,6 +30,7 @@ use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
+use App\Modules\Payroll\Services\PayslipLayout;
 use App\Modules\Payroll\Services\RemittanceService;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -237,6 +240,69 @@ class PayrollTest extends HrTestCase
         $this->assertFalse(OvertimeResource::canEdit($entry));
         Livewire::test(ManageOvertimes::class)->callAction('create', ['employee_id' => $this->ben->id, 'work_date' => '2026-12-04', 'hours' => 1, 'reason' => 'Late add'])
             ->assertHasActionErrors(['work_date']);
+    }
+
+    public function test_daily_paid_employees_get_holiday_pay(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $carla = $this->hire(['last_name' => 'Cruz', 'first_name' => 'Carla'], ['pay_basis' => PayBasis::Daily, 'rate' => 600]);
+        foreach (['2026-12-08' => 'Feast of the Immaculate Conception', '2026-12-09' => 'Holiday on leave', '2026-12-10' => 'Worked holiday', '2026-12-12' => 'Saturday holiday'] as $date => $name) {
+            EdtrHoliday::query()->create(['holiday_date' => $date, 'name' => $name]);
+        }
+        EdtrSetting::query()->create(['section' => 'rest-days', 'values' => ['days' => [6, 7]]]);
+        app(AttendanceService::class)->record($carla, '2026-12-10', '08:00', '18:00');
+        LeaveRequest::query()->create(['employee_id' => $carla->id, 'leave_type_id' => $this->leaveType('VL')->id, 'starts_on' => '2026-12-09',
+            'ends_on' => '2026-12-09', 'half_day' => false, 'days' => 1, 'reason' => 'Errand', 'status' => LeaveStatus::Approved]);
+
+        // Paid: Dec 8 (not worked). Not again: Dec 9 (paid leave), Dec 10 (worked, in days worked), Dec 12 (Saturday, rest day).
+        $first = app(PayrollService::class)->generate(2026, 12, 1);
+        $line = $first->lines()->where('employee_id', $carla->id)->sole();
+        $this->assertEquals([1200, 600, 1800], [(float) $line->basic, (float) $line->earnings, (float) $line->gross]);
+        $this->assertSame(1, $line->details['holiday_days']);
+        $this->assertEquals(['name' => 'Holiday pay (1 day)', 'amount' => 600, 'taxable' => true], collect($line->details['earnings'])->sole());
+
+        // Monthly-paid already have holidays in their rate; hourly-paid are paid by hours worked.
+        $this->assertSame(0, $first->lines()->where('employee_id', $this->ana->id)->sole()->details['holiday_days']);
+        $this->assertSame(0, $first->lines()->where('employee_id', $this->ben->id)->sole()->details['holiday_days']);
+    }
+
+    public function test_payslip_lists_only_the_items_with_an_amount(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $first = $service->generate(2026, 12, 1);
+        $second = $service->generate(2026, 12, 2);
+        $slip = fn (PayrollRun $run) => view('payroll::pdf.payslips', ['run' => $run, 'school' => ['name' => 'PWC Davao'],
+            'lines' => $run->lines()->with('employee')->where('employee_id', $this->ana->id)->get()])->render();
+
+        // 1st cut-off: late and the day without pay are negative earnings; no SSS, PhilHealth or HDMF yet.
+        $html = $slip($first);
+        $this->assertStringContainsString('Payroll Period: 12/01/2026 - 12/15/2026', $html);
+        $this->assertStringContainsString('Santos, Ana', $html);
+        foreach (['Basic Pay', 'Tardiness', '-71.84', 'Leave Without Pay (1 day)', '-1,149.43', 'Rice allowance', 'W/ Tax', 'GROSS PAY:', 'TOTAL DEDUCTIONS:', 'NET PAY:', 'Signature over printed name'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        foreach (['SSS/EC Premiums', 'PhilHealth Premiums', 'HDMF Premiums', 'PERAA', 'Undertime', 'SSS loan'] as $text) {
+            $this->assertStringNotContainsString($text, $html);
+        }
+
+        // 2nd cut-off: the premiums and the SSS loan; no tardiness.
+        $html = $slip($second);
+        foreach (['SSS/EC Premiums', 'PhilHealth Premiums', 'HDMF Premiums', 'SSS loan'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('Tardiness', $html);
+
+        // On paper: two side by side, 4 a page while each payslip fits half a page, else 2 a page.
+        $layout = app(PayslipLayout::class);
+        $line = $first->lines()->with('employee')->where('employee_id', $this->ana->id)->sole();
+        $short = collect(array_fill(0, 6, $line));
+        $this->assertSame([2, 1], array_map('count', $layout->pages($short, $first)));
+        $long = (clone $line)->forceFill(['details' => [...$line->details,
+            'earnings' => array_fill(0, PayslipLayout::HALF_PAGE_ITEMS, ['name' => 'Allowance', 'amount' => 100, 'taxable' => true])]]);
+        $pages = $layout->pages(collect([$line, $line, $long, $line, $line, $line]), $first);
+        $this->assertSame([[true], [false], [true]], array_map(fn (array $page) => array_column($page, 'short'), $pages));
+        $this->assertSame([1, 1, 1], array_map('count', $pages)); // the long payslip's row takes its own page
     }
 
     public function test_payroll_setup_rates_are_effective_dated(): void
