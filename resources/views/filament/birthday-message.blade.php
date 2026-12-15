@@ -15,6 +15,10 @@
                 linear-gradient(115deg, #34206b, #612c88 60%, #852762);
         }
 
+        .fi-panel-admin .pwc-birthday-banner {
+            margin-block-start: 0.5rem;
+        }
+
         .pwc-birthday-banner__message {
             margin: 0;
             font-size: clamp(1rem, 0.875rem + 0.55vw, 1.375rem);
