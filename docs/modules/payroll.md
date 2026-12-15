@@ -28,6 +28,14 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   config values (SSS 2025-01-01, PhilHealth 2024-01-01, Pag-IBIG 2024-02-01, tax and general 2023-01-01;
   PERAA 2023-01-01, school 4%, employee 0%).
 
+## Asset & Inventory
+
+**Payroll → Asset & Inventory** has three separately permissioned pages. Viewing requires `payroll.view`, and recording or editing requires `payroll.manage`.
+
+- **Asset Register** tracks tagged equipment, serial number, acquisition date and cost, condition, status, room, office, and employee custodian. Mark retired assets as Retired to keep their records. Changes are audited.
+- **Inventory Items** tracks one on-hand balance per item code, with unit of measure, storage location, and a reorder level. The low-stock filter shows active items at or below that level. Inactive items keep their history and cannot receive new movements until reactivated.
+- **Stock Movements** records receipts, issues, and adjustments in whole units. Enter opening stock as a receipt. An adjustment requires a reason, and recorded movements remain in the history. Use an adjustment to correct a balance. Posting saves the movement and updates the item's balance together, with the date, recorder, and resulting balance. Issues and decreases cannot take stock below zero.
+
 ## Rules (`PayrollService`, `ContributionService`)
 - Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
   end), not separated before it starts.

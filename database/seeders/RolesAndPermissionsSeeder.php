@@ -62,7 +62,7 @@ class RolesAndPermissionsSeeder extends Seeder
      * @var array<string, array<int, string>>
      */
     public const ROLE_PAGES = [
-        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.overtime', 'payroll.remittances', 'payroll.loans', 'payroll.pay_history', 'payroll.setup', 'payroll.my_payslips'],
+        'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.overtime', 'payroll.remittances', 'payroll.loans', 'payroll.pay_history', 'payroll.inventory.*', 'payroll.setup', 'payroll.my_payslips'],
         'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger', 'payroll.my_payslips'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'payroll.my_payslips'],
         'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.or_register', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring', 'payroll.my_payslips'],

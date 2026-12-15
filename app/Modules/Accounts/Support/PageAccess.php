@@ -57,6 +57,7 @@ use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaire
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
+use App\Modules\Payroll\Filament\Pages\AssetInventory;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
@@ -403,6 +404,10 @@ final class PageAccess
         foreach (EdtrZoning::SCREENS as $screen => $label) {
             $class = $screen === 'zone-punch-history' ? EdtrZonePunchHistory::class : EdtrZoning::class;
             $pages[EdtrZoning::permissionKey($screen)] = [$label, 'Edtr - '.EdtrZoning::GROUP, $class, EdtrZoning::ABILITIES];
+        }
+
+        foreach (AssetInventory::SCREENS as $screen => $label) {
+            $pages[AssetInventory::permissionKey($screen)] = [$label, 'Payroll - '.AssetInventory::GROUP, AssetInventory::class, ['payroll.view']];
         }
 
         return $pages;
