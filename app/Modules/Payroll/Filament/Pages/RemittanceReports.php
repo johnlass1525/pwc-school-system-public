@@ -4,6 +4,7 @@ namespace App\Modules\Payroll\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Services\RemittanceService;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -20,9 +21,13 @@ use UnitEnum;
 /** Payroll > Remittance Reports: a month's SSS, PhilHealth, Pag-IBIG or withholding tax from posted payroll. */
 class RemittanceReports extends Page
 {
+    use InSidebarSection;
+
     protected static string|UnitEnum|null $navigationGroup = 'Payroll';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?string $navigationParentItem = 'Reports';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Remittance Reports';
 

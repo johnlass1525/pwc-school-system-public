@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\ChartAccount;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Enums\PayBasis;
+use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\EdtrSetting;
 use App\Modules\HR\Models\Employee;
@@ -14,6 +15,7 @@ use App\Modules\HR\Services\AttendanceService;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
+use App\Modules\Payroll\Filament\Pages\PayrollRunReports;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
@@ -133,6 +135,33 @@ class PayrollTest extends HrTestCase
         $this->assertTrue($entry->refresh()->isReversed());
     }
 
+    public function test_reports_are_grouped_under_a_reports_dropdown(): void
+    {
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $run = app(PayrollService::class)->generate(2026, 12, 1);
+
+        // Payroll > Reports lists every payroll report.
+        $response = $this->get(PayrollRunResource::getUrl())->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $items = (new \DOMXPath($document))->query('//li[@data-group-label="Payroll"]/ul/li[@data-sidebar-section="payroll-reports"]/details/ul/li/*');
+        $this->assertSame(['Payroll Register and Payslips', 'Remittance Reports', 'Pay History', 'Loan Balances'],
+            collect(iterator_to_array($items))->map(fn ($item) => trim($item->textContent))->all());
+
+        // Payroll Register and Payslips: the newest run is chosen; the bank file waits until it is posted.
+        $this->get(PayrollRunReports::getUrl())->assertOk()->assertSee('December 2026, 1st cut-off (Dec 1-15) · Draft');
+        Livewire::test(PayrollRunReports::class)->assertSet('data.run_id', $run->id)
+            ->assertSee([route('payroll-documents.register', $run), route('payroll-documents.payslips', $run)])
+            ->assertDontSee(route('payroll-documents.bank-file', $run))->assertSee('the bank file is available once the payroll is posted');
+        app(PayrollService::class)->post($run, $this->userWithRole('accountant'));
+        Livewire::test(PayrollRunReports::class)->assertSee('Bank file (Excel)')
+            ->assertSee(route('payroll-documents.bank-file', [$run, 'format' => 'csv']))->assertDontSee('available once the payroll is posted');
+        $this->get(route('payroll-documents.register', $run))->assertOk();
+
+        $this->actingAs($this->userWithRole('teacher'));
+        $this->get(PayrollRunReports::getUrl())->assertForbidden();
+    }
+
     public function test_screens_printouts_and_access(): void
     {
         $this->actingAs($this->userWithRole('payroll_officer'));
@@ -202,11 +231,14 @@ class PayrollTest extends HrTestCase
         $this->assertSame([], $ana->details['absences']);
         $this->assertSame('employee', $ana->details['dtr_deductions_waived']);
         $this->assertSame(30, $ana->details['dtr']['late']); // the DTR is still shown
+        $register = fn () => Livewire::test(LinesRelationManager::class, ['ownerRecord' => $first->refresh(), 'pageClass' => ViewPayrollRun::class]);
+        $register()->assertSee('30 min late, 1 day leave without pay not deducted: DTR deductions are off for this employee (HR &gt; Employees)', false);
 
         // Back to deducted: the recompute takes it off again.
         $this->ana->update(['no_dtr_deductions' => false]);
         $service->recompute($first);
         $this->assertEquals(1221.27, (float) $first->lines()->where('employee_id', $this->ana->id)->value('absence_deduction'));
+        $register()->assertDontSee('not deducted');
 
         // Per run: turned off on Recompute (and on New payroll), nobody in the cut-off is deducted.
         Livewire::test(ViewPayrollRun::class, ['record' => $first->getRouteKey()])
@@ -215,6 +247,7 @@ class PayrollTest extends HrTestCase
         $this->assertFalse($first->dtr_deductions);
         $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
         $this->assertEquals([0, 'run'], [(float) $ana->absence_deduction, $ana->details['dtr_deductions_waived']]);
+        $register()->assertSee('30 min late, 1 day leave without pay not deducted: DTR deductions are off for this payroll (Recompute)');
         $this->get(PayrollRunResource::getUrl('view', ['record' => $first]))->assertOk()->assertSee('No DTR deductions in this cut-off.');
         $this->assertTrue(Audit::query()->where('auditable_type', $first->getMorphClass())->where('auditable_id', $first->id)
             ->where('event', 'updated')->get()->contains(fn (Audit $a) => array_key_exists('dtr_deductions', $a->new_values)));
@@ -236,6 +269,22 @@ class PayrollTest extends HrTestCase
             ->assertHasActionErrors(['work_date']);
         Overtime::query()->create(['employee_id' => $this->ana->id, 'work_date' => '2026-12-10', 'hours' => 1, 'reason' => 'School program']);
         $this->assertSame($officer->id, Overtime::query()->whereDate('work_date', '2026-12-03')->value('created_by'));
+
+        // The form says whether the chosen employee is paid overtime; when not, it links to their edit page in HR > Employees
+        // for those who may change employees (else it says to ask HR).
+        $this->assertStringContainsString('Ask HR to turn on Overtime pay (payroll) in HR &gt; Employees &gt; Santos, Ana &gt; Edit',
+            (string) OvertimeResource::overtimePayHelp($this->ana->id));
+        $this->actingAs(tap($this->userWithRole('payroll_officer'))->assignRole('hr_officer'));
+        $help = (string) OvertimeResource::overtimePayHelp($this->ana->id);
+        $this->assertStringContainsString('Overtime pay is off for this employee, so this overtime is not paid.', $help);
+        $this->assertStringContainsString('href="'.e(EmployeeResource::getUrl('edit', ['record' => $this->ana])).'"', $help);
+        $this->assertStringContainsString('href="'.e(EmployeeResource::getUrl('index')).'"', (string) OvertimeResource::overtimePayHelp(null));
+        $entry = Overtime::query()->whereDate('work_date', '2026-12-03')->sole();
+        Livewire::test(ManageOvertimes::class)->mountAction(TestAction::make('edit')->table($entry))
+            ->assertMountedActionModalSee('Turn on overtime pay in HR > Employees');
+        $this->ana->update(['overtime_pay' => true]);
+        $this->assertStringContainsString('Overtime pay is on for this employee', (string) OvertimeResource::overtimePayHelp($this->ana->id));
+        $this->ana->update(['overtime_pay' => false]);
 
         // Off for the employee (the default): not paid, but noted on the line.
         $first = $service->generate(2026, 12, 1);

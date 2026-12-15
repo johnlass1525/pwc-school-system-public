@@ -65,7 +65,8 @@ class LinesRelationManager extends RelationManager
                         return $query;
                     })
                     ->description(fn (PayrollLine $l) => new HtmlString(e(ucfirst($l->pay_basis).' ₱'.number_format((float) $l->rate, 2))
-                        .(($note = self::unpaidOvertimeNote($l)) ? '<br><span style="color: var(--warning-600)">'.e($note).'</span>' : ''))),
+                        .collect([self::waivedDtrNote($l), self::unpaidOvertimeNote($l)])->filter()
+                            ->map(fn (string $note) => '<br><span style="color: var(--warning-600)">'.e($note).'</span>')->implode(''))),
                 $money('basic', 'Basic')->visible(true)->label(fn () => $this->run()->isThirteenthMonth() ? '13th month pay' : 'Basic')
                     ->description(fn (PayrollLine $l) => $this->run()->isThirteenthMonth()
                         ? '1/12 of ₱'.number_format((float) ($l->details['thirteenth_month']['basic_earned'] ?? 0), 2)
@@ -108,6 +109,26 @@ class LinesRelationManager extends RelationManager
             ])
             ->emptyStateHeading('No employees')
             ->emptyStateDescription('No employee has a contract in force in this period.');
+    }
+
+    /** What late, undertime, AWOL or leave without pay was not deducted, and why, if DTR deductions were left out. */
+    public static function waivedDtrNote(PayrollLine $line): ?string
+    {
+        $reason = match ($line->details['dtr_deductions_waived'] ?? null) {
+            'employee' => 'DTR deductions are off for this employee (HR > Employees)',
+            'run' => 'DTR deductions are off for this payroll (Recompute)',
+            default => null,
+        };
+        $dtr = $line->details['dtr'] ?? [];
+        $leave = (float) ($line->details['unpaid_leave_days'] ?? 0);
+        $parts = collect([
+            (int) ($dtr['late'] ?? 0) > 0 ? ((int) $dtr['late']).' min late' : null,
+            (int) ($dtr['undertime'] ?? 0) > 0 ? ((int) $dtr['undertime']).' min undertime' : null,
+            (int) ($dtr['awol'] ?? 0) > 0 ? ((int) $dtr['awol']).' min AWOL' : null,
+            $leave > 0 ? rtrim(rtrim(number_format($leave, 2), '0'), '.').' day'.($leave == 1 ? '' : 's').' leave without pay' : null,
+        ])->filter();
+
+        return $reason && $parts->isNotEmpty() ? $parts->implode(', ')." not deducted: {$reason}" : null;
     }
 
     /** Why an employee's approved overtime in the period was not paid, if it was not. */

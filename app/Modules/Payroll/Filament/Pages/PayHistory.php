@@ -7,6 +7,7 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\PayHistoryService;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -25,11 +26,15 @@ use UnitEnum;
 /** Payroll > Pay History: breakdown of earnings and deductions over a range of months, by employee or by item. */
 class PayHistory extends Page
 {
+    use InSidebarSection;
+
     public const VIEWS = ['employee' => 'By employee', 'item' => 'By item'];
 
     protected static string|UnitEnum|null $navigationGroup = 'Payroll';
 
-    protected static ?int $navigationSort = 31;
+    protected static ?string $navigationParentItem = 'Reports';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Pay History';
 

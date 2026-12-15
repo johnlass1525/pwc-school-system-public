@@ -61,6 +61,7 @@ use App\Modules\Payroll\Filament\Pages\AssetInventory;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
+use App\Modules\Payroll\Filament\Pages\PayrollRunReports;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
@@ -345,9 +346,10 @@ final class PageAccess
         'payroll.runs' => ['Payroll Runs (register, payslips, post)', 'Payroll', PayrollRunResource::class, ['payroll.view']],
         'payroll.pay_items' => ['Pay Items (allowances, deductions)', 'Payroll', PayItemResource::class, ['payroll.view']],
         'payroll.overtime' => ['Overtime (approved overtime)', 'Payroll', OvertimeResource::class, ['payroll.view']],
-        'payroll.remittances' => ['Remittance Reports', 'Payroll', RemittanceReports::class, ['payroll.view']],
-        'payroll.loans' => ['Loan Balances (loans and their history)', 'Payroll', LoanBalances::class, ['payroll.view']],
-        'payroll.pay_history' => ['Pay History (earnings and deductions breakdown)', 'Payroll', PayHistory::class, ['payroll.view']],
+        'payroll.run_reports' => ['Payroll Register and Payslips (print a run\'s register, payslips, bank file)', 'Payroll - Reports', PayrollRunReports::class, ['payroll.view']],
+        'payroll.remittances' => ['Remittance Reports', 'Payroll - Reports', RemittanceReports::class, ['payroll.view']],
+        'payroll.loans' => ['Loan Balances (loans and their history)', 'Payroll - Reports', LoanBalances::class, ['payroll.view']],
+        'payroll.pay_history' => ['Pay History (earnings and deductions breakdown)', 'Payroll - Reports', PayHistory::class, ['payroll.view']],
         'payroll.my_payslips' => ['My Payslips (own payslips)', 'Payroll', MyPayslips::class, ['payroll.own_payslips']],
         'payroll.setup' => ['Payroll Setup (SSS, PhilHealth, Pag-IBIG, tax tables)', 'Payroll', PayrollSetup::class, ['payroll.view']],
 

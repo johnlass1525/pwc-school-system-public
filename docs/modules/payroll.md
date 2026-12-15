@@ -112,13 +112,17 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   Dr Employee Benefits (5020, `thirteenth_month_expense`) instead of Salaries and Wages; the rest as regular payroll.
 
 ## Screens (sidebar group Payroll)
+- **Reports** (dropdown, added 2026-12-15): **Payroll Register and Payslips** (pick any run, newest first: print its
+  register or payslips; bank file Excel / CSV once posted), **Remittance Reports**, **Pay History**, **Loan Balances**.
+  Page access: payroll.run_reports (granted with the other report pages to payroll officer, accountant, school head).
 - **Payroll Runs**: list of runs (filter by type); **New payroll** (month, year, cut-off) computes every employee;
   **13th month pay** (year, pay date) computes the year's 13th month (register shows 1/12 of the basic earned and
   the projected part; payslip shows payroll and projected cut-offs). A run shows the
   register (each employee's basic, deductions, gross, contributions, tax, net; a column with no amount for anyone in
   the run is left out, e.g. SSS / PhilHealth / Pag-IBIG on the 1st cut-off, PERAA on the 2nd; basic, gross and net
-  always show; the printed register too; under an employee whose approved overtime was not paid, a note says why: the
-  employee's or the run's overtime pay is off) with **Adjust** (one-off items) and
+  always show; the printed register too; under an employee whose approved overtime was not paid, or whose late, undertime,
+  AWOL or leave without pay was not deducted, a note says what and why: the employee's or the run's overtime pay /
+  DTR deductions are off) with **Adjust** (one-off items) and
   **Payslip** per employee; **Recompute**, **Post**, **Reopen** (each reloads the page), **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Payslip** (layout from the school's sample payslip.pdf, 2026-12-15; `PayslipLayout`): school name, payroll period
@@ -149,7 +153,9 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
     **Cancel a payment**: any outside-payroll payment; a through-payroll one while its cut-off is not posted.
   - The balance (Pay Items, Loan Balances) is the loan less posted deductions and payments outside payroll.
 - **Overtime**: approved overtime per employee and date (hours, reason); the employee list marks those with overtime
-  pay off. Edit / delete until a posted payroll covers the date.
+  pay off. Under the employee field (add and edit), whether the chosen employee is paid overtime; when not, a link
+  to the employee's edit page in HR > Employees (Government IDs and bank: Overtime pay (payroll)) for users who may
+  edit employees, else "ask HR". Edit / delete until a posted payroll covers the date.
 - **Bank file** (on a posted run, added 2026-12-14; user chose a generic layout, no specific bank): Excel (sheet
   "Payroll credits": No., Account no., Employee no., Last / First / Middle name, Amount, no total row; sheet
   "Summary": payroll, credit date = pay date, count, total, and employees not in the file) or CSV (credits only, for

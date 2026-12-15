@@ -42,12 +42,24 @@ final class SidebarSection
         'Change of Subjects' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedArrowsRightLeft, 'sort' => 80],
         'Statistics' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedChartBar, 'sort' => 85],
         'Reports' => ['group' => 'Enrollment', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 90],
+        'Payroll Reports' => ['group' => 'Payroll', 'icon' => Heroicon::OutlinedDocumentChartBar, 'sort' => 30, 'label' => 'Reports'],
         'User Management' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedUserGroup, 'sort' => 10],
         'Set Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedCog6Tooth, 'sort' => 20],
         'Override Parameters' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'sort' => 30],
         'Application Fix' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedWrenchScrewdriver, 'sort' => 40],
         'System Tracking' => ['group' => SystemAdministrationMenu::GROUP, 'icon' => Heroicon::OutlinedClipboardDocumentList, 'sort' => 50],
     ];
+
+    /**
+     * The dropdown a page names in $navigationParentItem: by the label shown in its menu (e.g. Payroll's "Reports",
+     * kept as "Payroll Reports" here so it does not clash with Enrollment's), else by key.
+     */
+    public static function forPage(string $parentItem, string|\UnitEnum|null $group): NavigationItem
+    {
+        $key = collect(self::SECTIONS)->search(fn (array $section, string $key) => $section['group'] === $group && ($section['label'] ?? $key) === $parentItem);
+
+        return self::parent(is_string($key) ? $key : $parentItem);
+    }
 
     /** The dropdown's own menu item; its pages are added under it by Filament (one copy is kept, the rest dropped). */
     public static function parent(string $label): NavigationItem

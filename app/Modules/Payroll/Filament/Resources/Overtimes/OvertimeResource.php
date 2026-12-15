@@ -3,6 +3,7 @@
 namespace App\Modules\Payroll\Filament\Resources\Overtimes;
 
 use App\Modules\Accounts\Support\ChecksPageAccess;
+use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\Overtime;
 use Closure;
@@ -24,6 +25,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\HtmlString;
 use UnitEnum;
 
 /**
@@ -93,7 +95,7 @@ class OvertimeResource extends Resource
             Select::make('employee_id')->label('Employee')->required()->searchable()->columnSpanFull()
                 ->options(fn () => Employee::query()->orderBy('last_name')->orderBy('first_name')->get()
                     ->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->employee_no} · {$e->full_name}".($e->overtime_pay ? '' : ' (overtime pay off)')])->all())
-                ->helperText('Only employees with overtime pay turned on in HR > Employees are paid.'),
+                ->live()->helperText(fn (Get $get) => self::overtimePayHelp($get('employee_id'))),
             DatePicker::make('work_date')->label('Date')->required()
                 ->rules([
                     fn (?Model $record): Closure => function (string $attribute, $value, Closure $fail): void {
@@ -112,6 +114,34 @@ class OvertimeResource extends Resource
             TextInput::make('hours')->required()->numeric()->minValue(0.25)->maxValue(24)->step(0.25)->suffix('h'),
             TextInput::make('reason')->required()->maxLength(255)->placeholder('Enrollment week, school program'),
         ]);
+    }
+
+    /**
+     * Under the employee field: whether the chosen employee is paid overtime, with a link to the employee's edit page
+     * in HR > Employees (where Overtime pay (payroll) is turned on) when they are not.
+     */
+    public static function overtimePayHelp(mixed $employeeId): HtmlString
+    {
+        $employee = filled($employeeId) ? Employee::query()->find($employeeId) : null;
+        if (! $employee) {
+            $link = EmployeeResource::canViewAny() ? self::link(EmployeeResource::getUrl('index'), 'HR > Employees') : 'HR > Employees';
+
+            return new HtmlString('Only employees with overtime pay turned on in '.($link === 'HR > Employees' ? e($link) : $link).' are paid.');
+        }
+        if ($employee->overtime_pay) {
+            return new HtmlString('Overtime pay is on for this employee: this overtime is paid in the payroll covering the date.');
+        }
+        $where = e("HR > Employees > {$employee->full_name} > Edit, Government IDs and bank");
+        $turnOn = EmployeeResource::canEdit($employee)
+            ? self::link(EmployeeResource::getUrl('edit', ['record' => $employee]), 'Turn on overtime pay in HR > Employees')." ({$where})."
+            : "Ask HR to turn on Overtime pay (payroll) in {$where}.";
+
+        return new HtmlString('<span style="color: var(--warning-600)">Overtime pay is off for this employee, so this overtime is not paid.</span> '.$turnOn);
+    }
+
+    private static function link(string $url, string $label): string
+    {
+        return '<a href="'.e($url).'" class="fi-link" style="color: var(--primary-600); text-decoration: underline;">'.e($label).'</a>';
     }
 
     public static function table(Table $table): Table

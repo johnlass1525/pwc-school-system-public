@@ -10,6 +10,6 @@ trait InSidebarSection
 {
     public static function getNavigationItems(): array
     {
-        return [SidebarSection::parent(static::getNavigationParentItem()), ...parent::getNavigationItems()];
+        return [SidebarSection::forPage(static::getNavigationParentItem(), static::getNavigationGroup()), ...parent::getNavigationItems()];
     }
 }

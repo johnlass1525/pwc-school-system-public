@@ -6,6 +6,7 @@ use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Services\LoanReportService;
+use App\Support\Filament\InSidebarSection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -22,9 +23,13 @@ use UnitEnum;
 /** Payroll > Loan Balances: every loan of the personnel with its balance and the history of its deductions. */
 class LoanBalances extends Page
 {
+    use InSidebarSection;
+
     protected static string|UnitEnum|null $navigationGroup = 'Payroll';
 
-    protected static ?int $navigationSort = 32;
+    protected static ?string $navigationParentItem = 'Reports';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Loan Balances';
 
