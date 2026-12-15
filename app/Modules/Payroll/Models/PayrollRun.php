@@ -22,15 +22,15 @@ class PayrollRun extends Model implements AuditableContract
 
     public const TYPES = ['regular' => 'Regular', 'thirteenth_month' => '13th month pay'];
 
-    protected $attributes = ['type' => 'regular', 'dtr_deductions' => true];
+    protected $attributes = ['type' => 'regular', 'dtr_deductions' => true, 'overtime_pay' => true];
 
-    protected $fillable = ['type', 'period_year', 'period_month', 'cutoff', 'dtr_deductions', 'period_from', 'period_to', 'pay_date', 'status', 'remarks',
+    protected $fillable = ['type', 'period_year', 'period_month', 'cutoff', 'dtr_deductions', 'overtime_pay', 'period_from', 'period_to', 'pay_date', 'status', 'remarks',
         'generated_by', 'posted_at', 'posted_by', 'journal_entry_id'];
 
     protected function casts(): array
     {
         return [
-            'period_year' => 'integer', 'period_month' => 'integer', 'cutoff' => 'integer', 'dtr_deductions' => 'boolean',
+            'period_year' => 'integer', 'period_month' => 'integer', 'cutoff' => 'integer', 'dtr_deductions' => 'boolean', 'overtime_pay' => 'boolean',
             'period_from' => 'date', 'period_to' => 'date', 'pay_date' => 'date', 'posted_at' => 'datetime',
         ];
     }

@@ -53,6 +53,7 @@ class PayrollSetup extends Page
         'philhealth' => ['rate'],
         'pagibig' => ['ee_rate', 'ee_rate_low', 'er_rate'],
         'peraa' => ['er_rate', 'ee_rate'],
+        'general' => ['overtime_rate'],
     ];
 
     /** @var array<string, mixed> */
@@ -144,6 +145,8 @@ class PayrollSetup extends Page
                         TextInput::make('working_days_per_year')->label('Working days per year')->numeric()->required()->helperText('Daily rate = monthly x 12 / this.'),
                         TextInput::make('hours_per_day')->label('Hours per day')->numeric()->required(),
                         $money('thirteenth_month_exempt', 'Tax-exempt 13th month pay and benefits (a year)'),
+                        TextInput::make('overtime_rate')->label('Overtime rate (of the hourly rate)')->numeric()->required()->suffix('%')
+                            ->minValue(100)->maxValue(500)->helperText('Overtime pay = hours x hourly rate x this.'),
                     ]),
                 ], 'How payroll applies the tables.'),
             ]),

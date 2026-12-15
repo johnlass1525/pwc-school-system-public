@@ -12,6 +12,7 @@ use App\Modules\HR\Models\EmploymentContract;
 use App\Modules\HR\Models\LeaveRequest;
 use App\Modules\HR\Services\DtrReportService;
 use App\Modules\HR\Services\LeaveService;
+use App\Modules\Payroll\Models\Overtime;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -48,7 +49,7 @@ class PayrollService
     }
 
     /** @throws ValidationException */
-    public function generate(int $year, int $month, int $cutoff, ?User $by = null, bool $dtrDeductions = true): PayrollRun
+    public function generate(int $year, int $month, int $cutoff, ?User $by = null, bool $dtrDeductions = true, bool $overtimePay = true): PayrollRun
     {
         if (! in_array($cutoff, [1, 2], true) || $month < 1 || $month > 12) {
             throw ValidationException::withMessages(['cutoff' => 'Choose the month and the 1st or 2nd cut-off.']);
@@ -58,9 +59,9 @@ class PayrollService
         }
         $period = self::period($year, $month, $cutoff);
 
-        return DB::transaction(function () use ($year, $month, $cutoff, $period, $by, $dtrDeductions) {
+        return DB::transaction(function () use ($year, $month, $cutoff, $period, $by, $dtrDeductions, $overtimePay) {
             $run = PayrollRun::query()->create([
-                'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff, 'dtr_deductions' => $dtrDeductions,
+                'period_year' => $year, 'period_month' => $month, 'cutoff' => $cutoff, 'dtr_deductions' => $dtrDeductions, 'overtime_pay' => $overtimePay,
                 'period_from' => $period['from'], 'period_to' => $period['to'], 'pay_date' => $period['pay_date'],
                 'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
             ]);
@@ -99,12 +100,16 @@ class PayrollService
     }
 
     /** Computes every employee of a draft run again (DTR, leave, contracts and pay items may have changed); adjustments are kept. */
-    public function recompute(PayrollRun $run, ?bool $dtrDeductions = null): PayrollRun
+    public function recompute(PayrollRun $run, ?bool $dtrDeductions = null, ?bool $overtimePay = null): PayrollRun
     {
         $this->assertDraft($run);
-        DB::transaction(function () use ($run, $dtrDeductions) {
-            if ($dtrDeductions !== null && ! $run->isThirteenthMonth() && $run->dtr_deductions !== $dtrDeductions) {
-                $run->update(['dtr_deductions' => $dtrDeductions]);
+        DB::transaction(function () use ($run, $dtrDeductions, $overtimePay) {
+            $options = array_filter(['dtr_deductions' => $dtrDeductions, 'overtime_pay' => $overtimePay], fn ($v) => $v !== null);
+            if ($options && ! $run->isThirteenthMonth()) {
+                $run->fill($options);
+                if ($run->isDirty()) {
+                    $run->save();
+                }
             }
             $this->compute($run);
         });
@@ -236,11 +241,14 @@ class PayrollService
             ->where('status', LeaveStatus::Approved->value)
             ->whereDate('starts_on', '<=', $to)->whereDate('ends_on', '>=', $from)
             ->get()->groupBy('employee_id');
+        $overtime = Overtime::query()->whereIn('employee_id', $employees->modelKeys())
+            ->whereDate('work_date', '>=', $from)->whereDate('work_date', '<=', $to)->get()->groupBy('employee_id');
         $existing = $run->lines()->get()->keyBy('employee_id');
 
         foreach ($employees as $employee) {
             $values = $this->line($run, $employee, $contracts[$employee->id], $dtr[$employee->id]['totals'] ?? [],
-                $items->get($employee->id, collect()), $leave->get($employee->id, collect()), $existing->get($employee->id)?->adjustments ?? []);
+                $items->get($employee->id, collect()), $leave->get($employee->id, collect()), $existing->get($employee->id)?->adjustments ?? [],
+                (float) $overtime->get($employee->id, collect())->sum('hours'));
             PayrollLine::query()->updateOrCreate(['payroll_run_id' => $run->id, 'employee_id' => $employee->id], $values);
         }
         if (! $onlyEmployeeId) {
@@ -253,9 +261,10 @@ class PayrollService
      * @param  Collection<int, PayItem>  $items
      * @param  Collection<int, LeaveRequest>  $leave
      * @param  list<array<string, mixed>>  $adjustments
+     * @param  float  $overtimeHours  approved overtime in the period
      * @return array<string, mixed>
      */
-    private function line(PayrollRun $run, Employee $employee, EmploymentContract $contract, array $dtr, Collection $items, Collection $leave, array $adjustments): array
+    private function line(PayrollRun $run, Employee $employee, EmploymentContract $contract, array $dtr, Collection $items, Collection $leave, array $adjustments, float $overtimeHours = 0): array
     {
         $from = $run->period_from->copy();
         $to = $run->period_to->copy();
@@ -303,6 +312,14 @@ class PayrollService
 
         $earnings = collect($items->where('kind', 'earning')->map(fn (PayItem $i) => ['name' => $i->name, 'amount' => (float) $i->amount, 'taxable' => $i->taxable])->values())
             ->merge(collect($adjustments)->where('kind', 'earning')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount'], 'taxable' => (bool) ($i['taxable'] ?? true)]));
+        // Approved overtime (Payroll > Overtime): hours x hourly rate x the overtime rate, taxable; only when the run pays
+        // overtime and the employee has overtime pay on.
+        $overtimeRate = (float) ($general['overtime_rate'] ?? config('payroll.overtime_rate', 1.25));
+        $overtimeUnpaid = $overtimeHours <= 0 ? null : (! $run->overtime_pay ? 'run' : (! $employee->overtime_pay ? 'employee' : null));
+        if ($overtimeHours > 0 && ! $overtimeUnpaid) {
+            $earnings->push(['name' => 'Overtime ('.rtrim(rtrim(number_format($overtimeHours, 2), '0'), '.').' h x '.round($overtimeRate * 100, 2).'%)',
+                'amount' => round($overtimeHours * $dailyRate / $hoursPerDay * $overtimeRate, 2), 'taxable' => true]);
+        }
         $otherDeductions = collect($items->where('kind', 'deduction')->map(fn (PayItem $i) => ['name' => $i->name, 'amount' => (float) $i->amount])->values())
             ->merge(collect($adjustments)->where('kind', 'deduction')->map(fn ($i) => ['name' => $i['name'], 'amount' => (float) $i['amount']]));
         $gross = round($basic - $absence + $earnings->sum('amount'), 2);
@@ -353,6 +370,7 @@ class PayrollService
                 'paid_leave_days' => $paidLeave,
                 'unpaid_leave_days' => $unpaidLeave,
                 'dtr_deductions_waived' => $dtrWaived,
+                'overtime' => ['hours' => $overtimeHours, 'rate' => $overtimeRate, 'unpaid' => $overtimeUnpaid],
                 'absences' => $deductions->map(fn ($v, $k) => ['name' => $k, 'amount' => $v])->values()->all(),
                 'earnings' => $earnings->values()->all(),
                 'deductions' => $otherDeductions->values()->all(),

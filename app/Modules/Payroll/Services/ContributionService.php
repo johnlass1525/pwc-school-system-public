@@ -75,10 +75,11 @@ class ContributionService
         return ['base' => (float) $base, 'ee' => round($base * $eeRate, 2), 'er' => round($base * $c['er_rate'], 2)];
     }
 
-    /** @return array{contributions_on: string, contributions_min_compensation: float, working_days_per_year?: float, hours_per_day?: float, thirteenth_month_exempt: float} */
+    /** @return array{contributions_on: string, contributions_min_compensation: float, working_days_per_year?: float, hours_per_day?: float, thirteenth_month_exempt: float, overtime_rate: float} */
     public function general(): array
     {
-        return $this->rates('general') + ['thirteenth_month_exempt' => (float) config('payroll.thirteenth_month_exempt', 90000)];
+        return $this->rates('general') + ['thirteenth_month_exempt' => (float) config('payroll.thirteenth_month_exempt', 90000),
+            'overtime_rate' => (float) config('payroll.overtime_rate', 1.25)];
     }
 
     /**

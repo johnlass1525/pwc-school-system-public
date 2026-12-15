@@ -37,7 +37,8 @@ class ViewPayrollRun extends ViewRecord
             ? 'Posted '.$run->posted_at?->format('M j, Y g:i A').' by '.($run->poster?->name ?? '-').($run->journalEntry ? " · {$run->journalEntry->entry_no}" : '')
             : 'Draft: recompute after DTR, leave or pay item changes; post when it is final.'.($run->remarks ? " ({$run->remarks})" : '');
 
-        return $status.(! $run->isThirteenthMonth() && ! $run->dtr_deductions ? ' No DTR deductions in this cut-off.' : '');
+        return $status.(! $run->isThirteenthMonth() && ! $run->dtr_deductions ? ' No DTR deductions in this cut-off.' : '')
+            .(! $run->isThirteenthMonth() && ! $run->overtime_pay ? ' No overtime pay in this cut-off.' : '');
     }
 
     private function run(): PayrollRun
@@ -64,10 +65,12 @@ class ViewPayrollRun extends ViewRecord
                 ->schema(fn () => $this->run()->isThirteenthMonth() ? [] : [
                     Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')
                         ->default(fn () => $this->run()->dtr_deductions),
+                    Toggle::make('overtime_pay')->label('Pay overtime')->default(fn () => $this->run()->overtime_pay),
                 ])
                 ->action(function (array $data) use ($fail) {
                     try {
-                        app(PayrollService::class)->recompute($this->run(), isset($data['dtr_deductions']) ? (bool) $data['dtr_deductions'] : null);
+                        app(PayrollService::class)->recompute($this->run(), isset($data['dtr_deductions']) ? (bool) $data['dtr_deductions'] : null,
+                            isset($data['overtime_pay']) ? (bool) $data['overtime_pay'] : null);
                         Notification::make()->success()->title('Payroll recomputed')->send();
                     } catch (ValidationException $e) {
                         $fail($e);

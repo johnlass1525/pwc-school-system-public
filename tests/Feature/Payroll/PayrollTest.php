@@ -12,11 +12,14 @@ use App\Modules\HR\Services\AttendanceService;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
+use App\Modules\Payroll\Filament\Resources\Overtimes\Pages\ManageOvertimes;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages\ViewPayrollRun;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\RelationManagers\LinesRelationManager;
+use App\Modules\Payroll\Models\Overtime;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayrollLine;
 use App\Modules\Payroll\Models\PayrollRate;
@@ -182,6 +185,58 @@ class PayrollTest extends HrTestCase
 
         Livewire::test(ListPayrollRuns::class)->callAction('generate', ['month' => 12, 'year' => 2026, 'cutoff' => 2, 'dtr_deductions' => false]);
         $this->assertFalse(PayrollRun::query()->where(['period_month' => 12, 'cutoff' => 2])->sole()->dtr_deductions);
+    }
+
+    public function test_overtime_pay_is_an_option_per_employee_and_per_run(): void
+    {
+        $this->actingAs($officer = $this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+
+        // Approved overtime is entered on Payroll > Overtime; one entry per employee and date.
+        $this->get(OvertimeResource::getUrl())->assertOk();
+        Livewire::test(ManageOvertimes::class)->callAction('create', ['employee_id' => $this->ana->id, 'work_date' => '2026-12-03', 'hours' => 2, 'reason' => 'Enrollment week'])
+            ->assertHasNoActionErrors();
+        Livewire::test(ManageOvertimes::class)->callAction('create', ['employee_id' => $this->ana->id, 'work_date' => '2026-12-03', 'hours' => 1, 'reason' => 'Again'])
+            ->assertHasActionErrors(['work_date']);
+        Overtime::query()->create(['employee_id' => $this->ana->id, 'work_date' => '2026-12-10', 'hours' => 1, 'reason' => 'School program']);
+        $this->assertSame($officer->id, Overtime::query()->whereDate('work_date', '2026-12-03')->value('created_by'));
+
+        // Off for the employee (the default): not paid, but noted on the line.
+        $first = $service->generate(2026, 12, 1);
+        $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals(1000, (float) $ana->earnings);
+        $this->assertSame(['hours' => 3, 'rate' => 1.25, 'unpaid' => 'employee'], $ana->details['overtime']);
+
+        // On for the employee: 3 h x hourly rate (25,000 x 12 / 261 / 8) x 125%, taxable.
+        $this->ana->update(['overtime_pay' => true]);
+        $service->recompute($first);
+        $ana = $first->lines()->where('employee_id', $this->ana->id)->sole();
+        $this->assertEquals([1538.79, 12278.73 + 538.79], [(float) $ana->earnings, (float) $ana->gross]);
+        $this->assertEquals(['name' => 'Overtime (3 h x 125%)', 'amount' => 538.79, 'taxable' => true], collect($ana->details['earnings'])->last());
+        $this->assertEquals(0, (float) $first->lines()->where('employee_id', $this->ben->id)->value('earnings')); // no overtime entered
+
+        // Off for the run (Recompute toggle): nobody is paid overtime in that cut-off.
+        Livewire::test(ViewPayrollRun::class, ['record' => $first->getRouteKey()])
+            ->callAction('recompute', ['dtr_deductions' => true, 'overtime_pay' => false])->assertNotified('Payroll recomputed');
+        $this->assertFalse($first->refresh()->overtime_pay);
+        $this->assertSame('run', $first->lines()->where('employee_id', $this->ana->id)->sole()->details['overtime']['unpaid']);
+        $this->get(PayrollRunResource::getUrl('view', ['record' => $first]))->assertSee('No overtime pay in this cut-off.');
+
+        // The rate is in Payroll Setup (General); 150% from January.
+        Livewire::test(PayrollSetup::class)->set('data.general.overtime_rate', 150)->set('data.general.effective_from', '2027-01-01')
+            ->call('saveKind', 'general')->assertNotified('General rates saved');
+        Overtime::query()->create(['employee_id' => $this->ana->id, 'work_date' => '2027-01-05', 'hours' => 2, 'reason' => 'Inventory']);
+        $january = app(PayrollService::class)->generate(2027, 1, 1);
+        $this->assertSame(1.5, $january->lines()->where('employee_id', $this->ana->id)->sole()->details['overtime']['rate']);
+
+        // Posted: the cut-off's overtime is locked.
+        $service->recompute($first, overtimePay: true);
+        $service->post($first, $this->userWithRole('accountant'));
+        $entry = Overtime::query()->whereDate('work_date', '2026-12-03')->sole();
+        $this->assertTrue($entry->locked());
+        $this->assertFalse(OvertimeResource::canEdit($entry));
+        Livewire::test(ManageOvertimes::class)->callAction('create', ['employee_id' => $this->ben->id, 'work_date' => '2026-12-04', 'hours' => 1, 'reason' => 'Late add'])
+            ->assertHasActionErrors(['work_date']);
     }
 
     public function test_payroll_setup_rates_are_effective_dated(): void

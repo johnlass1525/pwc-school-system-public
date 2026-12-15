@@ -26,7 +26,7 @@ class ListPayrollRuns extends ListRecords
                 ->label('New payroll')
                 ->icon(Heroicon::OutlinedPlus)
                 ->visible(fn () => PayrollRunResource::canManage())
-                ->modalDescription('Computes every employee with a contract in the period from their rate, the DTR (late, undertime, AWOL), approved leave and pay items. It stays a draft until posted.')
+                ->modalDescription('Computes every employee with a contract in the period from their rate, the DTR (late, undertime, AWOL), approved leave, overtime and pay items. It stays a draft until posted.')
                 ->schema([
                     Grid::make(3)->schema([
                         Select::make('month')->required()->default(now()->month)
@@ -37,10 +37,13 @@ class ListPayrollRuns extends ListRecords
                     ]),
                     Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')->default(true)
                         ->helperText('Turn off to give everyone in this cut-off their full basic pay. Employees set to "No DTR deductions" in HR are never deducted.'),
+                    Toggle::make('overtime_pay')->label('Pay overtime')->default(true)
+                        ->helperText('Pays the approved overtime in Payroll > Overtime, for employees with overtime pay on in HR.'),
                 ])
                 ->action(function (array $data, Action $action) {
                     try {
-                        $run = app(PayrollService::class)->generate((int) $data['year'], (int) $data['month'], (int) $data['cutoff'], auth()->user(), (bool) ($data['dtr_deductions'] ?? true));
+                        $run = app(PayrollService::class)->generate((int) $data['year'], (int) $data['month'], (int) $data['cutoff'], auth()->user(),
+                            (bool) ($data['dtr_deductions'] ?? true), (bool) ($data['overtime_pay'] ?? true));
                     } catch (ValidationException $e) {
                         Notification::make()->danger()->title('Not created')->body(collect($e->errors())->flatten()->first())->send();
                         $action->halt();

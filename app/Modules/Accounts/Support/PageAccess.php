@@ -56,6 +56,7 @@ use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
@@ -335,6 +336,7 @@ final class PageAccess
 
         'payroll.runs' => ['Payroll Runs (register, payslips, post)', 'Payroll', PayrollRunResource::class, ['payroll.view']],
         'payroll.pay_items' => ['Pay Items (allowances, deductions)', 'Payroll', PayItemResource::class, ['payroll.view']],
+        'payroll.overtime' => ['Overtime (approved overtime)', 'Payroll', OvertimeResource::class, ['payroll.view']],
         'payroll.remittances' => ['Remittance Reports', 'Payroll', RemittanceReports::class, ['payroll.view']],
         'payroll.my_payslips' => ['My Payslips (own payslips)', 'Payroll', MyPayslips::class, ['payroll.own_payslips']],
         'payroll.setup' => ['Payroll Setup (SSS, PhilHealth, Pag-IBIG, tax tables)', 'Payroll', PayrollSetup::class, ['payroll.view']],

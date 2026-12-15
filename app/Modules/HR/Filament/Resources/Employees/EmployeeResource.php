@@ -244,6 +244,8 @@ class EmployeeResource extends Resource
                     TextInput::make('bank_account_no')->label('Bank account no. (payroll)')->maxLength(30),
                     Toggle::make('no_dtr_deductions')->label('No DTR deductions (payroll)')->columnSpanFull()
                         ->helperText('Full basic pay every cut-off: no late, undertime, absence or leave-without-pay deductions.'),
+                    Toggle::make('overtime_pay')->label('Overtime pay (payroll)')->columnSpanFull()
+                        ->helperText('Pays the approved overtime entered in Payroll > Overtime.'),
                 ]),
 
             Section::make('Parents')
@@ -481,6 +483,8 @@ class EmployeeResource extends Resource
                         TextEntry::make('bank_account_no')->label('Bank account no.')->placeholder('-'),
                         TextEntry::make('dtr_deductions_setting')->label('DTR deductions (payroll)')
                             ->state(fn (Employee $record) => $record->no_dtr_deductions ? 'None: full basic pay' : 'Deducted'),
+                        TextEntry::make('overtime_pay_setting')->label('Overtime pay (payroll)')
+                            ->state(fn (Employee $record) => $record->overtime_pay ? 'Paid' : 'Off'),
                     ]),
                     Tab::make('Leave balances')->schema([
                         RepeatableEntry::make('leave_balances')

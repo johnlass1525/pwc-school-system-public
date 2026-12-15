@@ -8,9 +8,11 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **payroll_pay_items**: recurring allowances and deductions per employee: kind (earning / deduction), name, amount
   per cut-off `decimal(12,2)`, taxable (earnings), cut-off (both / 1st / 2nd), effective from / to, remarks. Audited,
   soft deletes. Loans and salary deductions are deductions here.
+- **payroll_overtimes** (added 2026-12-15): approved overtime: employee, date (one entry per employee and date),
+  hours `decimal(5,2)`, reason, entered by. Audited, soft deletes. Locked once a posted payroll covers the date.
 - **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
   Dec 31): period from / to, pay date, `dtr_deductions` (regular runs; off = no DTR deductions for anyone in the
-  cut-off), status (draft / posted), posted by / at, journal entry. Audited, soft deletes (drafts only).
+  cut-off), `overtime_pay` (regular runs; off = no overtime paid in the cut-off), status (draft / posted), posted by / at, journal entry. Audited, soft deletes (drafts only).
 - **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
@@ -34,7 +36,14 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   The DTR figures still show on the line; `details.dtr_deductions_waived` is `employee` or `run`. Daily-paid staff are
   still paid by days worked and hourly-paid by hours worked (no work, no pay); only late / undertime are left out.
   The 13th month follows (basic less a zero absence deduction).
-- Gross = basic - absence deduction + earnings (pay items and one-off adjustments).
+- **Overtime pay** (added 2026-12-15; user decisions: approved entries, not the DTR; one rate; only employees turned
+  on): the approved hours in Payroll > Overtime dated in the period x hourly rate (daily rate / hours per day) x the
+  overtime rate (Payroll Setup, General, 125%), a taxable earning "Overtime (N h x 125%)". Paid only when the employee
+  has overtime pay on (`employees.overtime_pay`, HR > Employees, off by default) and the run pays overtime (New
+  payroll / Recompute toggle "Pay overtime", on by default; the run's subheading says when off). Unpaid hours are
+  noted on the line (`details.overtime`: hours, rate, unpaid = `employee` / `run`). No rest-day or holiday premiums;
+  not part of the 13th month (basic only) or of contributions. The Edtr "Set Without Overtime" list isn't used.
+- Gross = basic - absence deduction + earnings (pay items, overtime and one-off adjustments).
 - **Government contributions** on the month's pay (monthly rate; daily / hourly: both cut-offs' basic pay), deducted
   on the 2nd cut-off (`payroll.contributions_on` = second; `split` = half on each). None when the month's pay is below
   the lowest SSS bracket (`payroll.contributions_min_compensation`, 4,750), e.g. a part-timer with a few hours:
@@ -62,7 +71,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   (`ContributionService::on()`), else `config/payroll.php`. Saving makes a new version from a date (replacing one
   starting that same day), so earlier payroll keeps its rates; a date covered by posted payroll is refused, and so
   is removing a version posted payroll used. General settings (contributions on, minimum pay for contributions,
-  working days per year, hours per day, tax-exempt 13th month pay) are versioned the same way.
+  working days per year, hours per day, tax-exempt 13th month pay, overtime rate) are versioned the same way; a
+  setting added later reads its `config/payroll.php` default on older versions.
 - **13th month pay** (PD 851; added 2026-12-14): a run per year, pay date chosen (default December 24, the legal
   deadline). Each employee with a contract in the year gets 1/12 of the basic salary earned in the calendar year:
   for each cut-off with regular payroll, basic less the absence deduction (late, undertime, AWOL, leave without pay);
@@ -82,6 +92,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   **Payslip** per employee; **Recompute**, **Post**, **Reopen**, **Delete** (draft), **Print register**, **Print
   payslips**.
 - **Pay Items**: recurring allowances and deductions per employee.
+- **Overtime**: approved overtime per employee and date (hours, reason); the employee list marks those with overtime
+  pay off. Edit / delete until a posted payroll covers the date.
 - **Bank file** (on a posted run, added 2026-12-14; user chose a generic layout, no specific bank): Excel (sheet
   "Payroll credits": No., Account no., Employee no., Last / First / Middle name, Amount, no total row; sheet
   "Summary": payroll, credit date = pay date, count, total, and employees not in the file) or CSV (credits only, for
@@ -103,8 +115,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   (current / upcoming, remarks, saved by; Remove) and a **Save new rates** form with effective date and remarks.
 
 ## Permissions
-`payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items),
+`payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items, overtime),
 `payroll.post` (post and reopen), `payroll.setup` (change Payroll Setup tables), `payroll.own_payslips` (My Payslips: own posted payslips; every staff
 role). Roles: payroll_officer view + manage
 + setup; accountant view + post + setup; school head view. Pages: payroll.runs, payroll.pay_items,
-payroll.remittances, payroll.setup, payroll.my_payslips (every staff role).
+payroll.overtime (payroll officer, accountant, school head), payroll.remittances, payroll.setup, payroll.my_payslips (every staff role).

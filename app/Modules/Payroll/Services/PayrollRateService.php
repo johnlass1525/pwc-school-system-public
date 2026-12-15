@@ -26,7 +26,8 @@ class PayrollRateService
         $date = Carbon::parse($date ?? today())->toDateString();
         $version = $this->versions($kind)->first(fn (PayrollRate $r) => $r->effective_from->toDateString() <= $date);
 
-        return $version?->settings ?? $this->fromConfig($kind);
+        // Settings added later (e.g. the overtime rate) fall back to the config default on older versions.
+        return $version ? $version->settings + $this->fromConfig($kind) : $this->fromConfig($kind);
     }
 
     /** @return Collection<int, PayrollRate> newest first */
@@ -135,6 +136,8 @@ class PayrollRateService
                 'working_days_per_year' => $amount('working_days_per_year', 'working days per year', 1),
                 'hours_per_day' => $amount('hours_per_day', 'hours per day', 1),
                 'thirteenth_month_exempt' => $amount('thirteenth_month_exempt', 'tax-exempt 13th month pay and benefits'),
+                'overtime_rate' => (($v = $num('overtime_rate')) === null || $v < 1 || $v > 5)
+                    ? ($errors['overtime_rate'] = 'The overtime rate must be between 100% and 500%.') : $v,
             ],
         };
         if ($kind === 'sss' && ! isset($errors['msc_max']) && $out['msc_max'] <= $out['msc_min']) {
@@ -185,7 +188,7 @@ class PayrollRateService
             'tax' => ['brackets' => array_map(fn (array $r) => ['over' => $r[0], 'base' => $r[1], 'rate' => $r[2]], $config['tax_semi_monthly'])],
             'general' => ['contributions_on' => $config['contributions_on'], 'contributions_min_compensation' => $config['contributions_min_compensation'] ?? 0,
                 'working_days_per_year' => $config['working_days_per_year'], 'hours_per_day' => $config['hours_per_day'],
-                'thirteenth_month_exempt' => $config['thirteenth_month_exempt']],
+                'thirteenth_month_exempt' => $config['thirteenth_month_exempt'], 'overtime_rate' => $config['overtime_rate'] ?? 1.25],
             default => $config[$kind],
         };
     }
