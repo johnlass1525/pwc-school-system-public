@@ -16,6 +16,9 @@
     }
     .dark .fi-sidebar-group-label { color: rgb(156 163 175); }
     .fi-sidebar-group-items { row-gap: 0.0625rem; }
+    :is([data-group-label="Asset & Inventory"], [data-group-label="Procurement"]) .fi-sidebar-item-btn > .fi-sidebar-item-grouped-border {
+        display: none;
+    }
     .fi-sidebar-item-btn { padding: 0.3125rem 0.5rem; column-gap: 0.625rem; border-radius: 0.375rem; }
     .fi-sidebar-item-label { font-size: 0.8125rem; line-height: 1.15rem; }
     .fi-sidebar-item-icon { width: 1.05rem; height: 1.05rem; }
