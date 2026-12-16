@@ -13,18 +13,20 @@ use Filament\Schemas\Components\Utilities\Get;
 
 class WarehouseRequestForm
 {
-    public static function fields(bool $staffIntake = false, bool $allowNewItems = false): array
+    public static function fields(bool $staffIntake = false, bool $allowNewItems = false, bool $onBehalf = false): array
     {
         return [
-            ...($staffIntake ? [
-                Select::make('employee_id')->label('Request for employee')->searchable()
+            ...($onBehalf ? [
+                Select::make('employee_id')->label('Employee')->required()->searchable()
+                    ->helperText('The request will appear in this employee’s My Supply Requests. Their department is used automatically.')
                     ->options(fn (): array => Employee::query()->active()->whereHas('department')
                         ->whereHas('user', fn ($users) => $users->where('is_active', true))
                         ->orderBy('last_name')->orderBy('first_name')->get()
                         ->mapWithKeys(fn (Employee $employee): array => [$employee->id => $employee->full_name.' · '.$employee->employee_no])->all()),
+            ] : []),
+            ...($staffIntake && ! $onBehalf ? [
                 Select::make('department_id')->label('Department')->searchable()
-                    ->options(fn (): array => Department::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->helperText('The selected employee’s department is used automatically.'),
+                    ->options(fn (): array => Department::query()->orderBy('name')->pluck('name', 'id')->all()),
             ] : []),
             Repeater::make('items')->minItems(1)->maxItems(50)->columns(2)->columnSpanFull()->schema([
                 Select::make('inventory_item_id')->label('Inventory item')->required(! $allowNewItems)->distinct(! $allowNewItems)->searchable()->live()

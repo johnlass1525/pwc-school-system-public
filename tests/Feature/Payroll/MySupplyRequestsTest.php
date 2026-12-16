@@ -113,13 +113,22 @@ class MySupplyRequestsTest extends HrTestCase
         $url = MySupplyRequests::getUrl(panel: 'admin');
 
         $this->actingAs($employeeAccount)->get($url)->assertForbidden();
-        $employeeAccount->givePermissionTo([PageAccess::permission(MySupplyRequests::PERMISSION), 'warehouse.self_request']);
         $this->actingAs($buyer);
+        $data = ['purpose' => 'New office supply request', 'items' => [['inventory_item_id' => $item->id, 'quantity' => 2]]];
+        $this->get(Warehousing::getUrl(['screen' => 'procurement-requests']))->assertOk()->assertSee('File for employee');
         Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
-            ->callTableAction('create', data: [
-                'employee_id' => $employee->id, 'purpose' => 'New office supply request',
-                'items' => [['inventory_item_id' => $item->id, 'quantity' => 2]],
-            ])->assertHasNoTableActionErrors();
+            ->callTableAction('fileForEmployee', data: $data)->assertHasTableActionErrors(['employee_id' => 'required']);
+        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
+            ->callTableAction('fileForEmployee', data: $data + ['employee_id' => $employee->id])->assertHasTableActionErrors(['employee_id']);
+
+        $employeeAccount->givePermissionTo([PageAccess::permission(MySupplyRequests::PERMISSION), 'warehouse.self_request']);
+        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
+            ->callTableAction('fileForEmployee', data: $data + ['employee_id' => $employee->id])->assertNotified('Request filed for employee');
+        Livewire::withQueryParams(['screen' => 'department-requests'])->test(Warehousing::class)
+            ->callTableAction('fileForEmployee', data: [
+                'employee_id' => $employee->id, 'purpose' => 'Collect office supplies',
+                'items' => [['inventory_item_id' => $item->id, 'quantity' => 1]],
+            ])->assertNotified('Request filed for employee');
 
         $purchase = WarehouseRequest::query()->where('type', WarehouseRequestType::Procurement)->sole();
         $this->assertSame($employeeAccount->id, $purchase->requested_by);
@@ -128,7 +137,8 @@ class MySupplyRequestsTest extends HrTestCase
         $this->actingAs($coworker)->get($url)->assertOk()->assertDontSee('New office supply request');
         $this->get(MySupplyRequests::getUrl(['request' => $purchase->id], panel: 'admin'))->assertNotFound();
 
-        $this->actingAs($employeeAccount)->get(MySupplyRequests::getUrl(['request' => $purchase->id], panel: 'admin'))
+        $this->actingAs($employeeAccount)->get($url)->assertOk()->assertSee(['New office supply request', 'Collect office supplies', $buyer->name]);
+        $this->get(MySupplyRequests::getUrl(['request' => $purchase->id], panel: 'admin'))
             ->assertOk()->assertSee(['Submitted on your behalf by', $buyer->name, 'New office supply request']);
         Livewire::withQueryParams([])->test(MySupplyRequests::class)->callTableAction('withdraw', $purchase)->assertNotified('Request withdrawn');
         $this->assertSame(WarehouseRequestStatus::Cancelled, $purchase->fresh()->status);

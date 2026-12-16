@@ -41,6 +41,11 @@ class WarehouseRequest extends Model implements AuditableContract
         return ($this->type === WarehouseRequestType::Procurement ? 'PR-' : 'WR-').$this->getKey();
     }
 
+    public function wasFiledOnBehalf(): bool
+    {
+        return $this->submitted_by !== null && (int) $this->submitted_by !== (int) $this->requested_by;
+    }
+
     public function progressLabel(): string
     {
         if (! in_array($this->status, [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved], true)) {

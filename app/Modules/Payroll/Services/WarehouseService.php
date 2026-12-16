@@ -3,11 +3,13 @@
 namespace App\Modules\Payroll\Services;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Enums\StockMovementType;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
@@ -30,7 +32,12 @@ class WarehouseService
     }
 
     public function submit(
-        WarehouseRequestType $type, array $input, User $actor, ?WarehouseRequest $departmentRequest = null, bool $selfService = false,
+        WarehouseRequestType $type,
+        array $input,
+        User $actor,
+        ?WarehouseRequest $departmentRequest = null,
+        bool $selfService = false,
+        bool $onBehalf = false,
     ): WarehouseRequest {
         $staffIntake = ! $selfService && $type->canManageQueue($actor);
         if (! $staffIntake) {
@@ -40,10 +47,12 @@ class WarehouseService
         abort_if($departmentRequest !== null && ($type !== WarehouseRequestType::Procurement || ! $staffIntake
             || ! WarehouseRequestType::Department->canReview($actor)), 403);
 
+        abort_if($onBehalf && (! $staffIntake || $departmentRequest !== null), 403);
+
         $allowNewItems = $type === WarehouseRequestType::Procurement && $departmentRequest === null;
         $data = Validator::validate($input, [
-            'employee_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
-            'department_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
+            'employee_id' => [$onBehalf ? 'required' : ($staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited'), 'integer'],
+            'department_id' => [$staffIntake && $departmentRequest === null && ! $onBehalf ? 'nullable' : 'prohibited', 'integer'],
             'purpose' => ['nullable', 'string', 'max:1500'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.inventory_item_id' => [$allowNewItems ? 'nullable' : 'required', 'integer', 'min:1'],
@@ -57,12 +66,16 @@ class WarehouseService
             $requesterId = $actor->id;
             $department = $type === WarehouseRequestType::Department || ! $staffIntake ? $this->departmentFor($actor) : null;
             if (isset($data['employee_id'])) {
-                $employee = Employee::query()->active()->whereHas('department')
+                $employee = Employee::query()->active()->whereHas('department')->with('user')
                     ->whereHas('user', fn ($users) => $users->where('is_active', true))->find($data['employee_id']);
                 if ($employee === null) {
                     throw ValidationException::withMessages(['employee_id' => 'Choose an active employee with a user account and department.']);
                 }
-                $requesterId = $employee->user_id;
+                $requester = $employee->user;
+                if (! $requester->can('warehouse.self_request') || ! PageAccess::allowsPage(MySupplyRequests::PERMISSION, $requester)) {
+                    throw ValidationException::withMessages(['employee_id' => 'Grant this employee My Supply Requests access in User Accounts before filing for them.']);
+                }
+                $requesterId = $requester->id;
                 $department = $employee->department_id;
                 if (isset($data['department_id']) && (int) $data['department_id'] !== (int) $department) {
                     throw ValidationException::withMessages(['department_id' => 'Choose the selected employee’s department.']);

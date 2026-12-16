@@ -95,7 +95,7 @@ class MySupplyRequests extends Page implements HasTable
                 TextEntry::make('department.name')->label('Department'),
                 TextEntry::make('created_at')->label('Submitted on')->dateTime(),
                 TextEntry::make('submitter.name')->label('Submitted on your behalf by')
-                    ->visible($request->submitted_by !== null && (int) $request->submitted_by !== (int) $request->requested_by),
+                    ->visible($request->wasFiledOnBehalf()),
                 TextEntry::make('purpose')->placeholder('—')->columnSpanFull(),
                 TextEntry::make('warehouse_request')->label('Linked warehouse request')->state($request->departmentRequest?->number())
                     ->visible($request->departmentRequest !== null)
@@ -181,13 +181,15 @@ class MySupplyRequests extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        return $table->query($this->ownedRequests()->with(['department', 'purchaseOrder', 'replenishments'])->withCount('quotations')
+        return $table->query($this->ownedRequests()->with(['department', 'purchaseOrder', 'replenishments', 'submitter'])->withCount('quotations')
             ->when($this->requestId !== null, fn (Builder $rows): Builder => $rows->whereKey($this->requestId)))
             ->defaultSort('id', 'desc')->columns([
                 TextColumn::make('number')->label('Request')->state(fn (WarehouseRequest $record): string => $record->number())
                     ->url(fn (WarehouseRequest $record): string => self::getUrl(['request' => $record->id])),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('purpose')->searchable()->wrap()->placeholder('—'),
+                TextColumn::make('filed_by')->label('Filed by')
+                    ->state(fn (WarehouseRequest $record): ?string => $record->wasFiledOnBehalf() ? $record->submitter?->name : null)->placeholder('—'),
                 TextColumn::make('department.name')->label('Department'),
                 TextColumn::make('progress')->label('Status')->state(fn (WarehouseRequest $record): string => $record->progressLabel())->badge(),
                 TextColumn::make('created_at')->label('Submitted on')->dateTime()->sortable(),

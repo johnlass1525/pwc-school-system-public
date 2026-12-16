@@ -186,7 +186,7 @@ class Warehousing extends Page implements HasTable
     {
         $actor = auth()->user();
         $departmentRequest = $type === WarehouseRequestType::Department;
-        $requests = $this->requestQuery($type, $actor)->with(['department', 'requester', 'reviewer', 'purchaseOrder', 'selectedQuotation.supplier', 'replenishments'])->withCount(['lines', 'quotations'])
+        $requests = $this->requestQuery($type, $actor)->with(['department', 'requester', 'submitter', 'reviewer', 'purchaseOrder', 'selectedQuotation.supplier', 'replenishments'])->withCount(['lines', 'quotations'])
             ->when($this->requestId !== null, fn (Builder $query): Builder => $query->whereKey($this->requestId));
 
         return $table->query($requests)->defaultSort('id', 'desc')->columns([
@@ -194,6 +194,8 @@ class Warehousing extends Page implements HasTable
             TextColumn::make('created_at')->label('Requested on')->dateTime('M j, Y g:i A')->sortable(),
             TextColumn::make('department.name')->label('Department')->placeholder('Shared warehouse'),
             TextColumn::make('requester.name')->label('Requested by')->placeholder('—'),
+            TextColumn::make('filed_by')->label('Filed by')->toggleable(isToggledHiddenByDefault: true)
+                ->state(fn (WarehouseRequest $record): ?string => $record->wasFiledOnBehalf() ? $record->submitter?->name : null)->placeholder('—'),
             TextColumn::make('lines_count')->label('Items')->numeric(),
             TextColumn::make('progress')->label('Status')->state(fn (WarehouseRequest $record): string => $record->progressLabel())->badge(),
             TextColumn::make('reviewer.name')->label('Reviewed by')->placeholder('—'),
@@ -207,6 +209,11 @@ class Warehousing extends Page implements HasTable
             Filter::make('request_id')->schema([TextInput::make('id')->label('Request ID')->integer()->minValue(1)])
                 ->query(fn (Builder $query, array $data): Builder => $query->when($data['id'] ?? null, fn (Builder $rows, $id): Builder => $rows->whereKey($id))),
         ])->headerActions([
+            CreateAction::make('fileForEmployee')->label('File for employee')->icon(Heroicon::OutlinedUserPlus)
+                ->authorize(fn (): bool => $type->canManageQueue($actor))
+                ->schema(fn (): array => WarehouseRequestForm::fields(allowNewItems: ! $departmentRequest, onBehalf: true))
+                ->using(fn (array $data): WarehouseRequest => $this->submitRequest($type, $data, $actor, onBehalf: true))
+                ->successNotificationTitle('Request filed for employee'),
             CreateAction::make()->label($departmentRequest ? 'Request items' : 'Request replenishment')
                 ->authorize(fn (): bool => $type->canManageQueue($actor) || ($departmentRequest && app(WarehouseService::class)->departmentFor($actor) !== null))
                 ->schema(fn (): array => WarehouseRequestForm::fields($type->canManageQueue($actor), allowNewItems: ! $departmentRequest))
@@ -234,7 +241,7 @@ class Warehousing extends Page implements HasTable
         return [
             Section::make()->columns(2)->schema([
                 TextEntry::make('requester.name')->label('Requested by')->placeholder('—'),
-                TextEntry::make('submitter.name')->label('Submitted by')->visible($record->submitted_by !== null && $record->submitted_by !== $record->requested_by),
+                TextEntry::make('submitter.name')->label('Submitted by')->visible($record->wasFiledOnBehalf()),
                 TextEntry::make('created_at')->label('Requested on')->dateTime(),
                 TextEntry::make('department.name')->placeholder('Shared warehouse'),
                 TextEntry::make('status')->badge(),
@@ -338,11 +345,11 @@ class Warehousing extends Page implements HasTable
         ];
     }
 
-    private function submitRequest(WarehouseRequestType $type, array $data, User $actor): WarehouseRequest
+    private function submitRequest(WarehouseRequestType $type, array $data, User $actor, bool $onBehalf = false): WarehouseRequest
     {
         $this->hydrate();
         try {
-            return app(WarehouseService::class)->submit($type, $data, $actor);
+            return app(WarehouseService::class)->submit($type, $data, $actor, onBehalf: $onBehalf);
         } catch (ValidationException $exception) {
             $path = $this->getMountedActionSchema()->getStatePath();
             throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(

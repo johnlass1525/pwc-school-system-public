@@ -7,6 +7,7 @@ use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
+use App\Modules\Payroll\Filament\Pages\Warehousing;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Services\WarehouseService;
@@ -57,6 +58,46 @@ class NonCatalogPurchaseTest extends HrTestCase
             $this->assertSame($samples[$index]->id, $approvals->awaiting($actor)->sole()->id);
         }
         $this->assertFalse($samples[0]->requester->is_active);
+    }
+
+    public function test_procurement_can_file_a_non_catalog_purchase_for_an_employee_who_confirms_the_quote(): void
+    {
+        $employee = $this->userWithRole('teacher');
+        $procurement = $this->userWithRole('procurement_officer');
+        $department = Department::query()->create(['code' => 'ICT', 'name' => 'ICT']);
+        $staffRecord = $this->hire(['user_id' => $employee->id, 'department_id' => $department->id]);
+
+        $this->actingAs($procurement);
+        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
+            ->callTableAction('fileForEmployee', data: [
+                'employee_id' => $staffRecord->id, 'purpose' => 'Office tablet filed by Procurement',
+                'items' => [['requested_item_name' => 'Office tablet', 'specifications' => '128 GB storage', 'quantity' => 1]],
+            ])->assertNotified('Request filed for employee');
+
+        $purchase = WarehouseRequest::query()->sole();
+        $this->assertSame($employee->id, $purchase->requested_by);
+        $this->assertSame($procurement->id, $purchase->submitted_by);
+        $this->assertSame($department->id, $purchase->department_id);
+        $this->assertSame(PurchaseApprovalStage::Canvassing, $purchase->purchase_approval_stage);
+
+        $supplier = Supplier::query()->create(['code' => 'ST-01', 'name' => 'Sample Tablet Supplies', 'is_active' => true]);
+        $quote = app(QuotationService::class)->save($purchase, [
+            'supplier_id' => $supplier->id, 'reference' => 'STAFF-TAB-001', 'quoted_on' => today()->toDateString(),
+            'unit_costs' => [$purchase->lines()->sole()->id => '13000.00'],
+        ], $procurement);
+        app(PurchaseApprovalService::class)->share($purchase, $procurement);
+
+        $this->actingAs($employee)->get(MySupplyRequests::getUrl(panel: 'admin'))
+            ->assertOk()->assertSee(['Office tablet filed by Procurement', $procurement->name, 'View quotations']);
+        $this->get(MySupplyRequests::getUrl(['request' => $purchase->id], panel: 'admin'))
+            ->assertOk()->assertSee(['Submitted on your behalf by', 'STAFF-TAB-001', 'Confirm supplier quotation']);
+        Livewire::withQueryParams(['request' => $purchase->id])->test(MySupplyRequests::class)
+            ->callAction(TestAction::make('confirmQuotation')->schemaComponent('employeeSupplyRequest', schema: 'content'), data: ['quotation_id' => $quote->id])
+            ->assertNotified('Quotation confirmed');
+
+        $purchase->refresh();
+        $this->assertSame($employee->id, $purchase->quotation_selected_by);
+        $this->assertSame(PurchaseApprovalStage::UnitHead, $purchase->purchase_approval_stage);
     }
 
     public function test_employee_confirms_a_tablet_quotation_and_all_three_approvals_precede_the_order(): void
