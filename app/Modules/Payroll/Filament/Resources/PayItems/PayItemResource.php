@@ -7,7 +7,9 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Models\LoanPayment;
 use App\Modules\Payroll\Models\PayItem;
 use App\Modules\Payroll\Models\PayItemSkip;
+use App\Modules\Payroll\Services\LoanCapService;
 use App\Modules\Payroll\Services\PayrollService;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -93,7 +95,8 @@ class PayItemResource extends Resource
                 ->visible(fn (Get $get) => $get('kind') === 'deduction' && filled($get('loan_amount')))
                 ->helperText('e.g. 36 for 3 years. Fills in the amount per cut-off.')
                 ->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => self::fillInstallment($get, $set)),
-            TextInput::make('amount')->label('Amount per cut-off')->required()->numeric()->minValue(0.01)->prefix('₱'),
+            TextInput::make('amount')->label('Amount per cut-off')->required()->numeric()->minValue(0.01)->prefix('₱')
+                ->rule(fn (Get $get, ?PayItem $record) => self::loanCapRule($get, $record)),
             Select::make('cutoff')->label(fn (Get $get) => $get('kind') === 'deduction' ? 'Deducted on' : 'Paid on')
                 ->options(PayItem::CUTOFFS)->required()->default('both')
                 ->live()->afterStateUpdated(fn (Get $get, Set $set) => self::fillInstallment($get, $set)),
@@ -233,6 +236,21 @@ class PayItemResource extends Resource
                 $record->update(['paused' => ! $record->paused]);
                 Notification::make()->success()->title($record->paused ? 'Paused' : 'Resumed')->send();
             });
+    }
+
+    /** Payroll Setup > Loan cap: a new or bigger loan must leave the employee enough net pay. */
+    private static function loanCapRule(Get $get, ?PayItem $record): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
+            try {
+                app(LoanCapService::class)->check([
+                    'employee_id' => $get('employee_id') ?? $record?->employee_id, 'kind' => $get('kind') ?? $record?->kind,
+                    'loan_amount' => $get('loan_amount'), 'amount' => $value, 'cutoff' => $get('cutoff') ?? 'both',
+                ], $record);
+            } catch (ValidationException $e) {
+                $fail(collect($e->errors())->flatten()->first());
+            }
+        };
     }
 
     private static function fillInstallment(Get $get, Set $set): void

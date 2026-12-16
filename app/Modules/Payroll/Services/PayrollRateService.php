@@ -54,7 +54,7 @@ class PayrollRateService
         abort_unless(array_key_exists($kind, PayrollRate::KINDS), 404);
         $settings = $this->validated($kind, $settings);
         $from = Carbon::parse($effectiveFrom)->toDateString();
-        if ($this->usedByPostedPayroll($from)) {
+        if ($kind !== 'loans' && $this->usedByPostedPayroll($from)) {
             throw ValidationException::withMessages(['effective_from' => 'A posted payroll already covers '.Carbon::parse($from)->format('M j, Y').'; choose a later date, or reopen that payroll first.']);
         }
 
@@ -70,7 +70,7 @@ class PayrollRateService
     /** Removes a version not yet used by a posted payroll (its period starts on or after the version's date). */
     public function delete(PayrollRate $rate): void
     {
-        if ($this->usedByPostedPayroll($rate->effective_from->toDateString())) {
+        if ($rate->kind !== 'loans' && $this->usedByPostedPayroll($rate->effective_from->toDateString())) {
             throw ValidationException::withMessages(['rate' => 'Posted payroll used these rates; they can\'t be removed.']);
         }
         if ($this->versions($rate->kind)->count() <= 1) {
@@ -139,6 +139,7 @@ class PayrollRateService
                 'overtime_rate' => (($v = $num('overtime_rate')) === null || $v < 1 || $v > 5)
                     ? ($errors['overtime_rate'] = 'The overtime rate must be between 100% and 500%.') : $v,
             ],
+            'loans' => ['enabled' => (bool) ($s['enabled'] ?? false), 'min_net_rate' => $rate('min_net_rate', 'Minimum net pay')],
         };
         if ($kind === 'sss' && ! isset($errors['msc_max']) && $out['msc_max'] <= $out['msc_min']) {
             $errors['msc_max'] = 'The maximum salary credit must be above the minimum.';

@@ -29,8 +29,8 @@ use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
- * Payroll > Payroll Setup: the SSS contribution table, PhilHealth, Pag-IBIG, the BIR withholding tax table and general
- * payroll settings. Each save is a new version from its effective date, so payroll of earlier periods keeps its
+ * Payroll > Payroll Setup: the SSS contribution table, PhilHealth, Pag-IBIG, the BIR withholding tax table, general
+ * payroll settings and the loan cap. Each save is a new version from its effective date, so payroll of earlier periods keeps its
  * rates. Viewing needs payroll.view; saving and removing need payroll.setup.
  */
 class PayrollSetup extends Page
@@ -54,6 +54,7 @@ class PayrollSetup extends Page
         'pagibig' => ['ee_rate', 'ee_rate_low', 'er_rate'],
         'peraa' => ['er_rate', 'ee_rate'],
         'general' => ['overtime_rate'],
+        'loans' => ['min_net_rate'],
     ];
 
     /** @var array<string, mixed> */
@@ -148,7 +149,13 @@ class PayrollSetup extends Page
                         TextInput::make('overtime_rate')->label('Overtime rate (of the hourly rate)')->numeric()->required()->suffix('%')
                             ->minValue(100)->maxValue(500)->helperText('Overtime pay = hours x hourly rate x this.'),
                     ]),
-                ], 'How payroll applies the tables.'),
+                ], 'How payroll applies the tables: when contributions are deducted, how daily and hourly rates are worked out from the monthly salary, the yearly tax exemption of the 13th month pay, and the overtime rate.'),
+                $this->tab('loans', 'Loan cap', [
+                    Grid::make(4)->schema([
+                        Toggle::make('enabled')->label('Check loans against the cap')->inline(false),
+                        $percent('min_net_rate', 'Net pay must stay at least (of monthly salary)')->columnSpan(2),
+                    ]),
+                ], 'Checked when a loan is added in Pay Items or its amount per cut-off is raised: the employee\'s net pay a month after all deductions, the new loan included, must stay at least this part of the monthly salary, or the loan is refused. Net pay comes from the latest month of payroll (the monthly salary if none yet).'),
             ]),
         ]);
     }
@@ -178,7 +185,9 @@ class PayrollSetup extends Page
                     Action::make("save_{$kind}")->label('Save new rates')->icon(Heroicon::OutlinedCheck)
                         ->visible(fn () => self::canChange())
                         ->requiresConfirmation()
-                        ->modalDescription(fn () => 'Payroll for periods from '.($this->data[$kind]['effective_from'] ?? 'that date').' on will use these rates (recompute draft payrolls of those periods).')
+                        ->modalDescription(fn () => $kind === 'loans'
+                            ? 'Loans added from '.($this->data[$kind]['effective_from'] ?? 'that date').' on are checked against this cap.'
+                            : 'Payroll for periods from '.($this->data[$kind]['effective_from'] ?? 'that date').' on will use these rates (recompute draft payrolls of those periods).')
                         ->action(fn () => $this->saveKind($kind)),
                 ]),
             ]),

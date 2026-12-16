@@ -39,6 +39,7 @@ use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
 use App\Modules\Payroll\Services\LoanReportService;
 use App\Modules\Payroll\Services\PayHistoryService;
+use App\Modules\Payroll\Services\LoanCapService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
@@ -388,6 +389,38 @@ class PayrollTest extends HrTestCase
         $this->assertNull($loanOf($service->generate(2027, 2, 1)));
         $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Paid');
         $this->assertTrue(Audit::query()->where('auditable_type', (new PayItemSkip)->getMorphClass())->exists());
+    }
+
+    public function test_loans_are_refused_when_net_pay_would_fall_under_the_cap(): void
+    {
+        $this->travelTo('2026-12-20');
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $service->generate(2026, 12, 1);
+        $service->generate(2026, 12, 2);
+
+        // December net 12,149.47 + 10,923.80 plus the SSS loan deduction 500 = 23,573.27 before Pay Items; less the SSS
+        // loan (500 a month) and the new loan, it must stay at least 30% of 25,000 = 7,500.
+        $this->assertEquals(['salary' => 25000, 'floor' => 7500, 'net_before_items' => 23573.27, 'deductions' => 16500, 'net_after' => 7073.27,
+            'basis' => 'payroll of December 2026'], app(LoanCapService::class)->compute($this->ana, 16000));
+        $loan = ['employee_id' => $this->ana->id, 'kind' => 'deduction', 'name' => 'Salary loan', 'loan_amount' => 50000, 'cutoff' => 'both', 'starts_on' => '2027-01-01'];
+        $refused = Livewire::test(ManagePayItems::class)->callAction('create', [...$loan, 'amount' => 8000])->assertHasActionErrors(['amount']);
+        $this->assertStringContainsString('net pay after this loan would be ₱7,073.27 a month, under the ₱7,500.00 minimum (30% of the ₱25,000.00 monthly salary). Lower the amount per cut-off to ₱7,786.63 or less',
+            $refused->errors()->first('mountedActions.0.data.amount'));
+        Livewire::test(ManagePayItems::class)->callAction('create', [...$loan, 'amount' => 7000])->assertHasNoActionErrors();
+        $item = PayItem::query()->where('name', 'Salary loan')->sole();
+
+        // Raising it is checked again (without counting the loan twice); lowering it is not.
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('edit')->table($item), ['amount' => 7900])->assertHasActionErrors(['amount']);
+        Livewire::test(ManagePayItems::class)->callAction(TestAction::make('edit')->table($item), ['amount' => 7500])->assertHasNoActionErrors();
+        $this->assertSame('7500.00', $item->refresh()->amount);
+
+        // Payroll Setup > Loan cap: turned off, any loan is allowed.
+        $this->get(PayrollSetup::getUrl(['tab' => 'loan-cap::data::tab']))->assertOk()->assertSee('Check loans against the cap');
+        Livewire::test(PayrollSetup::class)->set('data.loans.enabled', false)->set('data.loans.min_net_rate', 40)
+            ->call('saveKind', 'loans')->assertNotified('Loan cap rates saved');
+        $this->assertEquals(['enabled' => false, 'min_net_rate' => 0.4], app(PayrollRateService::class)->get('loans'));
+        Livewire::test(ManagePayItems::class)->callAction('create', [...$loan, 'name' => 'Emergency loan', 'amount' => 9000])->assertHasNoActionErrors();
     }
 
     public function test_loan_balances_report_shows_each_loan_with_its_history(): void

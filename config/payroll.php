@@ -26,6 +26,10 @@ return [
     // Overtime (approved entries, for employees with overtime pay on): hours x hourly rate x this (125%).
     'overtime_rate' => 1.25,
 
+    // Loan cap (Payroll Setup > Loan cap): a new loan is allowed only if net pay a month after all deductions stays at
+    // least this part of the monthly salary.
+    'loans' => ['enabled' => true, 'min_net_rate' => 0.30],
+
     // SSS (2025): monthly salary credit in 500 steps.
     'sss' => [
         'msc_min' => 5000,

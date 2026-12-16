@@ -23,10 +23,11 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
   `adjustments` (one-off items entered on the run). Audited.
-- **payroll_rates**: Payroll Setup tables, effective-dated: kind (sss / philhealth / pagibig / peraa / tax / general),
+- **payroll_rates**: Payroll Setup tables, effective-dated: kind (sss / philhealth / pagibig / peraa / tax / general / loans),
   effective from, settings (json; rates as fractions), remarks, saved by. Audited, soft deletes. Started with the
   config values (SSS 2025-01-01, PhilHealth 2024-01-01, Pag-IBIG 2024-02-01, tax and general 2023-01-01;
-  PERAA 2023-01-01, school 4%, employee 0%).
+  PERAA 2023-01-01, school 4%, employee 0%). Loans (loan cap, added 2026-12-16) has no saved version until one is
+  saved; the config default is used (on, 30%).
 
 ## Asset & Inventory
 
@@ -145,6 +146,13 @@ Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the la
   deductions, else that row takes a page (2 a page). One payslip prints at the same size (half the page width). A
   draft says DRAFT after the period.
 - **Pay Items**: recurring allowances and deductions per employee.
+  - **Loan cap** (user decision 2026-12-16, `LoanCapService`): adding a loan, or raising its amount per cut-off,
+    is refused under the amount field when the employee's net pay a month after all deductions, the loan included,
+    would be under the Loan cap % (default 30%) of the monthly salary (daily / hourly rates turned monthly with the
+    General working days and hours). Net pay before Pay Items deductions: the latest month of regular payroll (drafts
+    included) with both cut-offs, net plus its Pay Items deductions (one cut-off only: twice it; no payroll yet: the
+    monthly salary). Less a month of every Pay Items deduction not ended (paused ones too; paid loans not) and the
+    new loan. The message gives the most per cut-off allowed. Lowering a loan isn't checked.
   - **Loans** (2026-12-15): enter the loan amount and the term in months; the amount per cut-off is filled in (loan /
     deductions in the term, rounded up to the centavo; e.g. 25,000 in 36 months every cut-off = 347.23). Deducted on
     the cut-offs chosen (every / 1st / 2nd) from the start date until paid: each deduction is capped at the balance
@@ -202,8 +210,12 @@ Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the la
 - **Payroll Setup**: a tab each for SSS (salary credit range and step, EE / ER %, EC; shows the resulting
   contribution table), PhilHealth (rate, floor, ceiling), Pag-IBIG (maximum fund salary, EE / ER %, low-pay rate),
   PERAA (member school on / off, school and employee %, employee share before tax; lists the members),
-  Withholding tax (semi-monthly brackets: over, fixed tax, % of excess) and General. Each tab lists its versions
-  (current / upcoming, remarks, saved by; Remove) and a **Save new rates** form with effective date and remarks.
+  Withholding tax (semi-monthly brackets: over, fixed tax, % of excess), General (when contributions are deducted,
+  no contributions below a monthly pay, working days a year and hours a day for daily / hourly rates, the yearly
+  tax-exempt 13th month pay, the overtime rate) and **Loan cap** (added 2026-12-16; on / off and the minimum net pay
+  as % of the monthly salary, default 30%). Each tab lists its versions (current / upcoming, remarks, saved by;
+  Remove) and a **Save new rates** form with effective date and remarks. Loan cap versions aren't tied to posted
+  payroll (they can be saved or removed for any date).
 
 ## Permissions
 `payroll.view` (runs, payslips, reports), `payroll.manage` (generate, recompute, adjust, pay items, overtime),
