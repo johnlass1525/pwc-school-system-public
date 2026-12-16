@@ -105,9 +105,12 @@
                         <td>
                             @foreach ($quotation->lines as $line)
                                 <p class="item">
-                                    <strong>{{ $line->requisitionLine->item->name }}</strong><br>
+                                    <strong>{{ $line->requisitionLine->displayName() }}</strong><br>
                                     {{ $line->requisitionLine->quantity }} {{ $line->requisitionLine->unit }}
                                     × ₱{{ number_format($line->unit_cost, 2) }}
+                                    @if ($line->offer_details)
+                                        <br>{{ $line->offer_details }}
+                                    @endif
                                 </p>
                             @endforeach
                         </td>

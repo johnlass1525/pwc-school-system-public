@@ -11,6 +11,7 @@ use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\PurchaseDelivery;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
@@ -39,12 +40,16 @@ class WarehouseService
         abort_if($departmentRequest !== null && ($type !== WarehouseRequestType::Procurement || ! $staffIntake
             || ! WarehouseRequestType::Department->canReview($actor)), 403);
 
+        $allowNewItems = $type === WarehouseRequestType::Procurement && $departmentRequest === null;
         $data = Validator::validate($input, [
             'employee_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
             'department_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
             'purpose' => ['nullable', 'string', 'max:1500'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.inventory_item_id' => ['required', 'integer', 'distinct'],
+            'items.*.inventory_item_id' => [$allowNewItems ? 'nullable' : 'required', 'integer', 'min:1'],
+            'items.*.requested_item_name' => [$allowNewItems ? 'required_without:items.*.inventory_item_id' : 'prohibited', 'nullable', 'string', 'max:150'],
+            'items.*.specifications' => [$allowNewItems ? 'nullable' : 'prohibited', 'string', 'max:1500'],
+            'items.*.unit' => [$allowNewItems ? 'nullable' : 'prohibited', 'string', 'max:30'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.InventoryItem::MAX_QUANTITY],
         ]);
 
@@ -82,10 +87,29 @@ class WarehouseService
                 }
                 $department = $departmentRequest->department_id;
             }
-            $items = InventoryItem::query()->where('is_active', true)->whereKey(collect($data['items'])->pluck('inventory_item_id')->all())
+
+            $itemIds = collect($data['items'])->pluck('inventory_item_id')->filter()->map(fn ($id): int => (int) $id);
+            if ($itemIds->count() !== $itemIds->unique()->count()) {
+                throw ValidationException::withMessages(['items' => 'List each inventory item once.']);
+            }
+            $hasNewItems = $itemIds->count() < count($data['items']);
+            if ($hasNewItems && ($department === null || ! Employee::query()->active()
+                ->where('user_id', $requesterId)->where('department_id', $department)->exists())) {
+                throw ValidationException::withMessages(['employee_id' => 'Choose an active requesting employee in a department for items outside inventory.']);
+            }
+
+            $items = InventoryItem::query()->where('is_active', true)->whereKey($itemIds->all())
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $lines = [];
             foreach ($data['items'] as $key => $line) {
+                if (! isset($line['inventory_item_id'])) {
+                    $lines[] = [
+                        'requested_item_name' => trim($line['requested_item_name']), 'specifications' => $line['specifications'] ?? null,
+                        'quantity' => $line['quantity'], 'unit' => trim($line['unit'] ?? '') ?: 'piece',
+                    ];
+
+                    continue;
+                }
                 $item = $items->get($line['inventory_item_id']);
                 if ($item === null) {
                     throw ValidationException::withMessages(["items.{$key}.inventory_item_id" => 'Choose an active inventory item.']);
@@ -97,7 +121,7 @@ class WarehouseService
                 'status' => WarehouseRequestStatus::Pending, 'department_id' => $department,
                 'requested_by' => $requesterId, 'submitted_by' => $actor->id, 'purpose' => $data['purpose'] ?? null,
             ];
-            if ($type === WarehouseRequestType::Procurement && $department !== null && $departmentRequest === null) {
+            if ($type === WarehouseRequestType::Procurement && $department !== null && $departmentRequest === null && ! $hasNewItems) {
                 $departmentRequest = WarehouseRequest::query()->create([
                     'type' => WarehouseRequestType::Department, 'waits_for_purchase' => true, ...$requestData,
                 ]);
@@ -105,7 +129,8 @@ class WarehouseService
             }
 
             $request = WarehouseRequest::query()->create([
-                'type' => $type, 'department_request_id' => $departmentRequest?->id, ...$requestData,
+                'type' => $type, 'department_request_id' => $departmentRequest?->id,
+                'purchase_approval_stage' => $hasNewItems ? PurchaseApprovalStage::Canvassing : null, ...$requestData,
             ]);
             $request->lines()->createMany($lines);
 
@@ -124,6 +149,9 @@ class WarehouseService
             $request = WarehouseRequest::query()->lockForUpdate()->findOrFail($record->id);
             $this->requireStatus($request, WarehouseRequestStatus::Pending);
 
+            if ($request->purchase_approval_stage !== null) {
+                throw ValidationException::withMessages(['request' => 'Use the purchase approval workflow for this request.']);
+            }
             if ($request->hasOutstandingPurchase()) {
                 throw ValidationException::withMessages(['request' => 'Process the linked purchase request before reviewing this warehouse release.']);
             }

@@ -12,7 +12,7 @@ class ProcurementQuotationLine extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['warehouse_request_line_id', 'unit_cost', 'total'];
+    protected $fillable = ['warehouse_request_line_id', 'unit_cost', 'total', 'offer_details'];
 
     protected function casts(): array
     {

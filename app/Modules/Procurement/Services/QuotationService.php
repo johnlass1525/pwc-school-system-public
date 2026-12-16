@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Models\WarehouseRequest;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Models\Supplier;
 use Illuminate\Support\Facades\DB;
@@ -29,10 +30,15 @@ class QuotationService
             'terms' => ['nullable', 'string', 'max:1500'],
             'unit_costs' => ['required', 'array'],
             'unit_costs.*' => ['required', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/', 'numeric', 'min:0.01'],
+            'offers' => ['nullable', 'array'],
+            'offers.*' => ['nullable', 'string', 'max:1500'],
         ]);
 
         return DB::transaction(function () use ($record, $data, $actor, $existing): ProcurementQuotation {
             $request = $this->lockOpenRequest($record->id);
+            if ($request->purchase_approval_stage !== null && $request->purchase_approval_stage !== PurchaseApprovalStage::Canvassing) {
+                throw ValidationException::withMessages(['request' => 'Return the request to canvassing before revising quotations already shared.']);
+            }
             $quotation = $existing === null ? $request->quotations()->make() : $request->quotations()->lockForUpdate()->findOrFail($existing->id);
             $supplier = Supplier::query()->where('is_active', true)->lockForUpdate()->find($data['supplier_id']);
             if ($supplier === null) {
@@ -61,7 +67,9 @@ class QuotationService
                 }
                 $amount = $unitCents * $line->quantity;
                 $totalCents += $amount;
-                $quoteLines[$line->id] = ['unit_cost' => $this->decimal($unitCents), 'total' => $this->decimal($amount)];
+                $quoteLines[$line->id] = [
+                    'unit_cost' => $this->decimal($unitCents), 'total' => $this->decimal($amount), 'offer_details' => $data['offers'][$line->id] ?? null,
+                ];
             }
 
             $quotation->fill([
@@ -90,6 +98,9 @@ class QuotationService
         Gate::forUser($actor)->authorize('procurement.manage');
         DB::transaction(function () use ($quotation, $actor): void {
             $request = $this->lockOpenRequest($quotation->warehouse_request_id);
+            if ($request->purchase_approval_stage !== null) {
+                throw ValidationException::withMessages(['request' => 'The requesting employee must confirm a quotation for this purchase.']);
+            }
             $quote = $request->quotations()->with('supplier')->lockForUpdate()->findOrFail($quotation->id);
             if (! $quote->isCurrent()) {
                 throw ValidationException::withMessages(['quotation' => 'Select a current quotation from an active supplier.']);

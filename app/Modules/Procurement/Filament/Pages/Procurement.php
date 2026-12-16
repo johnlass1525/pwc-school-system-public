@@ -95,7 +95,7 @@ class Procurement extends Page implements HasTable
         foreach (self::SCREENS as $screen => $label) {
             if (self::canAccessScreen($screen)) {
                 $items[] = NavigationItem::make($label)->group(self::GROUP)->sort(match ($screen) {
-                    'purchase-orders' => 3, 'deliveries' => 4, 'suppliers' => 5,
+                    'purchase-orders' => 4, 'deliveries' => 5, 'suppliers' => 6,
                 })->url(self::getUrl(['screen' => $screen]))
                     ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
                         && original_request()->query('screen', 'purchase-orders') === $screen);

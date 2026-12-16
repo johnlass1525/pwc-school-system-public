@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\ProcurementQuotation;
+use App\Modules\Procurement\Models\PurchaseApprovalEvent;
 use App\Modules\Procurement\Models\PurchaseOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,7 +24,7 @@ class WarehouseRequest extends Model implements AuditableContract
     protected $fillable = [
         'type', 'status', 'department_id', 'department_request_id', 'requested_by', 'purpose', 'reviewed_by', 'reviewed_at', 'review_notes',
         'completed_by', 'completed_at', 'completion_reference', 'cancelled_by', 'cancelled_at',
-        'selected_quotation_id', 'quotation_selected_by', 'quotation_selected_at', 'submitted_by', 'waits_for_purchase',
+        'selected_quotation_id', 'quotation_selected_by', 'quotation_selected_at', 'submitted_by', 'waits_for_purchase', 'purchase_approval_stage',
     ];
 
     protected function casts(): array
@@ -30,7 +32,7 @@ class WarehouseRequest extends Model implements AuditableContract
         return [
             'type' => WarehouseRequestType::class, 'status' => WarehouseRequestStatus::class,
             'reviewed_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
-            'quotation_selected_at' => 'datetime', 'waits_for_purchase' => 'boolean',
+            'quotation_selected_at' => 'datetime', 'waits_for_purchase' => 'boolean', 'purchase_approval_stage' => PurchaseApprovalStage::class,
         ];
     }
 
@@ -57,6 +59,10 @@ class WarehouseRequest extends Model implements AuditableContract
             return $this->purchaseOrder->status->getLabel();
         }
 
+        if ($this->purchase_approval_stage !== null) {
+            return $this->purchase_approval_stage->getLabel();
+        }
+
         return match (true) {
             $this->selected_quotation_id !== null => 'Supplier selected',
             ($this->quotations_count ?? $this->quotations()->count()) > 0 => 'Canvassing',
@@ -79,6 +85,11 @@ class WarehouseRequest extends Model implements AuditableContract
     public function lines(): HasMany
     {
         return $this->hasMany(WarehouseRequestLine::class);
+    }
+
+    public function approvalEvents(): HasMany
+    {
+        return $this->hasMany(PurchaseApprovalEvent::class)->orderBy('id');
     }
 
     public function quotations(): HasMany

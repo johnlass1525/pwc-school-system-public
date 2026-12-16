@@ -12,11 +12,16 @@ class WarehouseRequestLine extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['inventory_item_id', 'quantity', 'unit'];
+    protected $fillable = ['inventory_item_id', 'quantity', 'unit', 'requested_item_name', 'specifications'];
 
     protected function casts(): array
     {
         return ['quantity' => 'integer', 'reserved_quantity' => 'integer'];
+    }
+
+    public function displayName(): string
+    {
+        return $this->requested_item_name ?? $this->item?->name ?? '—';
     }
 
     public function request(): BelongsTo

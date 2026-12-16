@@ -60,9 +60,19 @@
             <tr><th>Item code</th><th>Description</th><th>Quantity</th><th>Unit</th><th class="amount">Unit cost (PHP)</th><th class="amount">Amount (PHP)</th></tr>
         </thead>
         <tbody>
+            @php($offers = $order->quotation?->lines->pluck('offer_details', 'warehouse_request_line_id'))
             @foreach ($order->lines as $line)
                 <tr>
-                    <td>{{ $line->item_code }}</td><td>{{ $line->item_name }}</td>
+                    <td>{{ $line->item_code }}</td>
+                    <td>
+                        {{ $line->item_name }}
+                        @if ($line->requisitionLine->specifications)
+                            <br>{{ $line->requisitionLine->specifications }}
+                        @endif
+                        @if (filled($offer = $offers?->get($line->warehouse_request_line_id)))
+                            <br>{{ $offer }}
+                        @endif
+                    </td>
                     <td>{{ $line->quantity }}</td><td>{{ $line->unit }}</td>
                     <td class="amount">{{ number_format($line->unit_cost, 2) }}</td>
                     <td class="amount">{{ number_format($line->total, 2) }}</td>

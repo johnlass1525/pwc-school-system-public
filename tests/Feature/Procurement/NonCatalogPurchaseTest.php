@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature\Procurement;
+
+use App\Modules\HR\Models\Department;
+use App\Modules\Payroll\Enums\WarehouseRequestStatus;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
+use App\Modules\Payroll\Models\InventoryItem;
+use App\Modules\Payroll\Models\WarehouseRequest;
+use App\Modules\Payroll\Services\WarehouseService;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
+use App\Modules\Procurement\Filament\Pages\Canvassing;
+use App\Modules\Procurement\Filament\Pages\PurchaseApprovals;
+use App\Modules\Procurement\Models\Supplier;
+use App\Modules\Procurement\Services\PurchaseApprovalService;
+use App\Modules\Procurement\Services\PurchaseOrderService;
+use App\Modules\Procurement\Services\QuotationService;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Feature\HR\HrTestCase;
+
+class NonCatalogPurchaseTest extends HrTestCase
+{
+    public function test_employee_confirms_a_tablet_quotation_and_all_three_approvals_precede_the_order(): void
+    {
+        $employee = $this->userWithRole('teacher');
+        $unitHead = $this->userWithRole('teacher');
+        $accounting = $this->userWithRole('accountant');
+        $procurement = $this->userWithRole('procurement_officer');
+        $warehouse = $this->userWithRole('warehouse_custodian');
+        $department = Department::query()->create(['code' => 'ICT', 'name' => 'ICT']);
+        $head = $this->hire(['user_id' => $unitHead->id, 'department_id' => $department->id]);
+        $profile = $this->hire(['user_id' => $employee->id, 'department_id' => $department->id]);
+        $profile->update(['supervisor_id' => $head->id]);
+
+        $this->actingAs($employee);
+        Livewire::test(MySupplyRequests::class)->callTableAction('requestPurchase', data: [
+            'purpose' => 'Tablet for the ICT office',
+            'items' => [
+                ['requested_item_name' => 'Office tablet', 'quantity' => 1, 'unit' => 'piece', 'specifications' => 'At least 128 GB'],
+                ['requested_item_name' => 'Tablet case', 'quantity' => 1, 'unit' => 'piece'],
+            ],
+        ])->assertNotified('Request submitted');
+
+        $request = WarehouseRequest::query()->sole();
+        $lines = $request->lines()->orderBy('id')->get();
+        $this->assertSame('Office tablet', $lines[0]->displayName());
+        $this->assertNull($lines[0]->inventory_item_id);
+        $this->assertSame(PurchaseApprovalStage::Canvassing, $request->purchase_approval_stage);
+        $this->assertDatabaseCount('payroll_inventory_items', 0);
+        $requestUrl = MySupplyRequests::getUrl(['request' => $request->id]);
+
+        $this->actingAs($procurement);
+        $suppliers = collect(['Alpha Supplies', 'Bravo Supplies'])->map(fn (string $name, int $index): Supplier => Supplier::query()->create(['code' => 'SUP-'.($index + 1), 'name' => $name, 'is_active' => true]));
+        $quotes = app(QuotationService::class);
+        foreach ($suppliers as $i => $supplier) {
+            $quotes->save($request, [
+                'supplier_id' => $supplier->id, 'reference' => 'TAB-'.($i + 1), 'quoted_on' => today()->toDateString(),
+                'unit_costs' => [$lines[0]->id => '12000.00', $lines[1]->id => '700.00'],
+                'offers' => [$lines[0]->id => 'Tablet model '.($i + 1).' with Wi-Fi'],
+            ], $procurement);
+        }
+        $quote = $request->quotations()->where('reference', 'TAB-2')->sole();
+        $this->get(route('procurement.canvassing.print', $request))->assertOk()->assertSee(['Office tablet', 'TAB-1', 'TAB-2']);
+
+        $this->actingAs($employee)->get($requestUrl)->assertOk()->assertDontSee('TAB-2');
+        $this->actingAs($procurement);
+        Livewire::withQueryParams(['request' => $request->id])->test(Canvassing::class)
+            ->callAction(TestAction::make('shareQuotes')->schemaComponent('canvassingRequest', schema: 'content'))
+            ->assertNotified('Quotations sent to requester');
+
+        $this->actingAs($employee)->get($requestUrl)->assertOk()->assertSee(['Alpha Supplies', 'Bravo Supplies', '12,700.00', 'At least 128 GB', 'Tablet model 2 with Wi-Fi']);
+        Livewire::withQueryParams(['request' => $request->id])->test(MySupplyRequests::class)
+            ->callAction(TestAction::make('confirmQuotation')->schemaComponent('employeeSupplyRequest', schema: 'content'), data: ['quotation_id' => $quote->id])
+            ->assertNotified('Quotation confirmed');
+        $request->refresh();
+        $this->assertSame($quote->id, $request->selected_quotation_id);
+        $this->assertSame(PurchaseApprovalStage::UnitHead, $request->purchase_approval_stage);
+
+        try {
+            app(PurchaseApprovalService::class)->decide($request, $accounting, true);
+            $this->fail('Accounting cannot approve before the unit head.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        try {
+            app(WarehouseService::class)->review($request, $procurement, true);
+            $this->fail('The ordinary procurement action cannot bypass the approval chain.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('request', $exception->errors());
+        }
+        $orders = app(PurchaseOrderService::class);
+        try {
+            $orders->create($request, ['quotation_id' => $quote->id], $procurement);
+            $this->fail('The purchase order must wait for all approvals.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('request', $exception->errors());
+        }
+
+        foreach ([
+            [$unitHead, PurchaseApprovalStage::Accounting],
+            [$accounting, PurchaseApprovalStage::Procurement],
+            [$procurement, PurchaseApprovalStage::Approved],
+        ] as [$reviewer, $next]) {
+            $this->actingAs($reviewer);
+            Livewire::withQueryParams([])->test(PurchaseApprovals::class)->assertCanSeeTableRecords([$request])
+                ->callTableAction('approve', $request, data: ['notes' => 'Checked specifications'])->assertNotified('Purchase request approved');
+            $request->refresh();
+            $this->assertSame($next, $request->purchase_approval_stage);
+        }
+
+        $this->assertSame(WarehouseRequestStatus::Approved, $request->status);
+        $this->assertSame([$procurement->id, $employee->id, $unitHead->id, $accounting->id, $procurement->id], $request->approvalEvents()->pluck('actor_id')->all());
+        $approvals = app(PurchaseApprovalService::class);
+        $approvals->returnToCanvassing($request, $procurement, 'Supplier revised the model');
+        $request->refresh();
+        $this->assertSame(WarehouseRequestStatus::Pending, $request->status);
+        $this->assertNull($request->selected_quotation_id);
+        $this->assertSame(6, $request->approvalEvents()->count());
+        $approvals->share($request, $procurement);
+        $approvals->confirm($request, $employee, $quote->id);
+        foreach ([$unitHead, $accounting, $procurement] as $reviewer) {
+            $approvals->decide($request->fresh(), $reviewer, true);
+        }
+
+        $order = $orders->create($request->fresh(), ['quotation_id' => $quote->id], $procurement);
+        $this->get(route('procurement.orders.print', $order))->assertOk()->assertSee(['At least 128 GB', 'Tablet model 2 with Wi-Fi'])->assertDontSee('Tablet model 1 with Wi-Fi');
+        $this->assertDatabaseCount('payroll_inventory_items', 2);
+        $this->assertSame(0, InventoryItem::query()->sum('on_hand'));
+        $orders->receive($order, [
+            'reference' => 'DR-TABLET', 'delivered_on' => today()->toDateString(), 'quantities' => $order->lines()->pluck('quantity', 'id')->all(),
+        ], $warehouse);
+        $release = $request->fresh()->departmentRequest;
+        $this->assertSame($employee->id, $release->requested_by);
+        $this->assertSame(2, InventoryItem::query()->sum('reserved'));
+        app(WarehouseService::class)->review($release, $warehouse, true);
+        app(WarehouseService::class)->fulfill($release->fresh(), $warehouse);
+        $this->assertSame(0, InventoryItem::query()->sum('on_hand'));
+        $this->actingAs($employee)->get($requestUrl)->assertOk()->assertSee(['Purchase approval history', 'DR-TABLET', $release->number()]);
+    }
+}

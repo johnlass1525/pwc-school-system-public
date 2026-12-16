@@ -209,7 +209,7 @@ class Warehousing extends Page implements HasTable
         ])->headerActions([
             CreateAction::make()->label($departmentRequest ? 'Request items' : 'Request replenishment')
                 ->authorize(fn (): bool => $type->canManageQueue($actor) || ($departmentRequest && app(WarehouseService::class)->departmentFor($actor) !== null))
-                ->schema(fn (): array => WarehouseRequestForm::fields($type->canManageQueue($actor)))
+                ->schema(fn (): array => WarehouseRequestForm::fields($type->canManageQueue($actor), allowNewItems: ! $departmentRequest))
                 ->using(fn (array $data): WarehouseRequest => $this->submitRequest($type, $data, $actor)),
         ])->recordActions([
             Action::make('view')->label('View')->url(self::requestUrl(...)),
@@ -229,7 +229,7 @@ class Warehousing extends Page implements HasTable
 
     private function requestDetails(WarehouseRequest $record): array
     {
-        $record->loadMissing(['lines.item', 'lines.movement', 'requester', 'submitter', 'reviewer', 'completer', 'canceller', 'departmentRequest', 'replenishments']);
+        $record->loadMissing(['lines.item', 'lines.movement', 'requester', 'submitter', 'reviewer', 'completer', 'canceller', 'departmentRequest', 'replenishments', 'approvalEvents.actor']);
 
         return [
             Section::make()->columns(2)->schema([
@@ -246,7 +246,8 @@ class Warehousing extends Page implements HasTable
                 TextEntry::make('purpose')->placeholder('—')->columnSpanFull(),
             ]),
             RepeatableEntry::make('lines')->label('Requested items')->columns(4)->schema([
-                TextEntry::make('item.name')->label('Item'),
+                TextEntry::make('item_name')->label('Item')->state(fn (WarehouseRequestLine $record): string => $record->displayName()),
+                TextEntry::make('specifications')->placeholder('—')->visible($record->type === WarehouseRequestType::Procurement),
                 TextEntry::make('quantity')->formatStateUsing(fn (int $state, WarehouseRequestLine $record): string => "{$state} {$record->unit}"),
                 TextEntry::make('reserved_quantity')->label('Held for this request')->numeric()->visible($record->type === WarehouseRequestType::Department),
                 TextEntry::make('movement.balance_after')->label('Stock after movement')->placeholder('—'),
@@ -256,6 +257,14 @@ class Warehousing extends Page implements HasTable
                     TextEntry::make('number')->label('Request')->state(fn (WarehouseRequest $record): string => $record->number())
                         ->url(self::requestUrl(...)),
                     TextEntry::make('progress')->label('Status')->state(fn (WarehouseRequest $record): string => $record->progressLabel())->badge(),
+                ]),
+            RepeatableEntry::make('approvalEvents')->label('Purchase approval history')->columns(4)
+                ->visible($record->approvalEvents->isNotEmpty())->schema([
+                    TextEntry::make('stage')->label('Step'),
+                    TextEntry::make('decision'),
+                    TextEntry::make('actor.name')->label('By')->placeholder('—'),
+                    TextEntry::make('created_at')->label('Time')->dateTime(),
+                    TextEntry::make('notes')->placeholder('—')->columnSpanFull(),
                 ]),
             Section::make('Request history')->columns(2)->schema([
                 TextEntry::make('reviewer.name')->label('Reviewed by')->placeholder('—'),
@@ -286,12 +295,14 @@ class Warehousing extends Page implements HasTable
                         fn () => $service->submit(WarehouseRequestType::Procurement, $data, $actor, $record), 'Procurement request submitted')),
             ] : []),
             Action::make('approve')->label('Approve')->color('success')->authorize(fn (): bool => $type->canReview($actor))
-                ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Pending && ! $record->hasOutstandingPurchase())
+                ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Pending
+                    && $record->purchase_approval_stage === null && ! $record->hasOutstandingPurchase())
                 ->schema([Textarea::make('review_notes')->label('Approval notes')->trim()->maxLength(1500)])
                 ->action(fn (WarehouseRequest $record, array $data, Action $action) => $this->runWorkflow($action,
                     fn () => $service->review($record, $actor, true, $data['review_notes'] ?? null), 'Request approved')),
             Action::make('reject')->label('Reject')->color('danger')->authorize(fn (): bool => $type->canReview($actor))
-                ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Pending && ! $record->hasOutstandingPurchase())
+                ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Pending
+                    && $record->purchase_approval_stage === null && ! $record->hasOutstandingPurchase())
                 ->schema([Textarea::make('review_notes')->label('Reason')->trim()->required()->maxLength(1500)])
                 ->action(fn (WarehouseRequest $record, array $data, Action $action) => $this->runWorkflow($action,
                     fn () => $service->review($record, $actor, false, $data['review_notes']), 'Request rejected')),

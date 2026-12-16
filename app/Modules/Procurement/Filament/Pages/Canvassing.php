@@ -7,8 +7,10 @@ use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
 use App\Modules\Payroll\Models\WarehouseRequest;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Models\Supplier;
+use App\Modules\Procurement\Services\PurchaseApprovalService;
 use App\Modules\Procurement\Services\QuotationService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -81,11 +83,26 @@ class Canvassing extends Page implements HasTable
                     ->url(route('procurement.canvassing.print', $request))->openUrlInNewTab(),
                 Action::make('viewRequest')->label('View request')->url(Warehousing::requestUrl($request))
                     ->visible(fn (): bool => Warehousing::canAccessScreen('procurement-requests')),
+                Action::make('shareQuotes')->label('Send quotations to requester')->authorize('procurement.manage')->requiresConfirmation()
+                    ->visible($request->status === WarehouseRequestStatus::Pending && $request->purchase_approval_stage === PurchaseApprovalStage::Canvassing)
+                    ->action(function (Action $action) use ($request): void {
+                        $this->run($action, fn () => app(PurchaseApprovalService::class)->share($request, auth()->user()), 'Quotations sent to requester');
+                        $this->redirect(self::requestUrl($request));
+                    }),
+                Action::make('reopenQuotes')->label('Return to canvassing')->authorize('procurement.manage')
+                    ->visible(in_array($request->status, [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved], true)
+                        && $request->purchaseOrder === null && $request->purchase_approval_stage !== null
+                        && $request->purchase_approval_stage !== PurchaseApprovalStage::Canvassing)
+                    ->schema([Textarea::make('notes')->label('Reason')->trim()->maxLength(1500)->required()])
+                    ->action(function (array $data, Action $action) use ($request): void {
+                        $this->run($action, fn () => app(PurchaseApprovalService::class)->returnToCanvassing($request, auth()->user(), $data['notes']), 'Returned to canvassing');
+                        $this->redirect(self::requestUrl($request));
+                    }),
                 Procurement::createOrderAction()->record($request),
                 Action::make('viewOrder')->label('View purchase order')->visible($request->purchaseOrder !== null && Procurement::canAccessScreen('purchase-orders'))
                     ->url($request->purchaseOrder === null ? null : Procurement::orderUrl($request->purchaseOrder)),
             ])->schema([
-                TextEntry::make('status')->label('Request status')->badge(),
+                TextEntry::make('progress')->label('Request status')->state($request->progressLabel())->badge(),
                 TextEntry::make('selectedQuotation.supplier.name')->label('Selected supplier')->placeholder('—'),
                 TextEntry::make('quotationSelector.name')->label('Selected by')->placeholder('—'),
                 TextEntry::make('purpose')->placeholder('—')->columnSpanFull(),
@@ -113,7 +130,8 @@ class Canvassing extends Page implements HasTable
 
         $request = $this->requisition();
         $mayChange = in_array($request->status, [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved], true)
-            && $request->purchaseOrder === null;
+            && $request->purchaseOrder === null && ($request->purchase_approval_stage === null
+                || $request->purchase_approval_stage === PurchaseApprovalStage::Canvassing);
 
         return $table->query($request->quotations()->getQuery()->with(['supplier', 'lines.requisitionLine.item']))
             ->defaultSort('total')->emptyStateHeading('No supplier quotations')->columns([
@@ -121,7 +139,8 @@ class Canvassing extends Page implements HasTable
                 TextColumn::make('reference')->label('Quote reference')->searchable(),
                 TextColumn::make('item_prices')->label('Item and unit price')->listWithLineBreaks()->wrap()
                     ->state(fn (ProcurementQuotation $record): array => $record->lines->sortBy('warehouse_request_line_id')
-                        ->map(fn ($line): string => $line->requisitionLine->item->name.' · ₱'.number_format($line->unit_cost, 2).'/'.$line->requisitionLine->unit)->values()->all()),
+                        ->map(fn ($line): string => $line->requisitionLine->displayName().' · ₱'.number_format($line->unit_cost, 2).'/'.$line->requisitionLine->unit
+                            .(filled($line->offer_details) ? ' · '.$line->offer_details : ''))->values()->all()),
                 TextColumn::make('total')->money('PHP')->sortable(),
                 TextColumn::make('delivery_days')->label('Lead time (days)')->numeric()->sortable()->placeholder('—'),
                 TextColumn::make('quoted_on')->date()->toggleable(isToggledHiddenByDefault: true),
@@ -147,12 +166,13 @@ class Canvassing extends Page implements HasTable
                         'supplier_id' => $record->supplier_id, 'reference' => $record->reference, 'quoted_on' => $record->quoted_on,
                         'valid_until' => $record->valid_until, 'delivery_days' => $record->delivery_days, 'terms' => $record->terms,
                         'unit_costs' => $record->lines->pluck('unit_cost', 'warehouse_request_line_id')->all(),
+                        'offers' => $record->lines->pluck('offer_details', 'warehouse_request_line_id')->all(),
                     ])->schema(fn (): array => $this->quotationFields($request))
                     ->action(function (ProcurementQuotation $record, array $data, Action $action) use ($request): void {
                         $this->saveQuotation($request, $data, $action, $record);
                     }),
                 Action::make('selectSupplier')->label('Select supplier')->authorize('procurement.manage')->requiresConfirmation()
-                    ->visible(fn (ProcurementQuotation $record): bool => $mayChange && $record->isCurrent() && $record->id !== (int) $request->selected_quotation_id)
+                    ->visible(fn (ProcurementQuotation $record): bool => $mayChange && $request->purchase_approval_stage === null && $record->isCurrent() && $record->id !== (int) $request->selected_quotation_id)
                     ->modalHeading(fn (ProcurementQuotation $record): string => 'Select '.$record->supplier->name)
                     ->action(function (ProcurementQuotation $record, Action $action) use ($request): void {
                         $this->run($action, fn () => app(QuotationService::class)->select($record, auth()->user()), 'Supplier selected');
@@ -177,8 +197,11 @@ class Canvassing extends Page implements HasTable
             DatePicker::make('valid_until')->afterOrEqual('quoted_on'),
             TextInput::make('delivery_days')->label('Lead time (days)')->integer()->minValue(0)->maxValue(3650),
             Textarea::make('terms')->trim()->maxLength(1500),
-            Section::make('Requested items')->schema($request->lines()->with('item')->get()->map(fn ($line): TextInput => TextInput::make('unit_costs.'.$line->id)->label("{$line->item->name} · {$line->quantity} {$line->unit}")
-                ->prefix('₱')->numeric()->minValue(0.01)->maxValue(9999999999.99)->step(0.01)->required())->all()),
+            Section::make('Requested items')->schema($request->lines()->with('item')->get()->flatMap(fn ($line): array => [
+                TextInput::make('unit_costs.'.$line->id)->label($line->displayName()." · {$line->quantity} {$line->unit}")
+                    ->prefix('₱')->numeric()->minValue(0.01)->maxValue(9999999999.99)->step(0.01)->required(),
+                Textarea::make('offers.'.$line->id)->label('Offered brand, model, or specifications')->trim()->maxLength(1500),
+            ])->all()),
         ];
     }
 

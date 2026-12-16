@@ -19,7 +19,7 @@ class PurchaseOrderDocumentController
             && Procurement::canAccessScreen('purchase-orders'), 403);
 
         return response()->view('procurement::purchase-order', [
-            'order' => $order->loadMissing(['lines', 'buyer', 'requisition.reviewer']),
+            'order' => $order->loadMissing(['lines.requisitionLine', 'buyer', 'requisition.reviewer', 'quotation.lines']),
             'theme' => $theme,
         ])->header('Cache-Control', 'private, no-store');
     }

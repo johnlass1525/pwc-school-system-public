@@ -8,6 +8,7 @@ use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Services\WarehouseService;
+use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Enums\PurchaseOrderStatus;
 use App\Modules\Procurement\Models\PurchaseDelivery;
 use App\Modules\Procurement\Models\PurchaseOrder;
@@ -15,6 +16,7 @@ use App\Modules\Procurement\Models\Supplier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PurchaseOrderService
@@ -48,15 +50,35 @@ class PurchaseOrderService
             $requestLines = $request->lines()->with('item')->get();
             $prices = $quotation->lines->keyBy('warehouse_request_line_id');
             $orderLines = [];
+            $releaseLines = [];
             foreach ($requestLines as $line) {
                 $quoteLine = $prices->get($line->id);
-                if ($quoteLine === null || ! $line->item->is_active || $line->item->unit !== $line->unit) {
+                $item = $line->item;
+                if ($item === null && $request->purchase_approval_stage === PurchaseApprovalStage::Approved && filled($line->requested_item_name)) {
+                    $item = InventoryItem::query()->create([
+                        'sku' => 'BUY-'.Str::upper((string) Str::ulid()), 'name' => $line->requested_item_name,
+                        'category' => 'Purchased items', 'unit' => $line->unit, 'is_active' => true,
+                    ]);
+                    $line->update(['inventory_item_id' => $item->id]);
+                }
+                if ($quoteLine === null || ! $item?->is_active || $item->unit !== $line->unit) {
                     throw ValidationException::withMessages(['quotation_id' => 'Check the item, unit of measure, and price on every quotation line.']);
                 }
                 $orderLines[] = [
-                    'warehouse_request_line_id' => $line->id, 'item_name' => $line->item->name, 'item_code' => $line->item->sku,
+                    'warehouse_request_line_id' => $line->id, 'item_name' => $line->displayName(), 'item_code' => $item->sku,
                     'unit' => $line->unit, 'quantity' => $line->quantity, 'unit_cost' => $quoteLine->unit_cost, 'total' => $quoteLine->total,
                 ];
+                $releaseLines[] = ['inventory_item_id' => $item->id, 'unit' => $line->unit, 'quantity' => $line->quantity];
+            }
+
+            if ($request->purchase_approval_stage === PurchaseApprovalStage::Approved && $request->department_request_id === null) {
+                $release = WarehouseRequest::query()->create([
+                    'type' => WarehouseRequestType::Department, 'status' => WarehouseRequestStatus::Pending,
+                    'department_id' => $request->department_id, 'requested_by' => $request->requested_by,
+                    'submitted_by' => $request->submitted_by, 'purpose' => $request->purpose, 'waits_for_purchase' => true,
+                ]);
+                $release->lines()->createMany($releaseLines);
+                $request->update(['department_request_id' => $release->id]);
             }
 
             $order = $request->purchaseOrder()->create([
@@ -156,7 +178,8 @@ class PurchaseOrderService
     private function lockApprovedRequest(int $id): WarehouseRequest
     {
         $request = WarehouseRequest::query()->where('type', WarehouseRequestType::Procurement)->lockForUpdate()->findOrFail($id);
-        if ($request->status !== WarehouseRequestStatus::Approved) {
+        if ($request->status !== WarehouseRequestStatus::Approved
+            || ($request->purchase_approval_stage !== null && $request->purchase_approval_stage !== PurchaseApprovalStage::Approved)) {
             throw ValidationException::withMessages(['request' => 'The purchase request must be approved and open.']);
         }
 
