@@ -28,7 +28,7 @@ class QuotationAttachmentController
         $requester = (int) $requisition->requested_by === (int) $actor->id && MySupplyRequests::canAccess()
             && $requisition->hasSharedQuotations();
         abort_unless($canvassingStaff || $requester || ((int) $requisition->selected_quotation_id === (int) $quotation->id
-            && $approvals->awaiting($actor)->whereKey($requisition->id)->exists()), 403);
+            && $approvals->awaiting($actor, includeOverrides: true)->whereKey($requisition->id)->exists()), 403);
 
         $path = $quotation->attachment_path;
         abort_unless(is_string($path) && str_starts_with($path, QuotationAttachment::DIRECTORY.'/'), 404);

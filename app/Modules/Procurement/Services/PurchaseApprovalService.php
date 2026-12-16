@@ -19,9 +19,13 @@ class PurchaseApprovalService
 {
     public const ACCOUNTING_PERMISSION = 'procurement.approve_accounting';
 
+    private const PROCUREMENT_PERMISSION = 'warehouse.approve_procurement';
+
+    private const OVERRIDABLE_STAGES = [PurchaseApprovalStage::UnitHead, PurchaseApprovalStage::Accounting];
+
     public function hasApprovalAccess(User $actor): bool
     {
-        if ($actor->canAny([self::ACCOUNTING_PERMISSION, 'warehouse.approve_procurement'])) {
+        if ($actor->canAny([self::ACCOUNTING_PERMISSION, self::PROCUREMENT_PERMISSION])) {
             return true;
         }
 
@@ -30,21 +34,27 @@ class PurchaseApprovalService
         return $employeeId !== null && Employee::query()->active()->where('supervisor_id', $employeeId)->exists();
     }
 
-    public function awaiting(User $actor): Builder
+    public function awaiting(User $actor, bool $includeOverrides = false): Builder
     {
         $employeeId = $actor->employee()->active()->value('id');
         $stages = [];
         if ($actor->can(self::ACCOUNTING_PERMISSION)) {
             $stages[] = PurchaseApprovalStage::Accounting->value;
         }
-        if ($actor->can('warehouse.approve_procurement')) {
+        if ($actor->can(self::PROCUREMENT_PERMISSION)) {
             $stages[] = PurchaseApprovalStage::Procurement->value;
         }
 
         return WarehouseRequest::query()->where('type', WarehouseRequestType::Procurement)
             ->where('status', WarehouseRequestStatus::Pending)
-            ->where(function (Builder $query) use ($actor, $employeeId, $stages): void {
+            ->where(function (Builder $query) use ($actor, $employeeId, $stages, $includeOverrides): void {
                 $query->whereIn('purchase_approval_stage', $stages);
+                if ($includeOverrides && $actor->can(self::PROCUREMENT_PERMISSION)) {
+                    $query->orWhere(fn (Builder $requests): Builder => $requests
+                        ->whereIn('purchase_approval_stage', self::OVERRIDABLE_STAGES)
+                        ->whereNotNull('selected_quotation_id'));
+                }
+
                 if ($employeeId !== null) {
                     $query->orWhere(fn (Builder $requests): Builder => $requests
                         ->where('purchase_approval_stage', PurchaseApprovalStage::UnitHead)
@@ -115,25 +125,69 @@ class PurchaseApprovalService
         DB::transaction(function () use ($record, $actor, $approve, $notes, $expectedStage): void {
             $request = $this->lockPending($record);
             $stage = $request->purchase_approval_stage;
-            abort_unless($this->awaiting($actor)->whereKey($request->id)->exists(), 403);
+            abort_unless($this->canDecide($request, $actor), 403);
             $this->requireStage($request, $expectedStage ?? $record->purchase_approval_stage ?? $stage);
-            if ($approve && ! $request->selectedQuotation?->isCurrent()) {
-                throw ValidationException::withMessages(['quotation' => 'The confirmed quotation is unavailable. Procurement can return the request to canvassing.']);
+            if ($approve) {
+                $this->requireCurrentQuotation($request);
             }
 
             $this->record($request, $actor, $approve ? 'Approved' : 'Rejected', $notes);
             if (! $approve || $stage === PurchaseApprovalStage::Procurement) {
-                $request->update([
-                    'status' => $approve ? WarehouseRequestStatus::Approved : WarehouseRequestStatus::Rejected,
-                    'purchase_approval_stage' => $approve ? PurchaseApprovalStage::Approved : $stage,
-                    'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_notes' => $notes,
-                ]);
+                $this->completeReview($request, $actor, $approve, $notes);
 
                 return;
             }
 
             $request->update(['purchase_approval_stage' => $stage->nextApproval()]);
         }, attempts: 3);
+    }
+
+    public function canDecide(WarehouseRequest $request, User $actor): bool
+    {
+        return $this->awaiting($actor)->whereKey($request->id)->exists();
+    }
+
+    public function canOverride(WarehouseRequest $request, User $actor): bool
+    {
+        return $actor->can(self::PROCUREMENT_PERMISSION)
+            && $request->type === WarehouseRequestType::Procurement
+            && $request->status === WarehouseRequestStatus::Pending
+            && in_array($request->purchase_approval_stage, self::OVERRIDABLE_STAGES, true)
+            && $request->selected_quotation_id !== null;
+    }
+
+    public function override(WarehouseRequest $record, User $actor, ?string $notes = null, ?PurchaseApprovalStage $expectedStage = null): void
+    {
+        Gate::forUser($actor)->authorize(self::PROCUREMENT_PERMISSION);
+        Validator::validate(['notes' => $notes], ['notes' => ['nullable', 'string', 'max:1500']]);
+
+        DB::transaction(function () use ($record, $actor, $notes, $expectedStage): void {
+            $request = $this->lockPending($record);
+            $this->requireStage($request, $expectedStage ?? $record->purchase_approval_stage ?? $request->purchase_approval_stage);
+            if (! in_array($request->purchase_approval_stage, self::OVERRIDABLE_STAGES, true)) {
+                throw ValidationException::withMessages(['request' => 'Overrides are available while a request is awaiting Unit Head or Accounting approval.']);
+            }
+
+            $this->requireCurrentQuotation($request);
+            $this->record($request, $actor, 'Approved by override', $notes);
+            $this->completeReview($request, $actor, true, $notes);
+        }, attempts: 3);
+    }
+
+    private function completeReview(WarehouseRequest $request, User $actor, bool $approve, ?string $notes): void
+    {
+        $request->update([
+            'status' => $approve ? WarehouseRequestStatus::Approved : WarehouseRequestStatus::Rejected,
+            'purchase_approval_stage' => $approve ? PurchaseApprovalStage::Approved : $request->purchase_approval_stage,
+            'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_notes' => $notes,
+        ]);
+    }
+
+    private function requireCurrentQuotation(WarehouseRequest $request): void
+    {
+        if (! $request->selectedQuotation?->isCurrent()) {
+            throw ValidationException::withMessages(['quotation' => 'The confirmed quotation is unavailable. Procurement can return the request to canvassing.']);
+        }
     }
 
     private function lockPending(WarehouseRequest $record, bool $allowApproved = false): WarehouseRequest

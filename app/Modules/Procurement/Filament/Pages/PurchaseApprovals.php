@@ -19,6 +19,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class PurchaseApprovals extends Page implements HasTable
@@ -50,7 +51,7 @@ class PurchaseApprovals extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        return $table->query(app(PurchaseApprovalService::class)->awaiting(auth()->user())
+        return $table->query(app(PurchaseApprovalService::class)->awaiting(auth()->user(), includeOverrides: true)
             ->with(['department', 'requester', 'lines.item', 'selectedQuotation.supplier', 'selectedQuotation.lines.requisitionLine.item']))
             ->defaultSort('id')->emptyStateHeading('No purchase requests awaiting your approval')
             ->columns([
@@ -77,26 +78,45 @@ class PurchaseApprovals extends Page implements HasTable
                     ->openUrlInNewTab(),
                 $this->decisionAction(true),
                 $this->decisionAction(false),
+                $this->decisionAction(true, override: true),
             ]);
     }
 
-    private function decisionAction(bool $approve): Action
+    private function decisionAction(bool $approve, bool $override = false): Action
     {
-        return Action::make($approve ? 'approve' : 'reject')->label($approve ? 'Approve' : 'Reject')
-            ->color($approve ? 'success' : 'danger')
+        $approvals = app(PurchaseApprovalService::class);
+        $label = $override ? 'Override approvals' : ($approve ? 'Approve' : 'Reject');
+        $notification = $override ? 'Purchase request approved by override' : ($approve ? 'Purchase request approved' : 'Purchase request rejected');
+
+        return Action::make($override ? 'overrideApprovals' : ($approve ? 'approve' : 'reject'))->label($label)
+            ->color($override ? 'warning' : ($approve ? 'success' : 'danger'))
+            ->visible(fn (WarehouseRequest $record): bool => $override
+                ? $approvals->canOverride($record, auth()->user())
+                : $approvals->canDecide($record, auth()->user()))
             ->fillForm(fn (WarehouseRequest $record): array => ['stage' => $record->purchase_approval_stage->value])
-            ->modalHeading(fn (WarehouseRequest $record): string => ($approve ? 'Approve ' : 'Reject ').$record->number())
-            ->schema([Hidden::make('stage')->required(), Textarea::make('notes')->label($approve ? 'Approval notes' : 'Reason')
-                ->trim()->maxLength(1500)->required(! $approve)])
-            ->action(function (WarehouseRequest $record, array $data, Action $action) use ($approve): void {
+            ->modalHeading(fn (WarehouseRequest $record): string => $label.' for '.$record->number())
+            ->modalDescription($override ? fn (WarehouseRequest $record): string => $record->purchase_approval_stage === PurchaseApprovalStage::UnitHead
+                ? 'Approve this request through Procurement and skip the remaining Unit Head and Accounting approvals.'
+                : 'Approve this request through Procurement and skip the remaining Accounting approval.' : null)
+            ->schema([Hidden::make('stage')->required()->rule(Rule::enum(PurchaseApprovalStage::class)),
+                Textarea::make('notes')->label($override ? 'Override notes' : ($approve ? 'Approval notes' : 'Reason'))
+                    ->trim()->maxLength(1500)->required(! $approve)])
+            ->action(function (WarehouseRequest $record, array $data, Action $action) use ($approvals, $approve, $override, $notification): void {
                 $this->hydrate();
+                $actor = auth()->user();
+                $stage = PurchaseApprovalStage::from($data['stage']);
+                $notes = $data['notes'] ?? null;
                 try {
-                    app(PurchaseApprovalService::class)->decide($record, auth()->user(), $approve, $data['notes'] ?? null, PurchaseApprovalStage::tryFrom($data['stage']));
+                    if ($override) {
+                        $approvals->override($record, $actor, $notes, $stage);
+                    } else {
+                        $approvals->decide($record, $actor, $approve, $notes, $stage);
+                    }
                 } catch (ValidationException $exception) {
                     Notification::make()->danger()->title('Decision could not be saved')->body(collect($exception->errors())->flatten()->first())->send();
                     $action->halt();
                 }
-                Notification::make()->success()->title($approve ? 'Purchase request approved' : 'Purchase request rejected')->send();
+                Notification::make()->success()->title($notification)->send();
             });
     }
 }

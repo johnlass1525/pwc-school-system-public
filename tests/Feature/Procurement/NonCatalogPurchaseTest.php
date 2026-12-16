@@ -21,6 +21,7 @@ use App\Modules\Procurement\Services\PurchaseOrderService;
 use App\Modules\Procurement\Services\QuotationService;
 use Database\Seeders\NonCatalogPurchaseSampleSeeder;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -58,6 +59,75 @@ class NonCatalogPurchaseTest extends HrTestCase
             $this->assertSame($samples[$index]->id, $approvals->awaiting($actor)->sole()->id);
         }
         $this->assertFalse($samples[0]->requester->is_active);
+    }
+
+    public function test_procurement_can_override_pending_approvals_with_or_without_a_unit_head(): void
+    {
+        $this->seed(NonCatalogPurchaseSampleSeeder::class);
+        [$unconfirmed, $assigned, $accountingRequest, $procurementRequest, $received] = WarehouseRequest::query()
+            ->where('type', WarehouseRequestType::Procurement)->orderBy('id')->get()->all();
+
+        $procurement = $this->userWithRole('procurement_officer');
+        $head = $this->userWithRole('teacher');
+        $headEmployee = $this->hire(['user_id' => $head->id, 'department_id' => $assigned->department_id]);
+        $accounting = $this->userWithRole('accountant');
+        $requester = $assigned->requester->employee;
+        $requester->update(['supervisor_id' => $headEmployee->id]);
+        $approvals = app(PurchaseApprovalService::class);
+
+        $this->actingAs($head);
+        Livewire::test(PurchaseApprovals::class)->assertCanSeeTableRecords([$assigned])
+            ->assertTableActionVisible('approve', $assigned)->assertTableActionHidden('overrideApprovals', $assigned);
+
+        try {
+            $approvals->override($assigned, $accounting);
+            $this->fail('Accounting cannot override approvals.');
+        } catch (AuthorizationException) {
+            $this->assertSame(PurchaseApprovalStage::UnitHead, $assigned->fresh()->purchase_approval_stage);
+        }
+
+        try {
+            $approvals->override($unconfirmed, $procurement);
+            $this->fail('An unconfirmed request cannot be approved by override.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('request', $exception->errors());
+        }
+
+        $this->actingAs($procurement);
+        Livewire::test(PurchaseApprovals::class)
+            ->assertCanSeeTableRecords([$assigned, $accountingRequest, $procurementRequest])
+            ->assertCanNotSeeTableRecords([$unconfirmed, $received])
+            ->assertTableActionHidden('approve', $assigned)->assertTableActionHidden('reject', $assigned)
+            ->assertTableActionVisible('overrideApprovals', $assigned)
+            ->assertTableActionHidden('overrideApprovals', $procurementRequest)
+            ->callTableAction('overrideApprovals', $assigned, data: ['notes' => 'Confirmed with Procurement'])
+            ->assertNotified('Purchase request approved by override');
+
+        $event = $assigned->approvalEvents()->reorderDesc('id')->firstOrFail();
+        $this->assertSame(PurchaseApprovalStage::UnitHead, $event->stage);
+        $this->assertSame('Approved by override', $event->decision);
+        $this->assertSame('Confirmed with Procurement', $event->notes);
+        $this->assertSame($procurement->id, $event->actor_id);
+        $this->assertSame($assigned->selected_quotation_id, $event->quotation_id);
+        $this->assertSame($procurement->id, $assigned->fresh()->reviewed_by);
+
+        $requester->update(['supervisor_id' => null]);
+        $approvals->confirm($unconfirmed, $unconfirmed->requester, $unconfirmed->quotations()->firstOrFail()->id);
+        $unassigned = $unconfirmed->refresh();
+        $this->assertNull($unassigned->requester->employee->supervisor_id);
+        Livewire::test(PurchaseApprovals::class)->assertCanSeeTableRecords([$unassigned])
+            ->callTableAction('overrideApprovals', $unassigned)->assertNotified('Purchase request approved by override');
+
+        $approvals->override($accountingRequest, $procurement);
+        $this->assertSame(PurchaseApprovalStage::Accounting, $accountingRequest->approvalEvents()->reorderDesc('id')->firstOrFail()->stage);
+        foreach ([$assigned, $unassigned, $accountingRequest] as $approvedRequest) {
+            $approvedRequest->refresh();
+            $this->assertSame(WarehouseRequestStatus::Approved, $approvedRequest->status);
+            $this->assertSame(PurchaseApprovalStage::Approved, $approvedRequest->purchase_approval_stage);
+        }
+
+        $order = app(PurchaseOrderService::class)->create($assigned, ['quotation_id' => $assigned->selected_quotation_id], $procurement);
+        $this->assertTrue($assigned->purchaseOrder()->whereKey($order->id)->exists());
     }
 
     public function test_procurement_can_file_a_non_catalog_purchase_for_an_employee_who_confirms_the_quote(): void
