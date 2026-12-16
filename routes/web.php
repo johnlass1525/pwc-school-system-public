@@ -100,6 +100,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('edtr-reports/{report}', [HrReportController::class, 'edtr'])->name('edtr-report');
     Route::get('login-activity/{account}', LoginActivityPrintController::class)->whereNumber('account')->name('login-activity');
     Route::get('supply-reports/{report}', SupplyReportController::class)->name('supply-report');
+    Route::get('supply-reports/{report}/excel', [SupplyReportController::class, 'excel'])->name('supply-report-excel');
     // DepEd school forms (Nursery to Grade 12).
     Route::get('sf1/{section}/{term}', [SchoolFormController::class, 'sf1'])->name('sf1');
     Route::get('sf9/{enrollment}', [SchoolFormController::class, 'sf9'])->name('sf9');

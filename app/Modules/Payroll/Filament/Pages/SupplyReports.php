@@ -111,6 +111,11 @@ class SupplyReports extends Page implements HasTable
         return $this->report->label();
     }
 
+    public function getPageClasses(): array
+    {
+        return [...parent::getPageClasses(), 'pwc-supply-report'];
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -165,9 +170,13 @@ class SupplyReports extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
+        $parameters = fn (): array => ['report' => $this->report->value, ...$this->appliedFilters];
+
         return [
             Action::make('printReport')->label('Print report')->icon(Heroicon::OutlinedPrinter)
-                ->url(fn (): string => route('documents.supply-report', ['report' => $this->report->value, ...$this->appliedFilters]), shouldOpenInNewTab: true),
+                ->url(fn (): string => route('documents.supply-report', $parameters()), shouldOpenInNewTab: true),
+            Action::make('exportExcel')->label('Export to Excel')->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
+                ->url(fn (): string => route('documents.supply-report-excel', $parameters())),
         ];
     }
 
@@ -175,15 +184,16 @@ class SupplyReports extends Page implements HasTable
     {
         $reports = app(SupplyReportService::class);
         $fields = $reports->fields($this->report);
+        $currencyColumn = $this->report->currencyColumn();
 
-        return $table->records(function (int|string $page, int|string $recordsPerPage) use ($reports, $fields): LengthAwarePaginator {
+        return $table->records(function (int|string $page, int|string $recordsPerPage) use ($reports, $fields, $currencyColumn): LengthAwarePaginator {
             $this->hydrate();
 
             return $reports->query($this->report, $this->appliedFilters, auth()->user())
                 ->paginate(max(1, min(100, (int) $recordsPerPage)), page: max(1, (int) $page))
-                ->through(fn (Model $record): array => $reports->row($record, $fields));
+                ->through(fn (Model $record): array => $reports->row($record, $fields, $currencyColumn));
         })->paginated([25, 50, 100])->emptyStateHeading('No matching records')
             ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
-                ->label($label)->wrap()->placeholder('—'), array_keys($fields)));
+                ->label($label)->wrapHeader()->wrap()->placeholder('—'), array_keys($fields)));
     }
 }

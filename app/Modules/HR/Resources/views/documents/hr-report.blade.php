@@ -36,10 +36,9 @@
             h1 { font-size: 1.4rem; }
             table { table-layout: fixed; font-size: .8125rem; line-height: 1.25; }
             th, td { box-sizing: border-box; padding: .25rem .4rem; }
-            th:nth-child(1) { width: 20%; }
-            th:nth-child(2) { width: 13%; }
-            th:nth-child(3) { width: 14%; }
-            th:nth-child(4) { width: 26%; }
+            @foreach ($compactColumnWidths ?? [20, 13, 14, 26] as $width)
+                th:nth-child({{ $loop->iteration }}) { width: {{ $width }}%; }
+            @endforeach
             @page { margin: 10mm; }
             @media print {
                 body { max-width: none; }

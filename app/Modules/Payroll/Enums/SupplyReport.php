@@ -67,6 +67,16 @@ enum SupplyReport: string
         };
     }
 
+    public function currencyColumn(): ?string
+    {
+        return match ($this) {
+            self::Assets => 'Cost',
+            self::Quotations => 'Quoted total',
+            self::Orders => 'Order total',
+            default => null,
+        };
+    }
+
     public function dateColumn(): ?string
     {
         return match ($this) {

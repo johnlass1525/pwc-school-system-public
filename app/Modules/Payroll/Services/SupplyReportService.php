@@ -129,7 +129,7 @@ class SupplyReportService
                 'Asset tag' => 'asset_tag', 'Asset' => 'name', 'Category' => 'category', 'Serial number' => 'serial_number',
                 'Department' => 'department.name', 'Room' => 'room.code', 'Custodian' => 'custodian.full_name',
                 'Status' => 'status', 'Acquired' => 'acquired_on',
-                'Cost' => fn (Asset $asset): ?string => $this->money($asset->acquisition_cost),
+                'Cost' => 'acquisition_cost',
             ],
             SupplyReport::Stock => [
                 'Item code' => 'sku', 'Item' => 'name', 'Category' => 'category', 'Room' => 'room.code', 'Unit' => 'unit',
@@ -166,14 +166,14 @@ class SupplyReportService
                 'Quote reference' => 'reference', 'Quoted on' => 'quoted_on', 'Supplier' => 'supplier.name', 'Valid through' => 'valid_until',
                 'Request' => fn (ProcurementQuotation $quote): ?string => $quote->requisition?->number(),
                 'Selected' => fn (ProcurementQuotation $quote): string => (int) $quote->requisition?->selected_quotation_id === (int) $quote->getKey() ? 'Yes' : 'No',
-                'Lead time (days)' => 'delivery_days', 'Quoted total' => fn (ProcurementQuotation $quote): ?string => $this->money($quote->total),
+                'Lead time (days)' => 'delivery_days', 'Quoted total' => 'total',
             ],
             SupplyReport::Orders => [
                 'Order' => fn (PurchaseOrder $order): string => $order->number(), 'Ordered on' => 'ordered_on',
                 'Expected on' => 'expected_on', 'Supplier' => 'supplier_name', 'Department' => 'requisition.department.name', 'Status' => 'status',
                 'Received / ordered' => fn (PurchaseOrder $order): string => $order->lines->map(
                     fn (PurchaseOrderLine $line): string => "{$line->received_quantity}/{$line->quantity} {$line->unit} · {$line->item_name}")->implode('; '),
-                'Order total' => fn (PurchaseOrder $order): ?string => $this->money($order->total),
+                'Order total' => 'total',
             ],
             SupplyReport::Deliveries => [
                 'Received on' => 'delivered_on', 'Delivery reference' => 'reference', 'Order' => fn (PurchaseDelivery $delivery): ?string => $delivery->order?->number(),
@@ -189,7 +189,7 @@ class SupplyReportService
      * @param  array<string, string|Closure>  $fields
      * @return array<string, int|string|null>
      */
-    public function row(Model $record, array $fields): array
+    public function row(Model $record, array $fields, ?string $currencyColumn = null): array
     {
         $row = [];
         foreach ($fields as $label => $field) {
@@ -197,6 +197,7 @@ class SupplyReportService
             $row[Str::slug($label, '_')] = match (true) {
                 $value instanceof HasLabel => $value->getLabel(),
                 $value instanceof DateTimeInterface => $value->format('M j, Y'),
+                $label === $currencyColumn => $this->money($value),
                 default => $value,
             };
         }

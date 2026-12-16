@@ -4,6 +4,7 @@ namespace App\Modules\Payroll\Http\Controllers;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
+use App\Modules\Payroll\Exports\SupplyReportExport;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
 use App\Modules\Payroll\Services\SupplyReportService;
 use Filament\Facades\Filament;
@@ -12,16 +13,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SupplyReportController
 {
     public function __invoke(Request $request, SupplyReport $report, SupplyReportService $reports): Response
     {
-        $actor = $request->user();
-        abort_unless($actor instanceof User && $actor->canAccessPanel(Filament::getPanel('admin'))
-            && SupplyReports::canAccessReport($report, $actor), 403);
-
-        $filters = Validator::validate($request->query(), $report->filterRules());
+        [$actor, $filters] = $this->validatedReport($request, $report);
         $filterLabels = array_filter([
             'From' => $filters['from'] ?? null,
             'Through' => $filters['through'] ?? null,
@@ -37,8 +36,32 @@ class SupplyReportController
         return response()->view('hr::documents.hr-report', [
             'title' => $report->label(),
             'columns' => $columns,
-            'rows' => $reports->query($report, $filters, $actor)->lazy(500)->map(fn (Model $record): array => $reports->row($record, $fields)),
+            'rows' => $reports->query($report, $filters, $actor)->lazy(500)
+                ->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn())),
             'filterLabels' => $filterLabels,
+            'compactTable' => true,
+            'compactColumnWidths' => [],
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function excel(Request $request, SupplyReport $report, SupplyReportService $reports): BinaryFileResponse
+    {
+        [$actor, $filters] = $this->validatedReport($request, $report);
+
+        return Excel::download(
+            new SupplyReportExport($reports, $report, $filters, $actor),
+            $report->value.'-'.today()->toDateString().'.xlsx',
+            headers: ['Cache-Control' => 'no-store'],
+        )->setPrivate();
+    }
+
+    /** @return array{User, array<string, mixed>} */
+    private function validatedReport(Request $request, SupplyReport $report): array
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User && $actor->canAccessPanel(Filament::getPanel('admin'))
+            && SupplyReports::canAccessReport($report, $actor), 403);
+
+        return [$actor, Validator::validate($request->query(), $report->filterRules())];
     }
 }

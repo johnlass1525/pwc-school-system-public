@@ -137,6 +137,13 @@
     .fi-ta-table .fi-ta-text-item-label,
     .fi-ta-table .fi-ta-cell { font-size: 0.8125rem; line-height: 1.15rem; }
     .fi-ta-table .fi-ta-text-description { font-size: 0.75rem; line-height: 1rem; }
+    .pwc-supply-report .fi-ta-table { table-layout: fixed; min-width: 36rem; }
+    .pwc-supply-report .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-text:not(.fi-inline)) {
+        padding: 0.25rem 0.375rem;
+        overflow-wrap: anywhere;
+    }
+    .pwc-supply-report .fi-ta-table .fi-ta-header-cell { font-size: 0.6875rem; line-height: 0.9375rem; }
+    .pwc-supply-report .fi-ta-table :is(.fi-ta-text-item, .fi-ta-text-item-label) { font-size: 0.75rem; line-height: 1rem; }
     .fi-ta-table .fi-ta-icon .fi-icon { width: 1.125rem; height: 1.125rem; }
     .fi-ta-table .fi-badge { padding-block: 0.0625rem; padding-inline: 0.375rem; font-size: 0.6875rem; line-height: 1rem; min-height: 0; }
     .fi-ta-table .fi-ta-actions { gap: 0.5rem; }
