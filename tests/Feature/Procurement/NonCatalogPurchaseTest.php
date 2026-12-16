@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Procurement;
 
+use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
+use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
@@ -11,10 +13,12 @@ use App\Modules\Payroll\Services\WarehouseService;
 use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Filament\Pages\PurchaseApprovals;
+use App\Modules\Procurement\Models\PurchaseOrder;
 use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
 use App\Modules\Procurement\Services\PurchaseOrderService;
 use App\Modules\Procurement\Services\QuotationService;
+use Database\Seeders\NonCatalogPurchaseSampleSeeder;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -23,6 +27,38 @@ use Tests\Feature\HR\HrTestCase;
 
 class NonCatalogPurchaseTest extends HrTestCase
 {
+    public function test_sample_tablet_requests_cover_the_approval_queues_and_a_completed_release(): void
+    {
+        $this->seed(NonCatalogPurchaseSampleSeeder::class);
+        $this->seed(NonCatalogPurchaseSampleSeeder::class);
+
+        $samples = WarehouseRequest::query()->where('type', WarehouseRequestType::Procurement)->orderBy('id')->get();
+        $this->assertSame([
+            PurchaseApprovalStage::Requester, PurchaseApprovalStage::UnitHead, PurchaseApprovalStage::Accounting,
+            PurchaseApprovalStage::Procurement, PurchaseApprovalStage::Approved,
+        ], $samples->pluck('purchase_approval_stage')->all());
+        $this->assertNull($samples[0]->selected_quotation_id);
+        $this->assertNull($samples[0]->lines()->sole()->inventory_item_id);
+        $this->assertSame([2, 2, 2, 2, 2], $samples->map(fn (WarehouseRequest $request): int => $request->quotations()->count())->all());
+        $this->assertSame(
+            ['12950.00', '13750.00'],
+            $samples[0]->quotations()->orderBy('total')->get()->pluck('total')->all(),
+        );
+        $this->assertSame(WarehouseRequestStatus::Received, $samples[4]->status);
+        $this->assertSame(WarehouseRequestStatus::Issued, $samples[4]->departmentRequest->status);
+        $this->assertDatabaseCount('procurement_orders', 1);
+        $this->assertDatabaseCount('payroll_stock_movements', 2);
+        $this->assertSame('SAMPLE-TAB-RECEIPT-5', PurchaseOrder::query()->sole()->deliveries()->sole()->reference);
+
+        $approvals = app(PurchaseApprovalService::class);
+        foreach (['unit-head' => 1, 'accounting' => 2, 'procurement' => 3] as $role => $index) {
+            $actor = User::query()->where('username', 'sample-tablet-'.$role)->sole();
+            $this->assertFalse($actor->is_active);
+            $this->assertSame($samples[$index]->id, $approvals->awaiting($actor)->sole()->id);
+        }
+        $this->assertFalse($samples[0]->requester->is_active);
+    }
+
     public function test_employee_confirms_a_tablet_quotation_and_all_three_approvals_precede_the_order(): void
     {
         $employee = $this->userWithRole('teacher');

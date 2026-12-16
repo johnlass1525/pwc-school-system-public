@@ -45,7 +45,7 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **Items outside inventory** can be requested by name and specifications in **My Supply Requests → Request a purchase**. Procurement shares supplier quotations. The requesting employee confirms a quotation, then approvals go to the employee’s linked HR supervisor as unit head, Accounting, and Procurement in that order. The purchase order creates the new inventory item and a linked warehouse release. Stock increases as deliveries are recorded.
 - **Procurement Officers** can view both queues across departments, file for an employee or department, and approve or release warehouse stock. They review purchase requests and place orders. Assign **Warehouse Custodian** to staff who maintain stock and record deliveries.
 
-Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database.
+Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database. Run `php artisan db:seed --class=NonCatalogPurchaseSampleSeeder` for five tablet purchase examples from requester confirmation through warehouse release.
 
 ## Rules (`PayrollService`, `ContributionService`)
 - Who is paid: employees with a contract in force during the period (the latest one starting on or before the period
