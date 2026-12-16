@@ -10,6 +10,7 @@ use App\Modules\Payroll\Models\Asset;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\StockMovement;
 use App\Modules\Payroll\Services\StockMovementService;
+use App\Modules\Procurement\Filament\Pages\Procurement;
 use App\Modules\Registrar\Models\Room;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -230,7 +231,7 @@ class AssetInventory extends Page implements HasTable
 
     private function movementsTable(Table $table): Table
     {
-        return $table->query(StockMovement::query()->with(['item', 'department', 'recorder', 'warehouseRequestLine.request']))->defaultSort('id', 'desc')
+        return $table->query(StockMovement::query()->with(['item', 'department', 'recorder', 'warehouseRequestLine.request', 'purchaseDeliveryLine.delivery.order.requisition']))->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('moved_on')->label('Movement date')->date()->sortable(),
                 TextColumn::make('item.name')->label('Item')->searchable()->description(fn (StockMovement $record): string => $record->item->sku),
@@ -240,13 +241,20 @@ class AssetInventory extends Page implements HasTable
                 TextColumn::make('department.name')->label('Office / department')->placeholder('—'),
                 TextColumn::make('reference')->searchable()->placeholder('—'),
                 TextColumn::make('warehouse_request')->label('Warehouse request')
-                    ->state(fn (StockMovement $record): ?string => $record->warehouseRequestLine?->request?->number())
+                    ->state(fn (StockMovement $record): ?string => ($record->warehouseRequestLine?->request
+                        ?? $record->purchaseDeliveryLine?->delivery?->order?->requisition)?->number())
                     ->url(function (StockMovement $record): ?string {
-                        $request = $record->warehouseRequestLine?->request;
+                        $request = $record->warehouseRequestLine?->request
+                            ?? $record->purchaseDeliveryLine?->delivery?->order?->requisition;
 
                         return $request !== null && Warehousing::canAccessScreen($request->type->screen())
                             ? Warehousing::requestUrl($request) : null;
                     })->placeholder('—'),
+                TextColumn::make('purchase_order')->label('Purchase order')
+                    ->state(fn (StockMovement $record): ?string => $record->purchaseDeliveryLine?->delivery?->order?->number())
+                    ->url(fn (StockMovement $record): ?string => $record->purchaseDeliveryLine?->delivery?->order !== null
+                        && Procurement::canAccessScreen('purchase-orders') ? Procurement::orderUrl($record->purchaseDeliveryLine->delivery->order) : null)
+                    ->placeholder('—'),
                 TextColumn::make('recorder.name')->label('Recorded by')->placeholder('—'),
                 TextColumn::make('notes')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])->filters([

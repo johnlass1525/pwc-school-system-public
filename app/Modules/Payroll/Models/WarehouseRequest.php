@@ -6,9 +6,11 @@ use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
+use App\Modules\Procurement\Models\PurchaseOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -37,6 +39,11 @@ class WarehouseRequest extends Model implements AuditableContract
     public function lines(): HasMany
     {
         return $this->hasMany(WarehouseRequestLine::class);
+    }
+
+    public function purchaseOrder(): HasOne
+    {
+        return $this->hasOne(PurchaseOrder::class);
     }
 
     public function department(): BelongsTo

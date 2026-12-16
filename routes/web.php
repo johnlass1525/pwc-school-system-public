@@ -13,6 +13,7 @@ use App\Modules\HR\Http\Controllers\FacultyEvaluationReportController;
 use App\Modules\HR\Http\Controllers\HrReportController;
 use App\Modules\HR\Http\Controllers\StudentEvaluationController;
 use App\Modules\Payroll\Http\Controllers\PayrollDocumentController;
+use App\Modules\Procurement\Http\Controllers\PurchaseOrderDocumentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
@@ -137,6 +138,9 @@ Route::middleware('auth')->prefix('admin/payroll-documents')->name('payroll-docu
     Route::get('thirteenth-month', 'thirteenthMonth')->name('thirteenth-month');
     Route::get('thirteenth-month/excel', 'thirteenthMonthExcel')->name('thirteenth-month-excel');
 });
+
+Route::get('admin/procurement/orders/{order}/print', PurchaseOrderDocumentController::class)->whereNumber('order')
+    ->middleware(['auth', 'cache.headers:private;no_store'])->name('procurement.orders.print');
 
 // Collections printouts (Fees & Assessment > Collections).
 Route::middleware('auth')->prefix('admin/collection-documents')->name('collection-documents.')->group(function () {

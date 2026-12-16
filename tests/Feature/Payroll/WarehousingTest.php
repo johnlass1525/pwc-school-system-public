@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Payroll;
 
+use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
@@ -12,6 +13,9 @@ use App\Modules\Payroll\Models\StockMovement;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Services\StockMovementService;
 use App\Modules\Payroll\Services\WarehouseService;
+use App\Modules\Procurement\Models\PurchaseOrder;
+use App\Modules\Procurement\Models\Supplier;
+use App\Modules\Procurement\Services\PurchaseOrderService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -38,7 +42,7 @@ class WarehousingTest extends HrTestCase
         $request = WarehouseRequest::query()->sole();
         $this->assertSame(WarehouseRequestStatus::Pending, $request->status);
         $this->assertNull($request->department_id);
-        $page->assertTableActionHidden('approve', $request)->assertTableActionHidden('fulfill', $request);
+        $page->assertTableActionHidden('approve', $request)->assertTableActionHidden('createOrder', $request);
         $service = app(WarehouseService::class);
         try {
             $service->review($request, $custodian, true);
@@ -54,14 +58,17 @@ class WarehousingTest extends HrTestCase
         $this->assertSame($procurement->id, $request->fresh()->reviewed_by);
         $this->assertSame(0, $item->fresh()->on_hand);
 
+        $purchaseOrder = $this->orderRequest($request, $procurement);
         $this->actingAs($custodian);
-        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
-            ->callTableAction('fulfill', $request->fresh(), data: ['completion_reference' => 'DR-12'])->assertNotified('Stock received');
+        $delivery = app(PurchaseOrderService::class)->receive($purchaseOrder, [
+            'reference' => 'DR-12', 'delivered_on' => today()->toDateString(),
+            'quantities' => [$purchaseOrder->lines()->sole()->id => 12],
+        ], $custodian);
         $request->refresh();
         $this->assertSame(WarehouseRequestStatus::Received, $request->status);
         $this->assertSame($custodian->id, $request->completed_by);
         $this->assertSame(12, $item->fresh()->availableQuantity());
-        $movement = $request->lines()->sole()->movement;
+        $movement = $delivery->lines()->sole()->movement;
         $this->assertSame('DR-12', $movement->reference);
         $this->assertSame(12, $movement->balance_after);
         $this->get(AssetInventory::getUrl(['screen' => 'stock-movements']))->assertOk()->assertSee(['DR-12', $request->number()]);
@@ -170,7 +177,11 @@ class WarehousingTest extends HrTestCase
 
         $procurement = $this->userWithRole('procurement_officer');
         $service->review($replenishment, $procurement, true);
-        $service->fulfill($replenishment, $actor);
+        $purchaseOrder = $this->orderRequest($replenishment, $procurement);
+        app(PurchaseOrderService::class)->receive($purchaseOrder, [
+            'reference' => 'DR-1', 'delivered_on' => today()->toDateString(),
+            'quantities' => [$purchaseOrder->lines()->sole()->id => 1],
+        ], $actor);
         $this->assertSame(1, $second->fresh()->on_hand);
         $this->assertSame(1, $second->fresh()->reserved);
         $this->assertSame(0, $second->fresh()->availableQuantity());
@@ -183,5 +194,15 @@ class WarehousingTest extends HrTestCase
         $this->assertSame(0, $second->fresh()->on_hand);
         $this->assertSame(0, $second->fresh()->reserved);
         $this->assertSame(9, $first->fresh()->on_hand);
+    }
+
+    private function orderRequest(WarehouseRequest $request, User $buyer): PurchaseOrder
+    {
+        $supplier = Supplier::query()->create(['code' => 'SUP', 'name' => 'Office Supplies', 'is_active' => true]);
+
+        return app(PurchaseOrderService::class)->create($request, [
+            'supplier_id' => $supplier->id,
+            'unit_costs' => $request->lines()->get()->mapWithKeys(fn ($line): array => [$line->id => '15.00'])->all(),
+        ], $buyer);
     }
 }

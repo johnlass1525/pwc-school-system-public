@@ -66,6 +66,7 @@ use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
 use App\Modules\Payroll\Filament\Pages\ThirteenthMonthReport;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
+use App\Modules\Procurement\Filament\Pages\Procurement;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
@@ -418,6 +419,10 @@ final class PageAccess
         foreach (Warehousing::SCREENS as $screen => $label) {
             $abilities = $screen === 'department-requests' ? ['warehouse.view', 'warehouse.request'] : ['warehouse.view'];
             $pages[Warehousing::permissionKey($screen)] = [$label, AssetInventory::GROUP.' - Warehousing', Warehousing::class, $abilities];
+        }
+
+        foreach (Procurement::SCREENS as $screen => $label) {
+            $pages[Procurement::permissionKey($screen)] = [$label, Procurement::GROUP, Procurement::class, ['procurement.view']];
         }
 
         return $pages;

@@ -25,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Module folders under app/Modules and database/migrations/<module>.
      */
-    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Accounts', 'Faculty'];
+    public const MODULES = ['Students', 'Registrar', 'HR', 'Payroll', 'Accounting', 'Accounts', 'Faculty', 'Procurement'];
 
     public function register(): void
     {

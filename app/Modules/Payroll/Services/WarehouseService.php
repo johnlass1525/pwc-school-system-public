@@ -9,6 +9,7 @@ use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
+use App\Modules\Procurement\Models\PurchaseDelivery;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -113,43 +114,65 @@ class WarehouseService
         DB::transaction(function () use ($record, $actor, $reference): void {
             $request = WarehouseRequest::query()->lockForUpdate()->findOrFail($record->id);
             $this->requireStatus($request, WarehouseRequestStatus::Approved);
-            $departmentLines = $this->pendingDepartmentLines($request);
+            if ($request->type !== WarehouseRequestType::Department) {
+                throw ValidationException::withMessages(['request' => 'Record deliveries from the purchase order in Procurement.']);
+            }
+
             $lines = $request->lines()->orderBy('inventory_item_id')->get();
             $items = $this->lockItems($lines);
-            $issue = $request->type === WarehouseRequestType::Department;
 
             foreach ($lines as $line) {
                 $item = $items[$line->inventory_item_id];
                 $this->checkItem($line, $item);
-                if ($issue) {
-                    if ($line->reserved_quantity !== $line->quantity) {
-                        throw ValidationException::withMessages(['request' => "{$item->name} is not fully reserved for this request."]);
-                    }
-                    $this->setReservation($line, $item, 0);
+                if ($line->reserved_quantity !== $line->quantity) {
+                    throw ValidationException::withMessages(['request' => "{$item->name} is not fully reserved for this request."]);
                 }
+                $this->setReservation($line, $item, 0);
                 $this->stock->record([
-                    'inventory_item_id' => $item->id, 'quantity' => $line->quantity,
-                    'type' => $issue ? StockMovementType::Issue : StockMovementType::Receipt,
+                    'inventory_item_id' => $item->id, 'quantity' => $line->quantity, 'type' => StockMovementType::Issue,
                     'moved_on' => today()->toDateString(), 'department_id' => $request->department_id,
                     'reference' => filled($reference) ? $reference : $request->number(),
                 ], $actor, $line);
-
-                $departmentLine = $departmentLines->get($item->id);
-                if ($departmentLine !== null && $departmentLine->unit === $line->unit) {
-                    $allocation = min($line->quantity, $departmentLine->quantity - $departmentLine->reserved_quantity);
-                    $this->setReservation($departmentLine, $item, $departmentLine->reserved_quantity + $allocation);
-                }
             }
 
             $request->update([
-                'status' => $issue ? WarehouseRequestStatus::Issued : WarehouseRequestStatus::Received,
+                'status' => WarehouseRequestStatus::Issued,
                 'completed_by' => $actor->id, 'completed_at' => now(), 'completion_reference' => $reference,
             ]);
         }, attempts: 3);
     }
 
+    /** Post inventory within the purchase order service's delivery transaction. */
+    public function receivePurchaseDelivery(WarehouseRequest $request, PurchaseDelivery $delivery, User $actor): void
+    {
+        Gate::forUser($actor)->authorize('warehouse.manage');
+        $departmentLines = $this->pendingDepartmentLines($request);
+        $receipts = $delivery->lines()->with('orderLine.requisitionLine')->get();
+        $items = $this->lockItems($receipts->map(fn ($receipt) => $receipt->orderLine->requisitionLine));
+        foreach ($receipts as $receipt) {
+            $line = $receipt->orderLine->requisitionLine;
+            $item = $items[$line->inventory_item_id];
+            $this->checkItem($line, $item);
+            $this->stock->record([
+                'inventory_item_id' => $item->id, 'quantity' => $receipt->quantity, 'type' => StockMovementType::Receipt,
+                'moved_on' => $delivery->delivered_on->toDateString(), 'reference' => $delivery->reference, 'notes' => $delivery->notes,
+            ], $actor, deliveryLine: $receipt);
+
+            $departmentLine = $departmentLines->get($item->id);
+            if ($departmentLine !== null && $departmentLine->unit === $line->unit) {
+                $allocation = min($receipt->quantity, $departmentLine->quantity - $departmentLine->reserved_quantity);
+                $this->setReservation($departmentLine, $item, $departmentLine->reserved_quantity + $allocation);
+            }
+        }
+    }
+
     public function canCancel(WarehouseRequest $request, User $actor): bool
     {
+        if ($request->type === WarehouseRequestType::Procurement
+            && ($request->relationLoaded('purchaseOrder') ? $request->purchaseOrder !== null : $request->purchaseOrder()->exists())) {
+            return false;
+        }
+
         return $actor->can('warehouse.manage') || ($actor->can('warehouse.request')
             && $request->type === WarehouseRequestType::Department && (int) $request->requested_by === $actor->id
             && $request->status === WarehouseRequestStatus::Pending && (int) $request->department_id === $this->departmentFor($actor));

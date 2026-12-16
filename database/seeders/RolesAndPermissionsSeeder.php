@@ -107,6 +107,6 @@ class RolesAndPermissionsSeeder extends Seeder
             );
         }
 
-        $this->call(WarehousePermissionsSeeder::class);
+        $this->call([WarehousePermissionsSeeder::class, ProcurementPermissionsSeeder::class]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Modules\Payroll\Models;
 use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\StockMovementType;
+use App\Modules\Procurement\Models\PurchaseDeliveryLine;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use OwenIt\Auditing\Auditable;
@@ -18,6 +19,7 @@ class StockMovement extends Model implements AuditableContract
 
     protected $fillable = [
         'type', 'moved_on', 'quantity', 'balance_after', 'department_id', 'recorded_by', 'reference', 'notes', 'warehouse_request_line_id',
+        'purchase_delivery_line_id',
     ];
 
     protected function casts(): array
@@ -38,6 +40,11 @@ class StockMovement extends Model implements AuditableContract
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function purchaseDeliveryLine(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseDeliveryLine::class);
     }
 
     public function warehouseRequestLine(): BelongsTo
