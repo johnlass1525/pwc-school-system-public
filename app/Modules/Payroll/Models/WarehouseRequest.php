@@ -22,7 +22,7 @@ class WarehouseRequest extends Model implements AuditableContract
     protected $fillable = [
         'type', 'status', 'department_id', 'department_request_id', 'requested_by', 'purpose', 'reviewed_by', 'reviewed_at', 'review_notes',
         'completed_by', 'completed_at', 'completion_reference', 'cancelled_by', 'cancelled_at',
-        'selected_quotation_id', 'quotation_selected_by', 'quotation_selected_at',
+        'selected_quotation_id', 'quotation_selected_by', 'quotation_selected_at', 'submitted_by', 'waits_for_purchase',
     ];
 
     protected function casts(): array
@@ -30,13 +30,50 @@ class WarehouseRequest extends Model implements AuditableContract
         return [
             'type' => WarehouseRequestType::class, 'status' => WarehouseRequestStatus::class,
             'reviewed_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
-            'quotation_selected_at' => 'datetime',
+            'quotation_selected_at' => 'datetime', 'waits_for_purchase' => 'boolean',
         ];
     }
 
     public function number(): string
     {
         return ($this->type === WarehouseRequestType::Procurement ? 'PR-' : 'WR-').$this->getKey();
+    }
+
+    public function progressLabel(): string
+    {
+        if (! in_array($this->status, [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved], true)) {
+            return $this->status->getLabel();
+        }
+
+        if ($this->type === WarehouseRequestType::Department) {
+            return match (true) {
+                $this->status === WarehouseRequestStatus::Approved => 'Ready for release',
+                $this->hasOutstandingPurchase() => 'Awaiting purchase',
+                default => 'Pending review',
+            };
+        }
+
+        if ($this->purchaseOrder !== null) {
+            return $this->purchaseOrder->status->getLabel();
+        }
+
+        return match (true) {
+            $this->selected_quotation_id !== null => 'Supplier selected',
+            ($this->quotations_count ?? $this->quotations()->count()) > 0 => 'Canvassing',
+            $this->status === WarehouseRequestStatus::Approved => 'Approved for purchase',
+            default => 'Pending review',
+        };
+    }
+
+    public function hasOutstandingPurchase(): bool
+    {
+        if (! $this->waits_for_purchase) {
+            return false;
+        }
+
+        return $this->relationLoaded('replenishments')
+            ? $this->replenishments->contains(fn (self $purchase): bool => in_array($purchase->status, [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved], true))
+            : $this->replenishments()->whereIn('status', [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved])->exists();
     }
 
     public function lines(): HasMany
@@ -82,6 +119,11 @@ class WarehouseRequest extends Model implements AuditableContract
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
     }
 
     public function reviewer(): BelongsTo

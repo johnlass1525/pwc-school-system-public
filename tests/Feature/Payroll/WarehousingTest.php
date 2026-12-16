@@ -54,7 +54,7 @@ class WarehousingTest extends HrTestCase
 
         $this->actingAs($procurement);
         Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
-            ->assertTableActionHidden('create')->callTableAction('approve', $request, data: ['review_notes' => 'Approved for replenishment'])
+            ->assertTableActionVisible('create')->callTableAction('approve', $request, data: ['review_notes' => 'Approved for replenishment'])
             ->assertNotified('Request approved');
         $this->assertSame($procurement->id, $request->fresh()->reviewed_by);
         $this->assertSame(0, $item->fresh()->on_hand);

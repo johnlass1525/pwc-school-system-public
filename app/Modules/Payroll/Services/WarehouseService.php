@@ -3,6 +3,8 @@
 namespace App\Modules\Payroll\Services;
 
 use App\Models\User;
+use App\Modules\HR\Models\Department;
+use App\Modules\HR\Models\Employee;
 use App\Modules\Payroll\Enums\StockMovementType;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
@@ -10,6 +12,7 @@ use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
 use App\Modules\Procurement\Models\PurchaseDelivery;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,28 +28,59 @@ class WarehouseService
         return $actor->employee()->active()->whereHas('department')->value('department_id');
     }
 
-    public function submit(WarehouseRequestType $type, array $input, User $actor, ?WarehouseRequest $departmentRequest = null): WarehouseRequest
-    {
-        $isDepartmentRequest = $type === WarehouseRequestType::Department;
-        Gate::forUser($actor)->authorize($isDepartmentRequest ? 'warehouse.request' : 'warehouse.manage');
-        abort_if($isDepartmentRequest && $departmentRequest !== null, 403);
-        $department = $isDepartmentRequest ? $this->departmentFor($actor) : null;
-        if ($isDepartmentRequest && $department === null) {
-            throw ValidationException::withMessages(['items' => 'Link your account to an active employee with a department before requesting stock.']);
+    public function submit(
+        WarehouseRequestType $type, array $input, User $actor, ?WarehouseRequest $departmentRequest = null, bool $selfService = false,
+    ): WarehouseRequest {
+        $staffIntake = ! $selfService && $type->canManageQueue($actor);
+        if (! $staffIntake) {
+            Gate::forUser($actor)->authorize($selfService || $type === WarehouseRequestType::Procurement ? 'warehouse.self_request' : 'warehouse.request');
         }
 
+        abort_if($departmentRequest !== null && ($type !== WarehouseRequestType::Procurement || ! $staffIntake
+            || ! WarehouseRequestType::Department->canReview($actor)), 403);
+
         $data = Validator::validate($input, [
+            'employee_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
+            'department_id' => [$staffIntake && $departmentRequest === null ? 'nullable' : 'prohibited', 'integer'],
             'purpose' => ['nullable', 'string', 'max:1500'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.inventory_item_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.InventoryItem::MAX_QUANTITY],
         ]);
 
-        return DB::transaction(function () use ($type, $actor, $department, $data, $departmentRequest): WarehouseRequest {
+        return DB::transaction(function () use ($type, $actor, $staffIntake, $data, $departmentRequest): WarehouseRequest {
+            $requesterId = $actor->id;
+            $department = $type === WarehouseRequestType::Department || ! $staffIntake ? $this->departmentFor($actor) : null;
+            if (isset($data['employee_id'])) {
+                $employee = Employee::query()->active()->whereHas('department')
+                    ->whereHas('user', fn ($users) => $users->where('is_active', true))->find($data['employee_id']);
+                if ($employee === null) {
+                    throw ValidationException::withMessages(['employee_id' => 'Choose an active employee with a user account and department.']);
+                }
+                $requesterId = $employee->user_id;
+                $department = $employee->department_id;
+                if (isset($data['department_id']) && (int) $data['department_id'] !== (int) $department) {
+                    throw ValidationException::withMessages(['department_id' => 'Choose the selected employee’s department.']);
+                }
+            } elseif (isset($data['department_id'])) {
+                $department = Department::query()->whereKey($data['department_id'])->value('id');
+                if ($department === null) {
+                    throw ValidationException::withMessages(['department_id' => 'Choose an active department.']);
+                }
+            }
+
+            if (($type === WarehouseRequestType::Department || ! $staffIntake) && $department === null) {
+                throw ValidationException::withMessages(['items' => 'Select a department or link the requester to an active employee department.']);
+            }
+
             if ($departmentRequest !== null) {
                 $departmentRequest = WarehouseRequest::query()->where('type', WarehouseRequestType::Department)
                     ->lockForUpdate()->findOrFail($departmentRequest->id);
                 $this->requireStatus($departmentRequest, WarehouseRequestStatus::Pending);
+                if ($departmentRequest->replenishments()->whereIn('status', [WarehouseRequestStatus::Pending, WarehouseRequestStatus::Approved])->exists()) {
+                    throw ValidationException::withMessages(['request' => 'This warehouse request already has an open purchase request.']);
+                }
+                $department = $departmentRequest->department_id;
             }
             $items = InventoryItem::query()->where('is_active', true)->whereKey(collect($data['items'])->pluck('inventory_item_id')->all())
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -59,10 +93,19 @@ class WarehouseService
                 $lines[] = ['inventory_item_id' => $item->id, 'quantity' => $line['quantity'], 'unit' => $item->unit];
             }
 
+            $requestData = [
+                'status' => WarehouseRequestStatus::Pending, 'department_id' => $department,
+                'requested_by' => $requesterId, 'submitted_by' => $actor->id, 'purpose' => $data['purpose'] ?? null,
+            ];
+            if ($type === WarehouseRequestType::Procurement && $department !== null && $departmentRequest === null) {
+                $departmentRequest = WarehouseRequest::query()->create([
+                    'type' => WarehouseRequestType::Department, 'waits_for_purchase' => true, ...$requestData,
+                ]);
+                $departmentRequest->lines()->createMany($lines);
+            }
+
             $request = WarehouseRequest::query()->create([
-                'type' => $type, 'status' => WarehouseRequestStatus::Pending, 'department_id' => $department,
-                'department_request_id' => $departmentRequest?->id,
-                'requested_by' => $actor->id, 'purpose' => $data['purpose'] ?? null,
+                'type' => $type, 'department_request_id' => $departmentRequest?->id, ...$requestData,
             ]);
             $request->lines()->createMany($lines);
 
@@ -72,7 +115,7 @@ class WarehouseService
 
     public function review(WarehouseRequest $record, User $actor, bool $approve, ?string $notes = null): void
     {
-        Gate::forUser($actor)->authorize($record->type->approvalAbility());
+        throw_unless($record->type->canReview($actor), AuthorizationException::class);
         Validator::validate(['review_notes' => $notes], [
             'review_notes' => [$approve ? 'nullable' : 'required', 'string', 'max:1500'],
         ]);
@@ -80,6 +123,10 @@ class WarehouseService
         DB::transaction(function () use ($record, $actor, $approve, $notes): void {
             $request = WarehouseRequest::query()->lockForUpdate()->findOrFail($record->id);
             $this->requireStatus($request, WarehouseRequestStatus::Pending);
+
+            if ($request->hasOutstandingPurchase()) {
+                throw ValidationException::withMessages(['request' => 'Process the linked purchase request before reviewing this warehouse release.']);
+            }
 
             if ($approve) {
                 $lines = $request->lines()->orderBy('inventory_item_id')->get();
@@ -103,12 +150,15 @@ class WarehouseService
                 'status' => $approve ? WarehouseRequestStatus::Approved : WarehouseRequestStatus::Rejected,
                 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_notes' => $notes,
             ]);
+            if (! $approve && $request->type === WarehouseRequestType::Procurement) {
+                $this->closeLinkedIssue($request, $actor, rejected: true, notes: $notes);
+            }
         }, attempts: 3);
     }
 
     public function fulfill(WarehouseRequest $record, User $actor, ?string $reference = null): void
     {
-        Gate::forUser($actor)->authorize('warehouse.manage');
+        throw_unless(WarehouseRequestType::Department->canReview($actor), AuthorizationException::class);
         Validator::validate(['completion_reference' => $reference], ['completion_reference' => ['nullable', 'string', 'max:100']]);
 
         DB::transaction(function () use ($record, $actor, $reference): void {
@@ -168,14 +218,18 @@ class WarehouseService
 
     public function canCancel(WarehouseRequest $request, User $actor): bool
     {
+        if ($request->hasOutstandingPurchase()) {
+            return false;
+        }
+
         if ($request->type === WarehouseRequestType::Procurement
             && ($request->relationLoaded('purchaseOrder') ? $request->purchaseOrder !== null : $request->purchaseOrder()->exists())) {
             return false;
         }
 
-        return $actor->can('warehouse.manage') || ($actor->can('warehouse.request')
-            && $request->type === WarehouseRequestType::Department && (int) $request->requested_by === $actor->id
-            && $request->status === WarehouseRequestStatus::Pending && (int) $request->department_id === $this->departmentFor($actor));
+        return $request->type->canManageQueue($actor) || ($actor->canAny(['warehouse.request', 'warehouse.self_request'])
+            && (int) $request->requested_by === $actor->id && $request->status === WarehouseRequestStatus::Pending
+            && (int) $request->department_id === $this->departmentFor($actor));
     }
 
     public function cancel(WarehouseRequest $record, User $actor): void
@@ -190,7 +244,31 @@ class WarehouseService
             }
 
             $request->update(['status' => WarehouseRequestStatus::Cancelled, 'cancelled_by' => $actor->id, 'cancelled_at' => now()]);
+            if ($request->type === WarehouseRequestType::Procurement) {
+                $this->closeLinkedIssue($request, $actor);
+            }
         }, attempts: 3);
+    }
+
+    /** Close the pending warehouse release created together with a department purchase. */
+    public function closeLinkedIssue(WarehouseRequest $purchase, User $actor, bool $rejected = false, ?string $notes = null): void
+    {
+        if ($purchase->department_request_id === null) {
+            return;
+        }
+
+        $release = $purchase->departmentRequest()->where('waits_for_purchase', true)
+            ->where('status', WarehouseRequestStatus::Pending)->lockForUpdate()->first();
+        if ($release === null) {
+            return;
+        }
+
+        $this->clearReservations($release);
+        $release->update($rejected ? [
+            'status' => WarehouseRequestStatus::Rejected, 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_notes' => $notes,
+        ] : [
+            'status' => WarehouseRequestStatus::Cancelled, 'cancelled_by' => $actor->id, 'cancelled_at' => now(),
+        ]);
     }
 
     private function lockItems(Collection $lines): Collection

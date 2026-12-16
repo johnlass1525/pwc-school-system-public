@@ -58,6 +58,7 @@ use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Modules\Payroll\Filament\Pages\AssetInventory;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
@@ -422,6 +423,7 @@ final class PageAccess
             $pages[Warehousing::permissionKey($screen)] = [$label, AssetInventory::GROUP.' - Warehousing', Warehousing::class, $abilities];
         }
 
+        $pages[MySupplyRequests::PERMISSION] = ['My Supply Requests', AssetInventory::GROUP.' - Warehousing', MySupplyRequests::class, ['warehouse.self_request']];
         $pages[Canvassing::PERMISSION] = ['Canvassing', Procurement::GROUP, Canvassing::class, ['procurement.view']];
         foreach (Procurement::SCREENS as $screen => $label) {
             $pages[Procurement::permissionKey($screen)] = [$label, Procurement::GROUP, Procurement::class, ['procurement.view']];

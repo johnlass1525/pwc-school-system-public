@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Filament\Pages\AssetInventory;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
@@ -14,7 +15,7 @@ class WarehousePermissionsSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach (['warehouse.view', 'warehouse.request', 'warehouse.manage', 'warehouse.approve_procurement'] as $permission) {
+        foreach (['warehouse.view', 'warehouse.request', 'warehouse.manage', 'warehouse.approve_procurement', 'warehouse.process_department_requests', 'warehouse.self_request'] as $permission) {
             Permission::findOrCreate($permission, 'web');
         }
         foreach (array_keys(Warehousing::SCREENS) as $screen) {
@@ -23,7 +24,9 @@ class WarehousePermissionsSeeder extends Seeder
         $stockHistory = PageAccess::permission(AssetInventory::permissionKey('stock-movements'));
         Permission::findOrCreate($stockHistory, 'web');
 
-        $departmentAccess = ['warehouse.view', 'warehouse.request', ...$this->pages('warehouse-stock', 'department-requests')];
+        $selfService = PageAccess::permission(MySupplyRequests::PERMISSION);
+        Permission::findOrCreate($selfService, 'web');
+        $departmentAccess = ['warehouse.view', 'warehouse.request', 'warehouse.self_request', $selfService, ...$this->pages('warehouse-stock', 'department-requests')];
         Role::query()->where('guard_name', 'web')->whereIn('name', [
             'school_head', 'registrar', 'teacher', 'cashier', 'accountant', 'hr_officer', 'payroll_officer',
         ])->get()->each(fn (Role $role) => $role->givePermissionTo($departmentAccess));
@@ -32,7 +35,8 @@ class WarehousePermissionsSeeder extends Seeder
             ...$departmentAccess, 'warehouse.manage', ...$this->pages('procurement-requests'), $stockHistory,
         ]);
         Role::findOrCreate('procurement_officer', 'web')->givePermissionTo([
-            'warehouse.view', 'warehouse.approve_procurement', ...$this->pages('warehouse-stock', 'procurement-requests'),
+            ...$departmentAccess, 'warehouse.approve_procurement', 'warehouse.process_department_requests',
+            ...$this->pages('procurement-requests'),
         ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

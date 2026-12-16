@@ -7,6 +7,7 @@ use App\Modules\Accounts\Http\Middleware\RecordPanelPageVisit;
 use App\Modules\Faculty\Enums\FacultyPage;
 use App\Modules\Faculty\Filament\Auth\FacultyLogin;
 use App\Modules\Faculty\Filament\Pages\FacultyWorkspace;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Support\SchoolTheme;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -39,7 +40,7 @@ class FacultyPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make(FacultyPage::STUDENT_PERFORMANCE),
                 NavigationGroup::make(FacultyPage::STUDENT_REFERRAL),
             ])
-            ->pages([FacultyWorkspace::class])
+            ->pages([FacultyWorkspace::class, MySupplyRequests::class])
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('faculty::styles'))
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.birthday-message'), scopes: FacultyWorkspace::class)
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('filament.auth.login-brand'), scopes: FacultyLogin::class)

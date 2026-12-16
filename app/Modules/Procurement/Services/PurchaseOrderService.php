@@ -149,6 +149,7 @@ class PurchaseOrderService
                 'cancelled_at' => now(), 'cancellation_reason' => $reason,
             ]);
             $request->update(['status' => WarehouseRequestStatus::Cancelled, 'cancelled_by' => $actor->id, 'cancelled_at' => now()]);
+            $this->warehouse->closeLinkedIssue($request, $actor);
         }, attempts: 3);
     }
 

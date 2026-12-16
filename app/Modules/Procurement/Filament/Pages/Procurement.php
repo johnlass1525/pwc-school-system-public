@@ -4,6 +4,7 @@ namespace App\Modules\Procurement\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
+use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Procurement\Enums\PurchaseOrderStatus;
@@ -82,6 +83,13 @@ class Procurement extends Page implements HasTable
                 ->url(Warehousing::getUrl(['screen' => 'procurement-requests']))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(Warehousing::getRouteName())
                     && original_request()->query('screen') === 'procurement-requests');
+        }
+
+        if (auth()->user()?->can('warehouse.process_department_requests') && Warehousing::canAccessScreen('department-requests')) {
+            $items[] = NavigationItem::make('Warehouse Requests')->group(self::GROUP)->sort(1)
+                ->url(Warehousing::getUrl(['screen' => WarehouseRequestType::Department->screen()]))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(Warehousing::getRouteName())
+                    && original_request()->query('screen') === WarehouseRequestType::Department->screen());
         }
 
         foreach (self::SCREENS as $screen => $label) {
