@@ -100,23 +100,26 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   is removing a version posted payroll used. General settings (contributions on, minimum pay for contributions,
   working days per year, hours per day, tax-exempt 13th month pay, overtime rate) are versioned the same way; a
   setting added later reads its `config/payroll.php` default on older versions.
-- **13th month pay** (PD 851; added 2026-12-14): a run per year, pay date chosen (default December 24, the legal
-  deadline). Each employee with a contract in the year gets 1/12 of the basic salary earned in the calendar year:
+- **13th month pay** (PD 851; added 2026-12-14; split in two halves 2026-12-15, the school's practice): two runs a
+  year, run cut-off = half. **1st half** covers January to May (pay date default May 31); **2nd half** covers June to
+  December (default December 24, the legal deadline). Each employee with a contract in the half gets 1/12 of the basic
+  salary earned in those months:
   for each cut-off with regular payroll, basic less the absence deduction (late, undertime, AWOL, leave without pay);
   for each cut-off with none (before the system was used, or December's 2nd cut-off not yet run), monthly-paid
   employees are projected at half the monthly rate of the contract then, prorated by working days employed (daily and
   hourly pay can't be projected). Recompute after the remaining payroll; Adjust for corrections (e.g. a past absence).
-  No SSS, PhilHealth, Pag-IBIG or PERAA. Tax-exempt up to `thirteenth_month_exempt` (90,000, TRAIN; other benefits
-  aren't tracked, so lower it or adjust if the employee had some); the excess, plus taxable one-off earnings, is taxed
-  at the employee's bracket: tax(latest regular cut-off's taxable pay + excess) - tax(that taxable pay). Posting:
+  No SSS, PhilHealth, Pag-IBIG or PERAA. Tax-exempt up to `thirteenth_month_exempt` a year (90,000, TRAIN; other
+  benefits aren't tracked, so lower it or adjust if the employee had some), shared by the halves: the 2nd half gets
+  what the 1st half's 13th month pay left; the excess, plus taxable one-off earnings, is taxed
+  at the employee's bracket: tax(latest regular cut-off's taxable pay in the half + excess) - tax(that taxable pay). Posting:
   Dr Employee Benefits (5020, `thirteenth_month_expense`) instead of Salaries and Wages; the rest as regular payroll.
 
 ## Screens (sidebar group Payroll)
 - **Reports** (dropdown, added 2026-12-15): **Payroll Register and Payslips** (pick any run, newest first: print its
   register or payslips; bank file Excel / CSV once posted), **Remittance Reports**, **Pay History**, **Loan Balances**,
   **13th Month Pay** (a year: each employee's basic earned by month from regular payroll, posted and draft cut-offs,
-  basic less the absence deduction; 13th month accrued = 1/12 of it; once the year's 13th month payroll exists, its
-  13th month pay with the projected part, tax and net; Print and Export to Excel; page payroll.thirteenth_month).
+  basic less the absence deduction; 13th month accrued per half = 1/12 of January-May and of June-December; once a
+  half's 13th month payroll exists, its 13th month pay with the projected part, and tax and net of both halves; Print and Export to Excel; page payroll.thirteenth_month).
   Page access: payroll.run_reports (granted with the other report pages to payroll officer, accountant, school head).
 - **Payroll Runs**: list of runs (filter by type); **New payroll** (month, year, cut-off) computes every employee;
   **13th month pay** (year, pay date) computes the year's 13th month (register shows 1/12 of the basic earned and
@@ -174,8 +177,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   remittance list) or withholding tax: each employee's
   ID number, compensation, EE / ER shares and totals; Print (PDF).
 - **Pay History** (added 2026-12-15, `PayHistoryService`; user decisions: both views, posted and draft payrolls): the
-  breakdown of earnings and deductions in the payrolls of a range of months (by default last month to this month; regular and 13th month, which counts in
-  December), drafts marked. Items are the payslip lines (absences as negative earnings), grouped by name without the
+  breakdown of earnings and deductions in the payrolls of a range of months (by default last month to this month; regular and 13th month, each half counting in
+  its last month, May or December), drafts marked. Items are the payslip lines (absences as negative earnings), grouped by name without the
   part in brackets ("Holiday pay (2 days)" is "Holiday pay"), except a loan's advance / full payment, which is its
   own item ("Computer loan (advance payment)"). Loan payments **outside payroll** dated in the range are shown too:
   by employee, a row of their own ("Paid outside payroll, Dec 5, 2026 (ref. OR-9)") with only the payment's column

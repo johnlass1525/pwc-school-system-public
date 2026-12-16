@@ -227,6 +227,53 @@ class EmployeeService
         });
     }
 
+    /**
+     * Corrects a contract's dates and notes (e.g. a start date entered wrong, or to cover the months before it). It must
+     * start on or after the hire date, after the contract before it and before the one after it (left open, it ends the
+     * day before the next one starts); an earlier contract that would overlap is closed the day before. Anything else (position, pay) is a new contract.
+     *
+     * @param  array{starts_on: mixed, ends_on?: mixed, notes?: string|null}  $data
+     *
+     * @throws ValidationException
+     */
+    public function correctContract(EmploymentContract $contract, array $data): EmploymentContract
+    {
+        $starts = Carbon::parse($data['starts_on'])->startOfDay();
+        $ends = filled($data['ends_on'] ?? null) ? Carbon::parse($data['ends_on'])->startOfDay() : null;
+        if ($ends?->lt($starts)) {
+            throw ValidationException::withMessages(['ends_on' => 'End date must be on or after the contract start date.']);
+        }
+
+        return DB::transaction(function () use ($contract, $data, $starts, $ends) {
+            $employee = $contract->employee;
+            $this->lockEmployee($employee);
+            $others = $employee->contracts()->whereKeyNot($contract->id)->orderBy('starts_on')->get();
+            $before = $others->filter(fn (EmploymentContract $c) => $c->starts_on->lt($contract->starts_on));
+            $next = $others->first(fn (EmploymentContract $c) => $c->starts_on->gte($contract->starts_on));
+
+            if ($employee->date_hired && $starts->lt($employee->date_hired)) {
+                throw ValidationException::withMessages(['starts_on' => 'A contract can\'t start before the hire date ('.$employee->date_hired->format('M j, Y').').']);
+            }
+            if (($previous = $before->last()) && $starts->lte($previous->starts_on)) {
+                throw ValidationException::withMessages(['starts_on' => 'It must start after the contract before it ('.$previous->starts_on->format('M j, Y').').']);
+            }
+            if ($next && $starts->gte($next->starts_on)) {
+                throw ValidationException::withMessages(['starts_on' => 'It must start before the next contract ('.$next->starts_on->format('M j, Y').').']);
+            }
+            // A contract followed by another can't be open-ended: it ends the day before the next one starts.
+            $ends ??= $next?->starts_on->copy()->subDay();
+            if ($next && $ends->gte($next->starts_on)) {
+                throw ValidationException::withMessages(['ends_on' => 'It must end before the next contract starts ('.$next->starts_on->format('M j, Y').').']);
+            }
+
+            $before->filter(fn (EmploymentContract $c) => $c->ends_on === null || $c->ends_on->gte($starts))
+                ->each(fn (EmploymentContract $c) => $c->update(['ends_on' => $starts->copy()->subDay()]));
+            $contract->update(['starts_on' => $starts, 'ends_on' => $ends, 'notes' => $data['notes'] ?? null]);
+
+            return $contract->refresh();
+        });
+    }
+
     /** Resignation, termination or retirement: closes the contract and cancels later pending leave. */
     public function separate(Employee $employee, EmploymentStatus $status, CarbonInterface|string $date, ?string $reason = null): Employee
     {

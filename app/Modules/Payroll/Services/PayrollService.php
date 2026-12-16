@@ -73,26 +73,30 @@ class PayrollService
     }
 
     /**
-     * 13th month pay of a year (PD 851): 1/12 of the basic salary each employee earned in the calendar year, paid on
-     * or before December 24.
+     * 13th month pay (PD 851), paid in two halves a year: 1/12 of the basic salary each employee earned in January to
+     * May (1st half) or June to December (2nd half, paid on or before December 24).
      *
      * @throws ValidationException
      */
-    public function generateThirteenthMonth(int $year, ?string $payDate = null, ?User $by = null): PayrollRun
+    public function generateThirteenthMonth(int $year, int $half = 2, ?string $payDate = null, ?User $by = null): PayrollRun
     {
-        if (PayrollRun::query()->where(['type' => 'thirteenth_month', 'period_year' => $year])->exists()) {
-            throw ValidationException::withMessages(['year' => "There is already a 13th month payroll for {$year}; open it to recompute."]);
+        if (! isset(PayrollRun::THIRTEENTH_MONTH_HALVES[$half])) {
+            throw ValidationException::withMessages(['half' => 'Choose the 1st half (January to May) or the 2nd half (June to December).']);
         }
-        $payDate = Carbon::parse($payDate ?: "{$year}-12-24")->startOfDay();
+        ['from' => $fromMonth, 'to' => $toMonth, 'label' => $label] = PayrollRun::THIRTEENTH_MONTH_HALVES[$half];
+        if (PayrollRun::query()->where(['type' => 'thirteenth_month', 'period_year' => $year, 'cutoff' => $half])->exists()) {
+            throw ValidationException::withMessages(['year' => "There is already a 13th month payroll for {$year}, {$label}; open it to recompute."]);
+        }
+        $payDate = Carbon::parse($payDate ?: PayrollRun::thirteenthMonthPayDate($year, $half))->startOfDay();
         if ($payDate->year !== $year && $payDate->year !== $year + 1) {
             throw ValidationException::withMessages(['pay_date' => 'Choose a pay date in that year.']);
         }
 
-        return DB::transaction(function () use ($year, $payDate, $by) {
+        return DB::transaction(function () use ($year, $half, $fromMonth, $toMonth, $payDate, $by) {
             $run = PayrollRun::query()->create([
-                'type' => 'thirteenth_month', 'period_year' => $year, 'period_month' => 12, 'cutoff' => 0,
-                'period_from' => Carbon::create($year, 1, 1), 'period_to' => Carbon::create($year, 12, 31), 'pay_date' => $payDate,
-                'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
+                'type' => 'thirteenth_month', 'period_year' => $year, 'period_month' => $toMonth, 'cutoff' => $half,
+                'period_from' => Carbon::create($year, $fromMonth, 1), 'period_to' => Carbon::create($year, $toMonth, 1)->endOfMonth()->startOfDay(),
+                'pay_date' => $payDate, 'status' => 'draft', 'generated_by' => ($by ?? auth()->user())?->id,
             ]);
             $this->computeThirteenthMonth($run);
 
@@ -523,11 +527,11 @@ class PayrollService
     }
 
     /**
-     * 13th month lines: for each cut-off of the year, the basic pay earned (basic less late, undertime, absences and
+     * 13th month lines: for each cut-off of the half (January to May, or June to December), the basic pay earned (basic less late, undertime, absences and
      * leave without pay) from regular payroll; cut-offs with no payroll yet (before the system, or still to come in
      * December) are projected at half the monthly rate for monthly-paid employees, prorated by days employed. Not
-     * subject to contributions; tax-exempt up to `thirteenth_month_exempt`, the excess taxed at the employee's
-     * semi-monthly bracket.
+     * subject to contributions; tax-exempt up to `thirteenth_month_exempt` a year (the 2nd half gets what the 1st half
+     * left), the excess taxed at the employee's semi-monthly bracket.
      */
     private function computeThirteenthMonth(PayrollRun $run, ?int $onlyEmployeeId = null): void
     {
@@ -539,12 +543,17 @@ class PayrollService
             ->whereDate('starts_on', '<=', $to)
             ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $from))
             ->orderBy('starts_on')->orderBy('id')->get()->groupBy('employee_id');
+        $monthRange = range($from->month, $to->month);
         $regular = PayrollLine::query()->whereIn('employee_id', $employees->modelKeys())
-            ->whereHas('run', fn ($q) => $q->where(['type' => 'regular', 'period_year' => $year]))
+            ->whereHas('run', fn ($q) => $q->where(['type' => 'regular', 'period_year' => $year])->whereIn('period_month', $monthRange))
             ->with('run')->get()->groupBy('employee_id');
+        // The year's exemption is shared: the 2nd half gets what the 1st half's 13th month pay left.
+        $firstHalf = $run->cutoff === 2 ? PayrollLine::query()->whereIn('employee_id', $employees->modelKeys())
+            ->whereHas('run', fn ($q) => $q->where(['type' => 'thirteenth_month', 'period_year' => $year, 'cutoff' => 1]))
+            ->pluck('basic', 'employee_id') : collect();
         $existing = $run->lines()->get()->keyBy('employee_id');
         $contributions = $this->contributions->on($to);
-        $exempt = (float) $contributions->general()['thirteenth_month_exempt'];
+        $yearExempt = (float) $contributions->general()['thirteenth_month_exempt'];
         $kept = [];
 
         foreach ($employees as $employee) {
@@ -556,7 +565,7 @@ class PayrollService
             $months = [];
             $fromPayroll = $projected = 0.0;
             $projectedCutoffs = 0;
-            foreach (range(1, 12) as $month) {
+            foreach ($monthRange as $month) {
                 $months[$month] = 0.0;
                 foreach ([1, 2] as $cutoff) {
                     if ($line = $lines->get("{$month}-{$cutoff}")) {
@@ -580,6 +589,7 @@ class PayrollService
                 continue;
             }
 
+            $exempt = round(max(0, $yearExempt - (float) $firstHalf->get($employee->id, 0)), 2);
             $gross = round($amount + $earnings->sum('amount'), 2);
             $taxable = round(max(0, $amount - $exempt) + $earnings->where('taxable', true)->sum('amount'), 2);
             $regularTaxable = (float) ($lines->sortBy(fn (PayrollLine $l) => $l->run->period_month * 10 + $l->run->cutoff)->last()?->details['taxable'] ?? 0);

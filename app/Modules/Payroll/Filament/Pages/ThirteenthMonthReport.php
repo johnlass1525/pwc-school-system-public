@@ -17,7 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
 
-/** Payroll > Reports > 13th Month Pay: each employee's basic earned by month, the 13th month accrued and paid. */
+/** Payroll > Reports > 13th Month Pay: each employee's basic earned by month, the 13th month accrued and paid per half. */
 class ThirteenthMonthReport extends Page
 {
     use InSidebarSection;

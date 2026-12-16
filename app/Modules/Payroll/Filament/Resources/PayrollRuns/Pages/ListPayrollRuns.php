@@ -3,6 +3,7 @@
 namespace App\Modules\Payroll\Filament\Resources\PayrollRuns\Pages;
 
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\PayrollService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -12,6 +13,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Validation\ValidationException;
 
@@ -56,16 +59,21 @@ class ListPayrollRuns extends ListRecords
                 ->icon(Heroicon::OutlinedGift)
                 ->color('gray')
                 ->visible(fn () => PayrollRunResource::canManage())
-                ->modalDescription('1/12 of the basic salary each employee earned in the year (less late, undertime, absences and leave without pay), from the year\'s payroll. Cut-offs with no payroll yet are projected at the monthly rate for monthly-paid employees. Due on or before December 24; no SSS, PhilHealth or Pag-IBIG; tax-exempt up to the limit in Payroll Setup.')
+                ->modalDescription('Paid in two halves: 1/12 of the basic salary each employee earned in January to May (1st half) or June to December (2nd half), less late, undertime, absences and leave without pay, from the payroll. Cut-offs with no payroll yet are projected at the monthly rate for monthly-paid employees. The 2nd half is due on or before December 24; no SSS, PhilHealth or Pag-IBIG; tax-exempt up to the yearly limit in Payroll Setup.')
                 ->schema([
-                    Grid::make(2)->schema([
-                        TextInput::make('year')->required()->numeric()->minValue(2000)->maxValue(2100)->default(now()->year)->live(onBlur: true),
-                        DatePicker::make('pay_date')->label('Pay date')->required()->default(now()->year.'-12-24'),
+                    Grid::make(3)->schema([
+                        TextInput::make('year')->required()->numeric()->minValue(2000)->maxValue(2100)->default(now()->year)->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, Get $get, Set $set) => $set('pay_date', PayrollRun::thirteenthMonthPayDate((int) $state, (int) $get('half')))),
+                        Select::make('half')->label('Half')->required()->selectablePlaceholder(false)->live()
+                            ->options(collect(PayrollRun::THIRTEENTH_MONTH_HALVES)->map(fn (array $half) => $half['label'])->all())
+                            ->default(now()->month <= 6 ? 1 : 2)
+                            ->afterStateUpdated(fn ($state, Get $get, Set $set) => $set('pay_date', PayrollRun::thirteenthMonthPayDate((int) $get('year'), (int) $state))),
+                        DatePicker::make('pay_date')->label('Pay date')->required()->default(PayrollRun::thirteenthMonthPayDate(now()->year, now()->month <= 6 ? 1 : 2)),
                     ]),
                 ])
                 ->action(function (array $data, Action $action) {
                     try {
-                        $run = app(PayrollService::class)->generateThirteenthMonth((int) $data['year'], $data['pay_date'], auth()->user());
+                        $run = app(PayrollService::class)->generateThirteenthMonth((int) $data['year'], (int) $data['half'], $data['pay_date'], auth()->user());
                     } catch (ValidationException $e) {
                         Notification::make()->danger()->title('Not created')->body(collect($e->errors())->flatten()->first())->send();
                         $action->halt();

@@ -66,7 +66,7 @@ class PayrollDocumentController extends Controller
         $format = $request->query('format') === 'csv' ? 'csv' : 'xlsx';
         $file = $bank->build($run);
         $bank->logExport($run, $format, $file, $request->user());
-        $name = 'bank-payroll-'.($run->isThirteenthMonth() ? "{$run->period_year}-13th-month" : "{$run->period_year}-".str_pad((string) $run->period_month, 2, '0', STR_PAD_LEFT)."-{$run->cutoff}");
+        $name = 'bank-payroll-'.($run->isThirteenthMonth() ? "{$run->period_year}-13th-month-".($run->cutoff === 1 ? '1st' : '2nd').'-half' : "{$run->period_year}-".str_pad((string) $run->period_month, 2, '0', STR_PAD_LEFT)."-{$run->cutoff}");
 
         return $format === 'csv'
             ? Excel::download(new BankFileExport($file['credits']), "{$name}.csv", ExcelFormat::CSV, ['Content-Type' => 'text/csv'])

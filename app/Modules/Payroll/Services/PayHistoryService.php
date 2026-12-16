@@ -186,14 +186,14 @@ class PayHistoryService
 
     private function runSortKey(PayrollRun $run): string
     {
-        $date = $run->isThirteenthMonth() ? Carbon::create($run->period_year, 12, 31) : $run->period_to;
+        $date = $run->period_to;
 
         return $date->format('Ymd').'0';
     }
 
     /**
      * Payrolls (regular and 13th month, posted and drafts) whose month is in the range, in order. 13th month pay
-     * counts in December.
+     * counts in the last month of its half (May or December), after that month's cut-offs.
      *
      * @param  string  $from  "YYYY-MM"
      * @param  string  $to  "YYYY-MM"
@@ -208,11 +208,11 @@ class PayHistoryService
 
         return PayrollRun::query()->orderBy('period_year')->orderBy('period_month')->orderBy('cutoff')->get()
             ->filter(function (PayrollRun $run) use ($from, $to) {
-                $month = Carbon::create($run->period_year, $run->isThirteenthMonth() ? 12 : $run->period_month, 1);
+                $month = Carbon::create($run->period_year, $run->period_month, 1);
 
                 return $month->betweenIncluded($from, $to);
             })
-            ->sortBy(fn (PayrollRun $run) => sprintf('%04d%02d%d', $run->period_year, $run->isThirteenthMonth() ? 12 : $run->period_month, $run->isThirteenthMonth() ? 3 : $run->cutoff))
+            ->sortBy(fn (PayrollRun $run) => sprintf('%04d%02d%d', $run->period_year, $run->period_month, $run->isThirteenthMonth() ? 3 : $run->cutoff))
             ->values();
     }
 
@@ -291,7 +291,7 @@ class PayHistoryService
     private function runLabel(PayrollRun $run, bool $short = false): string
     {
         if ($run->isThirteenthMonth()) {
-            return "13th month {$run->period_year}";
+            return "13th month {$run->period_year} ".($run->cutoff === 1 ? '1st' : '2nd').' half';
         }
         $month = Carbon::create($run->period_year, $run->period_month, 1);
 

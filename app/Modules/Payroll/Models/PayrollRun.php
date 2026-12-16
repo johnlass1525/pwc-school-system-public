@@ -13,14 +13,26 @@ use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
- * A payroll: regular (semi-monthly, one per month and cut-off: 1st 1st-15th, 2nd 16th-end) or 13th month pay (one a
- * year, cut-off 0, the whole year). Draft until posted.
+ * A payroll: regular (semi-monthly, one per month and cut-off: 1st 1st-15th, 2nd 16th-end) or 13th month pay (two a
+ * year: cut-off 1 is the 1st half, January to May; cut-off 2 the 2nd half, June to December). Draft until posted.
  */
 class PayrollRun extends Model implements AuditableContract
 {
     use Auditable, SoftDeletes;
 
     public const TYPES = ['regular' => 'Regular', 'thirteenth_month' => '13th month pay'];
+
+    /** 13th month pay is paid in two halves; a 13th month run's cut-off is its half. */
+    public const THIRTEENTH_MONTH_HALVES = [
+        1 => ['from' => 1, 'to' => 5, 'label' => '1st half (Jan-May)'],
+        2 => ['from' => 6, 'to' => 12, 'label' => '2nd half (Jun-Dec)'],
+    ];
+
+    /** Default pay date of a half: end of May for the 1st, December 24 (the legal deadline) for the 2nd. */
+    public static function thirteenthMonthPayDate(int $year, int $half): string
+    {
+        return $half === 1 ? "{$year}-05-31" : "{$year}-12-24";
+    }
 
     protected $attributes = ['type' => 'regular', 'dtr_deductions' => true, 'overtime_pay' => true];
 
@@ -60,10 +72,10 @@ class PayrollRun extends Model implements AuditableContract
         return $this->status === 'posted';
     }
 
-    /** "December 2026, 2nd cut-off (Dec 16-31)" or "13th month pay 2026" */
+    /** "December 2026, 2nd cut-off (Dec 16-31)" or "13th month pay 2026, 2nd half (Jun-Dec)" */
     protected function label(): Attribute
     {
-        return Attribute::get(fn () => $this->isThirteenthMonth() ? "13th month pay {$this->period_year}" : $this->period_from?->format('F Y').', '.($this->cutoff === 1 ? '1st' : '2nd').' cut-off ('
+        return Attribute::get(fn () => $this->isThirteenthMonth() ? "13th month pay {$this->period_year}, ".(self::THIRTEENTH_MONTH_HALVES[$this->cutoff]['label'] ?? '') : $this->period_from?->format('F Y').', '.($this->cutoff === 1 ? '1st' : '2nd').' cut-off ('
             .$this->period_from?->format('M j').'-'.$this->period_to?->format('j').')');
     }
 }

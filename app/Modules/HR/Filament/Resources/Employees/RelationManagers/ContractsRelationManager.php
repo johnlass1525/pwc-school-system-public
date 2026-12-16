@@ -41,10 +41,12 @@ class ContractsRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        // Only end date and notes can be corrected; anything else is a new contract.
-        return $schema->components([
-            DatePicker::make('ends_on')->label('Ends on'),
-            TextInput::make('notes')->maxLength(255),
+        // Only the dates and notes can be corrected; a change of position or pay is a new contract.
+        return $schema->columns(2)->components([
+            DatePicker::make('starts_on')->label('Starts on')->required()
+                ->helperText('On or after the hire date, between the contracts before and after it.'),
+            DatePicker::make('ends_on')->label('Ends on')->afterOrEqual('starts_on')->helperText('Leave empty if open-ended (or to end it the day before the next contract).'),
+            TextInput::make('notes')->maxLength(255)->columnSpanFull(),
         ]);
     }
 
@@ -100,7 +102,16 @@ class ContractsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
-                EditAction::make()->label('Correct'),
+                EditAction::make()->label('Correct')
+                    ->modalDescription('Correct the dates or notes. A contract before it that would overlap ends the day before; position and pay changes are a new contract.')
+                    ->using(function (EmploymentContract $record, array $data, EditAction $action): EmploymentContract {
+                        try {
+                            return app(EmployeeService::class)->correctContract($record, $data);
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Contract not corrected')->body(collect($e->errors())->flatten()->first())->send();
+                            $action->halt();
+                        }
+                    }),
             ]);
     }
 }

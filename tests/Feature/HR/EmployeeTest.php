@@ -15,6 +15,7 @@ use App\Modules\HR\Filament\Resources\Employees\RelationManagers\ContractsRelati
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\EmployeeDropdownOption;
+use App\Modules\HR\Models\EmploymentContract;
 use App\Modules\HR\Models\Position;
 use App\Modules\HR\Services\EmployeeDropdownOptions;
 use App\Modules\HR\Services\EmployeeService;
@@ -184,6 +185,36 @@ class EmployeeTest extends HrTestCase
         $this->assertSame(EmploymentStatus::Regular, $employee->employment_status);
         $this->assertTrue($employee->position->is($senior));
         $this->assertSame('27000.00', $employee->currentContract->rate);
+    }
+
+    public function test_contract_dates_can_be_corrected(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $employee = $this->hire(['date_hired' => '2018-06-15'], ['starts_on' => '2026-11-27', 'rate' => 21000]);
+        $first = $employee->contracts()->sole();
+        $second = app(EmployeeService::class)->addContract($employee, [
+            'employment_status' => EmploymentStatus::Regular, 'starts_on' => '2026-12-15', 'pay_basis' => PayBasis::Monthly, 'rate' => 23000,
+        ]);
+        $correct = fn (EmploymentContract $contract, array $data) => Livewire::test(ContractsRelationManager::class, ['ownerRecord' => $employee, 'pageClass' => ViewEmployee::class])
+            ->callTableAction('edit', $contract, $data);
+
+        // The start date can be moved back to cover earlier months (not before the hire date).
+        $correct($first, ['starts_on' => '2026-01-01', 'ends_on' => '2026-12-14', 'notes' => 'Start date corrected'])->assertHasNoTableActionErrors()->assertNotNotified('Contract not corrected');
+        $this->assertSame(['2026-01-01', '2026-12-14', 'Start date corrected', '21000.00'],
+            [$first->fresh()->starts_on->toDateString(), $first->fresh()->ends_on->toDateString(), $first->fresh()->notes, $first->fresh()->rate]);
+        $correct($first, ['starts_on' => '2018-06-14'])->assertNotified('Contract not corrected');
+        $this->assertSame('2026-01-01', $first->fresh()->starts_on->toDateString());
+
+        // It stays between the contracts before and after it; an earlier one that would overlap ends the day before.
+        $correct($second, ['starts_on' => '2026-01-01'])->assertNotified('Contract not corrected');
+        $correct($first, ['starts_on' => '2026-01-01', 'ends_on' => '2026-12-15'])->assertNotified('Contract not corrected');
+        $correct($second, ['starts_on' => '2026-12-01', 'ends_on' => null])->assertNotNotified('Contract not corrected');
+        $this->assertSame(['2026-11-30', '2026-12-01'], [$first->fresh()->ends_on->toDateString(), $second->fresh()->starts_on->toDateString()]);
+        $this->assertNull($second->fresh()->ends_on);
+
+        // Left open while a later contract exists, it ends the day before that one.
+        $correct($first, ['starts_on' => '2026-02-01', 'ends_on' => null])->assertNotNotified('Contract not corrected');
+        $this->assertSame(['2026-02-01', '2026-11-30'], [$first->fresh()->starts_on->toDateString(), $first->fresh()->ends_on->toDateString()]);
     }
 
     public function test_contract_cannot_start_before_an_existing_one(): void
