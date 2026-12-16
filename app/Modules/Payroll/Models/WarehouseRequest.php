@@ -92,6 +92,11 @@ class WarehouseRequest extends Model implements AuditableContract
         return $this->hasMany(PurchaseApprovalEvent::class)->orderBy('id');
     }
 
+    public function hasSharedQuotations(): bool
+    {
+        return $this->purchase_approval_stage !== null && $this->purchase_approval_stage !== PurchaseApprovalStage::Canvassing;
+    }
+
     public function quotations(): HasMany
     {
         return $this->hasMany(ProcurementQuotation::class);

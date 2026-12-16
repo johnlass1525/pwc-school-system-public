@@ -23,6 +23,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -108,17 +109,20 @@ class MySupplyRequests extends Page implements HasTable
                 TextEntry::make('reserved_quantity')->label('Reserved')->numeric()->visible($request->type === WarehouseRequestType::Department),
                 TextEntry::make('movement.quantity')->label('Issued')->numeric()->visible($request->type === WarehouseRequestType::Department),
             ]),
-            RepeatableEntry::make('quotations')->label('Supplier quotations')->columns(4)
-                ->visible($request->purchase_approval_stage !== null && $request->purchase_approval_stage !== PurchaseApprovalStage::Canvassing)->schema([
+            RepeatableEntry::make('quotations')->label('Supplier quotations')->extraAttributes(['id' => 'supplier-quotations'])->columns(4)
+                ->visible($request->hasSharedQuotations())->schema([
                     TextEntry::make('supplier.name')->label('Supplier'),
                     TextEntry::make('reference'),
                     TextEntry::make('total')->money('PHP'),
                     TextEntry::make('delivery_days')->label('Lead time (days)')->placeholder('—'),
                     TextEntry::make('valid_until')->date()->placeholder('—'),
                     TextEntry::make('terms')->placeholder('—'),
-                    TextEntry::make('seller_document')->label('Seller document')->state('View seller quotation')
-                        ->visible(fn (ProcurementQuotation $record): bool => filled($record->attachment_path))
-                        ->url(QuotationAttachment::url(...))->openUrlInNewTab(),
+                    View::make('procurement::requester-quotation-document')->columnSpanFull()
+                        ->viewData(fn (ProcurementQuotation $record): array => [
+                            'quotation' => $record,
+                            'url' => QuotationAttachment::url($record, absolute: false),
+                            'isPdf' => pathinfo($record->attachment_path ?? '', PATHINFO_EXTENSION) === 'pdf',
+                        ]),
                     TextEntry::make('selection')->label('Status')->badge()->state(fn (ProcurementQuotation $record): string => match (true) {
                         $record->id === (int) $request->selected_quotation_id => 'Confirmed',
                         $record->isCurrent() => 'Available',
@@ -194,6 +198,9 @@ class MySupplyRequests extends Page implements HasTable
                 $this->submitAction(WarehouseRequestType::Department, 'requestStock', 'Request warehouse stock'),
                 $this->submitAction(WarehouseRequestType::Procurement, 'requestPurchase', 'Request a purchase'),
             ])->recordActions([
+                Action::make('viewQuotations')->label('View quotations')->icon(Heroicon::OutlinedPaperClip)
+                    ->visible(fn (WarehouseRequest $record): bool => $this->requestId === null && $record->hasSharedQuotations())
+                    ->url(fn (WarehouseRequest $record): string => self::getUrl(['request' => $record->id]).'#supplier-quotations'),
                 Action::make('withdraw')->label('Withdraw')->requiresConfirmation()->color('gray')
                     ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Pending
                         && app(WarehouseService::class)->canCancel($record, auth()->user()))

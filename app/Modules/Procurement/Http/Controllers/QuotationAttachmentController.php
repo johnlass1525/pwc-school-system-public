@@ -4,7 +4,6 @@ namespace App\Modules\Procurement\Http\Controllers;
 
 use App\Models\User;
 use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
-use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
@@ -27,7 +26,7 @@ class QuotationAttachmentController
         $requisition = $quotation->requisition;
         $canvassingStaff = ! $faculty && Canvassing::canAccess();
         $requester = (int) $requisition->requested_by === (int) $actor->id && MySupplyRequests::canAccess()
-            && $requisition->purchase_approval_stage !== null && $requisition->purchase_approval_stage !== PurchaseApprovalStage::Canvassing;
+            && $requisition->hasSharedQuotations();
         abort_unless($canvassingStaff || $requester || ((int) $requisition->selected_quotation_id === (int) $quotation->id
             && $approvals->awaiting($actor)->whereKey($requisition->id)->exists()), 403);
 

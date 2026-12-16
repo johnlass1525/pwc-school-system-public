@@ -37,7 +37,7 @@ class QuotationAttachment
         return $path;
     }
 
-    public static function url(ProcurementQuotation $quotation): ?string
+    public static function url(ProcurementQuotation $quotation, bool $absolute = true): ?string
     {
         if (blank($quotation->attachment_path)) {
             return null;
@@ -46,6 +46,6 @@ class QuotationAttachment
         $route = Filament::getCurrentPanel()?->getId() === 'faculty'
             ? 'faculty.procurement.quotations.attachment' : 'procurement.quotations.attachment';
 
-        return route($route, $quotation);
+        return route($route, $quotation, absolute: $absolute);
     }
 }

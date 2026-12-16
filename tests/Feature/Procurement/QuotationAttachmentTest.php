@@ -11,6 +11,7 @@ use App\Modules\Procurement\Filament\Pages\PurchaseApprovals;
 use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
 use App\Modules\Procurement\Services\QuotationService;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -74,23 +75,48 @@ class QuotationAttachmentTest extends HrTestCase
         $this->assertSame($image->getContent(), $disk->get($replacement->attachment_path));
         $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
 
+        $pdfSupplier = Supplier::query()->create(['code' => 'PDF', 'name' => 'PDF Supplier', 'is_active' => true]);
+        $pdfQuote = $service->save($request, array_replace($data, [
+            'supplier_id' => $pdfSupplier->id, 'reference' => 'TAB-002', 'attachment' => UploadedFile::fake()->createWithContent('seller.pdf', $pdf),
+        ]), $buyer);
+        $supplierWithoutFile = Supplier::query()->create(['code' => 'NO-FILE', 'name' => 'Supplier Without File', 'is_active' => true]);
+        $quoteWithoutFile = $service->save($request, array_replace($data, [
+            'supplier_id' => $supplierWithoutFile->id, 'reference' => 'TAB-003',
+        ]), $buyer);
+
         $this->actingAs($employee)->get($url)->assertForbidden();
+        $this->get(MySupplyRequests::getUrl(['request' => $request->id]))->assertOk()->assertDontSee('Open quotation image');
         $approvals = app(PurchaseApprovalService::class);
         $approvals->share($request, $buyer);
 
-        $facultyUrl = route('faculty.procurement.quotations.attachment', $quote);
-        $this->actingAs($employee, 'faculty')
-            ->get(MySupplyRequests::getUrl(['request' => $request->id], panel: 'faculty'))
-            ->assertOk()->assertSee(['View seller quotation', $facultyUrl]);
+        $facultyUrl = route('faculty.procurement.quotations.attachment', $quote, absolute: false);
+        $facultyPdfUrl = route('faculty.procurement.quotations.attachment', $pdfQuote, absolute: false);
+        $requestUrl = MySupplyRequests::getUrl(['request' => $request->id], panel: 'faculty');
+        $this->actingAs($employee, 'faculty')->get(MySupplyRequests::getUrl(panel: 'faculty'))
+            ->assertOk()->assertSee(['View quotations', $requestUrl.'#supplier-quotations']);
+        $requestPage = $this->get($requestUrl)->assertOk()->assertSee(['Open quotation image', 'Open quotation PDF', 'Preview PDF']);
+        $document = HTMLDocument::createFromString($requestPage->getContent(), LIBXML_NOERROR);
+        $this->assertNotNull($document->querySelector('#supplier-quotations'));
+        $imagePanel = $document->querySelector('#seller-quotation-'.$quote->id);
+        $this->assertSame($facultyUrl, $imagePanel?->querySelector('img')?->getAttribute('src'));
+        $this->assertSame($facultyUrl, $imagePanel?->querySelector('a')?->getAttribute('href'));
+        $this->assertSame('_blank', $imagePanel?->querySelector('a')?->getAttribute('target'));
+        $pdfPanel = $document->querySelector('#seller-quotation-'.$pdfQuote->id);
+        $this->assertSame($facultyPdfUrl, $pdfPanel?->querySelector('iframe')?->getAttribute('src'));
+        $this->assertSame($facultyPdfUrl, $pdfPanel?->querySelector('a')?->getAttribute('href'));
+        $this->assertStringContainsString('No seller file attached', $document->querySelector('#seller-quotation-'.$quoteWithoutFile->id)?->textContent ?? '');
         $this->get($facultyUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get($facultyPdfUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->actingAs($outsider, 'web')->get($url)->assertForbidden();
 
         $approvals->confirm($request, $employee, $quote->id);
         $this->actingAs($accountant, 'web')->get($url)->assertForbidden();
-        $this->actingAs($unitHead, 'faculty')->get(PurchaseApprovals::getUrl(panel: 'faculty'))->assertOk()->assertSee($facultyUrl);
+        $this->actingAs($unitHead, 'faculty')->get(PurchaseApprovals::getUrl(panel: 'faculty'))->assertOk()->assertSee(route('faculty.procurement.quotations.attachment', $quote));
         $this->get($facultyUrl)->assertOk();
         $approvals->decide($request->fresh(), $unitHead, true);
         $this->get($facultyUrl)->assertForbidden();
         $this->actingAs($accountant, 'web')->get($url)->assertOk();
+        $this->actingAs($employee, 'web')->get(MySupplyRequests::getUrl(['request' => $request->id], panel: 'admin'))
+            ->assertOk()->assertSee(['Open quotation image', route('procurement.quotations.attachment', $quote, absolute: false)]);
     }
 }
