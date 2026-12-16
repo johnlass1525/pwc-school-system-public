@@ -31,11 +31,13 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 
 ## Asset & Inventory
 
-**Asset & Inventory** is a separate sidebar menu directly below Payroll. Viewing its three pages requires `payroll.view` and the corresponding page permission. Recording or editing requires `payroll.manage`.
+**Asset & Inventory** is a separate sidebar menu directly below Payroll. Viewing its three inventory management pages requires `payroll.view` and the corresponding page permission. Recording or editing requires `payroll.manage`.
 
 - **Asset Register** tracks tagged equipment, serial number, acquisition date and cost, condition, status, room, office, and employee custodian. Mark retired assets as Retired to keep their records. Changes are audited.
 - **Inventory Items** tracks one on-hand balance per item code, with unit of measure, storage location, and a reorder level. The low-stock filter shows active items at or below that level. Inactive items keep their history and cannot receive new movements until reactivated.
 - **Stock Movements** records receipts, issues, and adjustments in whole units. Enter opening stock as a receipt. An adjustment requires a reason, and recorded movements remain in the history. Use an adjustment to correct a balance. Posting saves the movement and updates the item's balance together, with the date, recorder, and resulting balance. Issues and decreases cannot take stock below zero.
+
+**Inventory Reports** includes the asset register, stock balance and low stock, and stock movement history. The stock balance shows current on-hand, reserved, and available quantities.
 
 ### Warehousing
 
@@ -45,6 +47,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 - **My Supply Requests** is available in Administration and Faculty for staff accounts linked to an active employee and department. Employees submit warehouse or purchase requests and see their own request history, including review notes, linked requests, order progress, receipts, and release. Department purchases create a linked warehouse release that waits for receipt. For a custom staff account, grant **My Supply Requests** in User Accounts.
 - **Items outside inventory** can be requested by name and specifications in **My Supply Requests → Request a purchase**. Procurement shares supplier quotations. The requesting employee confirms a quotation, then approvals go to the employee’s linked HR supervisor as unit head, Accounting, and Procurement in that order. A Procurement Officer can use **Procurement → Purchase Approvals → Override approvals** to approve a request at the Unit Head or Accounting step, with or without an assigned head. The approval history records the officer, the overridden step, and any notes. The purchase order creates the new inventory item and a linked warehouse release. Stock increases as deliveries are recorded.
 - **Procurement Officers** can view both queues across departments and approve or release warehouse stock. Use **File for employee** in either queue to select the employee and file on their behalf. Their department is filled automatically, and the request appears in their **My Supply Requests** with the name of the staff member who filed it. They review purchase requests and place orders. Assign **Warehouse Custodian** to staff who maintain stock and record deliveries.
+
+**Warehousing → Warehouse Reports** lists department requests and released item transactions. **Procurement → Procurement Reports** covers purchase requests, quotations, purchase orders, and deliveries. Each report offers filters suited to its data and prints all matching records. Report access can be assigned in User Accounts. Warehouse reports are scoped to the reader's department unless the reader manages the queue.
 
 Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database. Run `php artisan db:seed --class=NonCatalogPurchaseSampleSeeder` for five tablet purchase examples from requester confirmation through warehouse release.
 

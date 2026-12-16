@@ -57,21 +57,23 @@ use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaire
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\Pages\ManualLeaveUpdate;
 use App\Modules\HR\Filament\Resources\LeaveTypes\LeaveTypeResource;
+use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Filament\Pages\AssetInventory;
-use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Filament\Pages\LoanBalances;
 use App\Modules\Payroll\Filament\Pages\MyPayslips;
+use App\Modules\Payroll\Filament\Pages\MySupplyRequests;
 use App\Modules\Payroll\Filament\Pages\PayHistory;
 use App\Modules\Payroll\Filament\Pages\PayrollRunReports;
 use App\Modules\Payroll\Filament\Pages\PayrollSetup;
 use App\Modules\Payroll\Filament\Pages\RemittanceReports;
+use App\Modules\Payroll\Filament\Pages\SupplyReports;
 use App\Modules\Payroll\Filament\Pages\ThirteenthMonthReport;
 use App\Modules\Payroll\Filament\Pages\Warehousing;
-use App\Modules\Procurement\Filament\Pages\Canvassing;
-use App\Modules\Procurement\Filament\Pages\Procurement;
 use App\Modules\Payroll\Filament\Resources\Overtimes\OvertimeResource;
 use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Modules\Procurement\Filament\Pages\Canvassing;
+use App\Modules\Procurement\Filament\Pages\Procurement;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirements;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirementsReport;
@@ -421,6 +423,11 @@ final class PageAccess
         foreach (Warehousing::SCREENS as $screen => $label) {
             $abilities = $screen === 'department-requests' ? ['warehouse.view', 'warehouse.request'] : ['warehouse.view'];
             $pages[Warehousing::permissionKey($screen)] = [$label, AssetInventory::GROUP.' - Warehousing', Warehousing::class, $abilities];
+        }
+
+        foreach (SupplyReport::cases() as $report) {
+            $module = $report->section() === SupplyReport::PROCUREMENT ? Procurement::GROUP : AssetInventory::GROUP;
+            $pages[$report->permissionKey()] = [$report->label(), $module.' - '.$report->section(), SupplyReports::class, [$report->ability()]];
         }
 
         $pages[MySupplyRequests::PERMISSION] = ['My Supply Requests', AssetInventory::GROUP.' - Warehousing', MySupplyRequests::class, ['warehouse.self_request']];

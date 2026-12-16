@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Modules\Payroll\Filament\Pages;
+
+use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Payroll\Enums\SupplyReport;
+use App\Modules\Payroll\Services\SupplyReportService;
+use App\Modules\Procurement\Filament\Pages\Procurement;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Navigation\NavigationItem;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
+
+use function Filament\Support\original_request;
+
+class SupplyReports extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    protected static ?string $slug = 'supply-reports';
+
+    #[Locked]
+    public SupplyReport $report = SupplyReport::Assets;
+
+    /** @var array<string, mixed> */
+    public array $data = [];
+
+    /** @var array<string, mixed> */
+    #[Locked]
+    public array $appliedFilters = [];
+
+    public static function canAccess(): bool
+    {
+        return array_any(SupplyReport::cases(), fn (SupplyReport $report): bool => self::canAccessReport($report));
+    }
+
+    public static function canAccessReport(SupplyReport $report, ?User $actor = null): bool
+    {
+        $actor ??= auth()->user();
+
+        return $actor instanceof User && $actor->is_active !== false
+            && PageAccess::allowsPage($report->permissionKey(), $actor)
+            && ($actor->can($report->ability())
+                || (in_array($report, [SupplyReport::Stock, SupplyReport::Movements], true) && $actor->can('warehouse.manage')));
+    }
+
+    public static function navigation(string $section, string $group, int $sort): ?NavigationItem
+    {
+        $links = [];
+        foreach (SupplyReport::cases() as $report) {
+            if ($report->section() === $section && self::canAccessReport($report)) {
+                $links[] = NavigationItem::make($report->label())->url(self::getUrl(['report' => $report->value]))
+                    ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
+                        && original_request()->query('report') === $report->value);
+            }
+        }
+
+        return $links === [] ? null : NavigationItem::make($section)->group($group)->sort($sort)
+            ->icon(Heroicon::OutlinedDocumentChartBar)->extraAttributes(['data-sidebar-section' => Str::slug($section)])
+            ->isActiveWhen(fn (): bool => array_any($links, fn (NavigationItem $link): bool => $link->isActive()))
+            ->childItems($links);
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return array_values(array_filter([
+            self::navigation(SupplyReport::INVENTORY, AssetInventory::GROUP, 5),
+            Warehousing::canAccess() ? null : self::navigation(SupplyReport::WAREHOUSE, AssetInventory::GROUP, 20),
+            self::navigation(SupplyReport::PROCUREMENT, Procurement::GROUP, 20),
+        ]));
+    }
+
+    public function mount(): void
+    {
+        $requested = request()->query('report');
+        $report = $requested === null
+            ? array_find(SupplyReport::cases(), fn (SupplyReport $report): bool => self::canAccessReport($report))
+            : (is_string($requested) ? SupplyReport::tryFrom($requested) : null);
+
+        abort_if($report === null, 404);
+        $this->report = $report;
+        $this->hydrate();
+        $this->filtersForm->fill();
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(self::canAccessReport($this->report), 403);
+    }
+
+    public function getTitle(): string
+    {
+        return $this->report->label();
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Form::make([EmbeddedSchema::make('filtersForm')])->livewireSubmitHandler('applyReportFilters')->footer([
+                Actions::make([
+                    Action::make('applyReportFilters')->label('Apply filters')->submit('applyReportFilters'),
+                    Action::make('clearReportFilters')->label('Clear filters')->color('gray')->action($this->clearReportFilters(...)),
+                ]),
+            ]),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    public function filtersForm(Schema $schema): Schema
+    {
+        $fields = [];
+        if ($this->report->dateColumn() !== null) {
+            $fields[] = DatePicker::make('from')->label($this->report->dateLabel().' from');
+            $fields[] = DatePicker::make('through')->label($this->report->dateLabel().' through');
+        }
+
+        foreach (app(SupplyReportService::class)->optionFilters($this->report, auth()->user()) as $key => $filter) {
+            $fields[] = Select::make($key)->label($filter['label'])->options($filter['options'])->searchable();
+        }
+
+        return $schema->statePath('data')->components([
+            Section::make('Report filters')->columns(['sm' => 2, 'xl' => 4])->schema($fields),
+        ]);
+    }
+
+    public function applyReportFilters(): void
+    {
+        $this->hydrate();
+        $this->appliedFilters = Validator::validate($this->filtersForm->getState(), $this->report->filterRules());
+        $this->resetResults();
+    }
+
+    private function clearReportFilters(): void
+    {
+        $this->hydrate();
+        $this->appliedFilters = [];
+        $this->filtersForm->fill();
+        $this->resetValidation();
+        $this->resetResults();
+    }
+
+    private function resetResults(): void
+    {
+        $this->resetPage();
+        $this->flushCachedTableRecords();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('printReport')->label('Print report')->icon(Heroicon::OutlinedPrinter)
+                ->url(fn (): string => route('documents.supply-report', ['report' => $this->report->value, ...$this->appliedFilters]), shouldOpenInNewTab: true),
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        $reports = app(SupplyReportService::class);
+        $fields = $reports->fields($this->report);
+
+        return $table->records(function (int|string $page, int|string $recordsPerPage) use ($reports, $fields): LengthAwarePaginator {
+            $this->hydrate();
+
+            return $reports->query($this->report, $this->appliedFilters, auth()->user())
+                ->paginate(max(1, min(100, (int) $recordsPerPage)), page: max(1, (int) $page))
+                ->through(fn (Model $record): array => $reports->row($record, $fields));
+        })->paginated([25, 50, 100])->emptyStateHeading('No matching records')
+            ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
+                ->label($label)->wrap()->placeholder('—'), array_keys($fields)));
+    }
+}

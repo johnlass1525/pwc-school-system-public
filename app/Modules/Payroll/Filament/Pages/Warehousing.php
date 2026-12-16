@@ -4,6 +4,7 @@ namespace App\Modules\Payroll\Filament\Pages;
 
 use App\Models\User;
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\WarehouseRequestForm;
@@ -91,6 +92,11 @@ class Warehousing extends Page implements HasTable
                     ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
                         && original_request()->query('screen', 'warehouse-stock') === $screen);
             }
+        }
+
+        $reports = SupplyReports::navigation(SupplyReport::WAREHOUSE, AssetInventory::GROUP, 20);
+        if ($reports !== null) {
+            $children[] = $reports;
         }
 
         return $children === [] ? [] : [
