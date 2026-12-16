@@ -12,8 +12,10 @@ use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
 use App\Modules\Procurement\Services\QuotationService;
+use App\Modules\Procurement\Support\QuotationAttachment;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -161,6 +163,9 @@ class Canvassing extends Page implements HasTable
                         $this->saveQuotation($request, $data, $action);
                     }),
             ])->recordActions([
+                Action::make('viewAttachment')->label('View seller quotation')->icon(Heroicon::OutlinedPaperClip)
+                    ->visible(fn (ProcurementQuotation $record): bool => filled($record->attachment_path))
+                    ->url(QuotationAttachment::url(...))->openUrlInNewTab(),
                 Action::make('editQuotation')->label('Edit')->authorize('procurement.manage')->visible($mayChange)
                     ->fillForm(fn (ProcurementQuotation $record): array => [
                         'supplier_id' => $record->supplier_id, 'reference' => $record->reference, 'quoted_on' => $record->quoted_on,
@@ -197,6 +202,9 @@ class Canvassing extends Page implements HasTable
             DatePicker::make('valid_until')->afterOrEqual('quoted_on'),
             TextInput::make('delivery_days')->label('Lead time (days)')->integer()->minValue(0)->maxValue(3650),
             Textarea::make('terms')->trim()->maxLength(1500),
+            FileUpload::make('attachment')->label('Seller quotation file')->storeFiles(false)
+                ->acceptedFileTypes(array_values(QuotationAttachment::MIME_TYPES))->maxSize(QuotationAttachment::MAX_KILOBYTES)
+                ->helperText('Upload a PDF, JPG, PNG, or WebP up to 10 MB. Uploading a new file replaces the current attachment.'),
             Section::make('Requested items')->schema($request->lines()->with('item')->get()->flatMap(fn ($line): array => [
                 TextInput::make('unit_costs.'.$line->id)->label($line->displayName()." · {$line->quantity} {$line->unit}")
                     ->prefix('₱')->numeric()->minValue(0.01)->maxValue(9999999999.99)->step(0.01)->required(),

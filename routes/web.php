@@ -15,6 +15,7 @@ use App\Modules\HR\Http\Controllers\StudentEvaluationController;
 use App\Modules\Payroll\Http\Controllers\PayrollDocumentController;
 use App\Modules\Procurement\Http\Controllers\CanvassingDocumentController;
 use App\Modules\Procurement\Http\Controllers\PurchaseOrderDocumentController;
+use App\Modules\Procurement\Http\Controllers\QuotationAttachmentController;
 use App\Modules\Registrar\Http\Controllers\DocumentController;
 use App\Modules\Registrar\Http\Controllers\EnrollmentReportController;
 use App\Modules\Registrar\Http\Controllers\FinalGradeSheetController;
@@ -144,6 +145,10 @@ Route::get('admin/procurement/orders/{order}/print', PurchaseOrderDocumentContro
     ->middleware(['auth', 'cache.headers:private;no_store'])->name('procurement.orders.print');
 Route::get('admin/procurement/canvassing/{requisition}/print', CanvassingDocumentController::class)->whereNumber('requisition')
     ->middleware(['auth', 'cache.headers:private;no_store'])->name('procurement.canvassing.print');
+Route::get('admin/procurement/quotations/{quotation}/attachment', QuotationAttachmentController::class)->whereNumber('quotation')
+    ->middleware('auth:web')->name('procurement.quotations.attachment');
+Route::get('faculty/procurement/quotations/{quotation}/attachment', QuotationAttachmentController::class)->whereNumber('quotation')
+    ->middleware('auth:faculty')->name('faculty.procurement.quotations.attachment');
 
 // Collections printouts (Fees & Assessment > Collections).
 Route::middleware('auth')->prefix('admin/collection-documents')->name('collection-documents.')->group(function () {

@@ -13,7 +13,7 @@ class ProcurementQuotation extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['supplier_id', 'entered_by', 'reference', 'quoted_on', 'valid_until', 'delivery_days', 'terms', 'total'];
+    protected $fillable = ['supplier_id', 'entered_by', 'reference', 'quoted_on', 'valid_until', 'delivery_days', 'terms', 'total', 'attachment_path'];
 
     protected function casts(): array
     {

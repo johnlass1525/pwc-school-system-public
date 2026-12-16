@@ -7,6 +7,7 @@ use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
 use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
+use App\Modules\Procurement\Support\QuotationAttachment;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
@@ -69,7 +70,14 @@ class PurchaseApprovals extends Page implements HasTable
                 TextColumn::make('selectedQuotation.delivery_days')->label('Lead time (days)')->placeholder('—'),
                 TextColumn::make('selectedQuotation.terms')->label('Terms')->wrap()->placeholder('—'),
                 TextColumn::make('purchase_approval_stage')->label('Approval step')->badge(),
-            ])->recordActions([$this->decisionAction(true), $this->decisionAction(false)]);
+            ])->recordActions([
+                Action::make('viewAttachment')->label('View seller quotation')
+                    ->visible(fn (WarehouseRequest $record): bool => filled($record->selectedQuotation?->attachment_path))
+                    ->url(fn (WarehouseRequest $record): ?string => $record->selectedQuotation === null ? null : QuotationAttachment::url($record->selectedQuotation))
+                    ->openUrlInNewTab(),
+                $this->decisionAction(true),
+                $this->decisionAction(false),
+            ]);
     }
 
     private function decisionAction(bool $approve): Action

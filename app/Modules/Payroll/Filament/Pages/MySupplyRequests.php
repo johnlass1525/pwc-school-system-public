@@ -13,6 +13,7 @@ use App\Modules\Payroll\Services\WarehouseService;
 use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Services\PurchaseApprovalService;
+use App\Modules\Procurement\Support\QuotationAttachment;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -115,6 +116,9 @@ class MySupplyRequests extends Page implements HasTable
                     TextEntry::make('delivery_days')->label('Lead time (days)')->placeholder('—'),
                     TextEntry::make('valid_until')->date()->placeholder('—'),
                     TextEntry::make('terms')->placeholder('—'),
+                    TextEntry::make('seller_document')->label('Seller document')->state('View seller quotation')
+                        ->visible(fn (ProcurementQuotation $record): bool => filled($record->attachment_path))
+                        ->url(QuotationAttachment::url(...))->openUrlInNewTab(),
                     TextEntry::make('selection')->label('Status')->badge()->state(fn (ProcurementQuotation $record): string => match (true) {
                         $record->id === (int) $request->selected_quotation_id => 'Confirmed',
                         $record->isCurrent() => 'Available',

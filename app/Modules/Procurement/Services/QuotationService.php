@@ -9,8 +9,10 @@ use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Procurement\Enums\PurchaseApprovalStage;
 use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Models\Supplier;
+use App\Modules\Procurement\Support\QuotationAttachment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +34,7 @@ class QuotationService
             'unit_costs.*' => ['required', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/', 'numeric', 'min:0.01'],
             'offers' => ['nullable', 'array'],
             'offers.*' => ['nullable', 'string', 'max:1500'],
+            'attachment' => ['nullable', 'file', 'mimetypes:'.implode(',', QuotationAttachment::MIME_TYPES), 'max:'.QuotationAttachment::MAX_KILOBYTES],
         ]);
 
         return DB::transaction(function () use ($record, $data, $actor, $existing): ProcurementQuotation {
@@ -79,6 +82,16 @@ class QuotationService
             ]);
             if (! $quotation->exists) {
                 $quotation->entered_by = $actor->id;
+            }
+            if (isset($data['attachment'])) {
+                $disk = Storage::disk('local');
+                $oldPath = $quotation->attachment_path;
+                $newPath = QuotationAttachment::store($data['attachment']);
+                DB::afterRollBack(fn () => $disk->delete($newPath));
+                if ($oldPath !== null) {
+                    DB::afterCommit(fn () => $disk->delete($oldPath));
+                }
+                $quotation->attachment_path = $newPath;
             }
             $quotation->save();
             foreach ($quoteLines as $id => $line) {
