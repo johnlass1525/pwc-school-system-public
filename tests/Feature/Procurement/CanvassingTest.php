@@ -15,6 +15,7 @@ use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseOrderService;
 use App\Modules\Procurement\Services\QuotationService;
 use Database\Seeders\InventoryProcurementSampleSeeder;
+use Dom\HTMLDocument;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Feature\HR\HrTestCase;
@@ -70,6 +71,37 @@ class CanvassingTest extends HrTestCase
 
         $this->assertNull($request->fresh()->selected_quotation_id);
         $this->assertDatabaseCount('procurement_orders', 0);
+    }
+
+    public function test_printing_includes_every_quote_for_the_request_and_marks_the_selected_supplier(): void
+    {
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $requisition = PurchaseOrder::query()->sole()->requisition;
+        $url = route('procurement.canvassing.print', $requisition);
+        $this->actingAs($this->userWithRole('procurement_officer'));
+
+        $this->get(Canvassing::requestUrl($requisition))->assertOk()->assertSee(['Print comparison', $url]);
+
+        $response = $this->get($url.'?tableSearch=Aster')->assertOk()->assertSee([
+            'Canvassing Quotation Comparison', $requisition->number(), 'SAMPLE-QUO-101', 'SAMPLE-QUO-102',
+            'Sample A4 Bond Paper', '126.50', '131.00', '1,993.00', '2,067.00', 'Sample quotation for training',
+        ])->assertDontSee('SAMPLE-QUO-201');
+        $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $this->assertCount(2, $document->querySelectorAll('tbody tr'));
+        $selected = $document->querySelector('tbody tr.selected');
+        $this->assertNotNull($selected);
+        $this->assertStringContainsString('Sample Aster Office Supplies', $selected->textContent);
+        $this->assertStringContainsString('Selected supplier', $selected->textContent);
+        $this->assertStringNotContainsString('Sample Bay Stationery', $selected->textContent);
+
+        $open = WarehouseRequest::query()->where('type', WarehouseRequestType::Procurement)
+            ->where('status', WarehouseRequestStatus::Approved)->sole();
+        $this->get(route('procurement.canvassing.print', $open))->assertOk()->assertSee(['None selected', 'SAMPLE-QUO-201', 'SAMPLE-QUO-202']);
+
+        $departmentRequest = WarehouseRequest::query()->where('type', WarehouseRequestType::Department)->firstOrFail();
+        $this->get(route('procurement.canvassing.print', $departmentRequest))->assertNotFound();
+
+        $this->actingAs($this->userWithRole('warehouse_custodian'))->get($url)->assertForbidden();
     }
 
     public function test_samples_include_a_completed_order_an_open_canvass_and_balanced_warehouse_stock(): void

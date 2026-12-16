@@ -21,6 +21,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -76,6 +77,8 @@ class Canvassing extends Page implements HasTable
         return $schema->record($request)->components([
             Section::make($request->number())->key('canvassingRequest')->columns(3)->headerActions([
                 Action::make('allRequests')->label('All purchase requests')->url(self::getUrl()),
+                Action::make('printComparison')->label('Print comparison')->icon(Heroicon::OutlinedPrinter)
+                    ->url(route('procurement.canvassing.print', $request))->openUrlInNewTab(),
                 Action::make('viewRequest')->label('View request')->url(Warehousing::requestUrl($request))
                     ->visible(fn (): bool => Warehousing::canAccessScreen('procurement-requests')),
                 Procurement::createOrderAction()->record($request),
