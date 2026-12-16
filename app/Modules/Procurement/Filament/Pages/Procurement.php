@@ -16,7 +16,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -87,7 +87,7 @@ class Procurement extends Page implements HasTable
         foreach (self::SCREENS as $screen => $label) {
             if (self::canAccessScreen($screen)) {
                 $items[] = NavigationItem::make($label)->group(self::GROUP)->sort(match ($screen) {
-                    'purchase-orders' => 2, 'deliveries' => 3, 'suppliers' => 4,
+                    'purchase-orders' => 3, 'deliveries' => 4, 'suppliers' => 5,
                 })->url(self::getUrl(['screen' => $screen]))
                     ->isActiveWhen(fn (): bool => original_request()->routeIs(self::getRouteName())
                         && original_request()->query('screen', 'purchase-orders') === $screen);
@@ -152,15 +152,23 @@ class Procurement extends Page implements HasTable
     {
         return Action::make('createOrder')->label('Create purchase order')
             ->authorize(fn (): bool => self::canAccessScreen('purchase-orders') && auth()->user()->can('procurement.manage'))
-            ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Approved && $record->purchaseOrder === null)
-            ->schema(fn (WarehouseRequest $record): array => [
-                Select::make('supplier_id')->label('Supplier')->required()->searchable()
-                    ->options(fn (): array => Supplier::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all()),
+            ->visible(fn (WarehouseRequest $record): bool => $record->status === WarehouseRequestStatus::Approved
+                && $record->purchaseOrder === null && $record->selectedQuotation?->isCurrent() === true)
+            ->modalDescription(function (WarehouseRequest $record): string {
+                $quote = $record->selectedQuotation;
+
+                return $quote ? $quote->supplier->name.' · '.$quote->reference.' · ₱'.number_format($quote->total, 2) : '';
+            })
+            ->fillForm(fn (WarehouseRequest $record): array => [
+                'quotation_id' => $record->selected_quotation_id,
+                'expected_on' => $record->selectedQuotation?->delivery_days === null
+                    ? null : today()->addDays($record->selectedQuotation->delivery_days)->toDateString(),
+                'terms' => $record->selectedQuotation?->terms,
+            ])
+            ->schema([
+                Hidden::make('quotation_id')->required(),
                 DatePicker::make('expected_on')->label('Expected delivery')->minDate(today()),
-                TextInput::make('quotation_reference')->trim()->maxLength(100),
                 Textarea::make('terms')->label('Terms and delivery instructions')->trim()->maxLength(1500),
-                Section::make('Ordered items')->schema($record->lines()->with('item')->get()->map(fn ($line): TextInput => TextInput::make('unit_costs.'.$line->id)->label("{$line->item->name} · {$line->quantity} {$line->unit}")
-                    ->prefix('₱')->numeric()->minValue(0.01)->maxValue(9999999999.99)->step(0.01)->required())->all()),
             ])
             ->action(function (WarehouseRequest $record, array $data, Action $action): void {
                 self::run($action, fn () => app(PurchaseOrderService::class)->create($record, $data, auth()->user()), 'Purchase order created');
@@ -275,7 +283,8 @@ class Procurement extends Page implements HasTable
                 TextEntry::make('buyer.name')->label('Ordered by')->placeholder('—'),
                 TextEntry::make('purchase_request')->label('Purchase request')->state($order->requisition->number())
                     ->url(Warehousing::canAccessScreen('procurement-requests') ? Warehousing::requestUrl($order->requisition) : null),
-                TextEntry::make('quotation_reference')->placeholder('—'),
+                TextEntry::make('quotation_reference')->placeholder('—')
+                    ->url($order->procurement_quotation_id !== null && Canvassing::canAccess() ? Canvassing::requestUrl($order->requisition) : null),
                 TextEntry::make('terms')->placeholder('—'),
                 TextEntry::make('cancellation_reason')->visible($order->status === PurchaseOrderStatus::Cancelled),
             ]),

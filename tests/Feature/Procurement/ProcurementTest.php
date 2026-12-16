@@ -10,11 +10,14 @@ use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\StockMovement;
 use App\Modules\Payroll\Services\WarehouseService;
 use App\Modules\Procurement\Enums\PurchaseOrderStatus;
+use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Filament\Pages\Procurement;
 use App\Modules\Procurement\Models\PurchaseOrder;
 use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseOrderService;
+use App\Modules\Procurement\Services\QuotationService;
 use Dom\HTMLDocument;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -41,7 +44,7 @@ class ProcurementTest extends HrTestCase
         $group = $document->querySelector('[data-group-label="Procurement"]');
         $this->assertNotNull($group);
         $this->assertSame('Asset & Inventory', $group->previousElementSibling?->getAttribute('data-group-label'));
-        foreach (['Purchase Requests', 'Purchase Orders', 'Deliveries', 'Suppliers'] as $label) {
+        foreach (['Purchase Requests', 'Canvassing', 'Purchase Orders', 'Deliveries', 'Suppliers'] as $label) {
             $this->assertStringContainsString($label, $group->textContent);
         }
 
@@ -52,20 +55,51 @@ class ProcurementTest extends HrTestCase
         $requestPage = Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class);
         $requestPage->assertTableActionHidden('createOrder', $request)
             ->callTableAction('approve', $request)->assertNotified('Request approved');
+        $requestPage->assertTableActionHidden('createOrder', $request->fresh());
+        $otherSupplier = Supplier::query()->create(['code' => 'SUP-02', 'name' => 'Other Office Supplies', 'is_active' => true]);
         $lines = $request->lines()->pluck('id', 'inventory_item_id');
-        $orderData = [
-            'supplier_id' => $supplier->id, 'quotation_reference' => 'Q-008',
+        $quoteData = [
+            'supplier_id' => $supplier->id, 'reference' => 'Q-008', 'quoted_on' => '2026-12-16', 'delivery_days' => 2,
             'unit_costs' => [$lines[$paper->id] => '125.25', $lines[$pens->id] => '90.10'],
         ];
-        $requestPage->callTableAction('createOrder', $request->fresh(), data: $orderData)->assertNotified('Purchase order created');
+        Livewire::withQueryParams(['request' => $request->id])->test(Canvassing::class)
+            ->callTableAction('addQuotation', data: $quoteData)->assertNotified('Quotation saved');
+        $selected = $request->quotations()->sole();
+        $other = app(QuotationService::class)->save($request, array_replace($quoteData, [
+            'supplier_id' => $otherSupplier->id, 'reference' => 'Q-009', 'delivery_days' => 5,
+            'unit_costs' => [$lines[$paper->id] => '115.00', $lines[$pens->id] => '85.00'],
+        ]), $buyer);
+        $this->get(Canvassing::requestUrl($request))->assertOk()->assertSee(['Q-008', 'Q-009', 'Other Office Supplies', 'Item and unit price']);
+        Livewire::withQueryParams(['request' => $request->id])->test(Canvassing::class)
+            ->callTableAction('selectSupplier', $selected)->assertNotified('Supplier selected');
+        $this->assertSame($selected->id, $request->fresh()->selected_quotation_id);
+        $this->assertSame($buyer->id, $request->fresh()->quotation_selected_by);
+        $this->get(Canvassing::requestUrl($request))->assertOk()->assertSee('Create purchase order');
+        try {
+            app(PurchaseOrderService::class)->create($request, ['quotation_id' => $other->id], $buyer);
+            $this->fail('An unselected supplier cannot receive the purchase order.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('quotation_id', $exception->errors());
+            $this->assertDatabaseCount('procurement_orders', 0);
+        }
+
+        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
+            ->assertTableActionVisible('createOrder', $request->fresh());
+        Livewire::withQueryParams(['request' => $request->id])->test(Canvassing::class)
+            ->callAction(TestAction::make('createOrder')->schemaComponent('canvassingRequest', schema: 'content'))
+            ->assertNotified('Purchase order created');
 
         $order = PurchaseOrder::query()->sole();
         $this->assertSame(PurchaseOrderStatus::Ordered, $order->status);
         $this->assertSame('1683.20', $order->total);
+        $this->assertSame($selected->id, $order->procurement_quotation_id);
+        $this->assertSame($supplier->id, $order->supplier_id);
+        $this->assertSame('2026-12-18', $order->expected_on?->toDateString());
         $this->assertSame($buyer->id, $order->ordered_by);
         $this->assertSame(0, $paper->fresh()->on_hand);
         $this->assertDatabaseCount('payroll_stock_movements', 0);
-        $requestPage->assertTableActionHidden('createOrder', $request->fresh());
+        Livewire::withQueryParams(['screen' => 'procurement-requests'])->test(Warehousing::class)
+            ->assertTableActionHidden('createOrder', $request->fresh());
         $this->get(Warehousing::requestUrl($request))->assertOk()->assertSee($order->number());
 
         $supplier->update(['name' => 'Renamed after ordering']);
@@ -76,6 +110,7 @@ class ProcurementTest extends HrTestCase
         $this->get(Procurement::orderUrl($order))->assertOk()->assertSee([$order->number(), 'Ordered items']);
         $this->actingAs($custodian);
         $this->get(Procurement::getUrl(['screen' => 'suppliers']))->assertForbidden();
+        $this->get(Canvassing::requestUrl($request))->assertForbidden();
         $orderedItems = $order->lines()->pluck('id', 'item_code');
         $partial = ['reference' => 'DR-1', 'delivered_on' => '2026-12-16', 'quantities' => [$orderedItems['A4'] => 5]];
         $page = Livewire::withQueryParams(['screen' => 'purchase-orders'])->test(Procurement::class)->assertTableActionHidden('cancel', $order);
@@ -134,7 +169,13 @@ class ProcurementTest extends HrTestCase
         ], $custodian);
         $warehouse->review($request, $buyer, true);
         $service = app(PurchaseOrderService::class);
-        $input = ['supplier_id' => $supplier->id, 'unit_costs' => [$request->lines()->sole()->id => '10']];
+        $quotationService = app(QuotationService::class);
+        $quote = $quotationService->save($request, [
+            'supplier_id' => $supplier->id, 'reference' => 'Q-10', 'quoted_on' => today()->toDateString(),
+            'unit_costs' => [$request->lines()->sole()->id => '10'],
+        ], $buyer);
+        $quotationService->select($quote, $buyer);
+        $input = ['quotation_id' => $quote->id];
         try {
             $service->create($request, $input, $custodian);
             $this->fail('A custodian cannot create a purchase order.');

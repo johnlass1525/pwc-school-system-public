@@ -30,7 +30,7 @@ class AccountService
         'hr_officer' => 'Employee records, contracts, leave, and attendance',
         'payroll_officer' => 'View employees; import attendance',
         'warehouse_custodian' => 'Maintain warehouse stock, approve and issue department requests, request replenishment, and receive purchase order deliveries',
-        'procurement_officer' => 'Review purchase requests, maintain suppliers, and create purchase orders',
+        'procurement_officer' => 'Review purchase requests, compare supplier quotations, and create purchase orders',
     ];
 
     /** @return array<string, string> role name => label for the role checkboxes the actor may assign */

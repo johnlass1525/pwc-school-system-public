@@ -16,6 +16,7 @@ use App\Modules\Payroll\Services\WarehouseService;
 use App\Modules\Procurement\Models\PurchaseOrder;
 use App\Modules\Procurement\Models\Supplier;
 use App\Modules\Procurement\Services\PurchaseOrderService;
+use App\Modules\Procurement\Services\QuotationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -200,9 +201,13 @@ class WarehousingTest extends HrTestCase
     {
         $supplier = Supplier::query()->create(['code' => 'SUP', 'name' => 'Office Supplies', 'is_active' => true]);
 
-        return app(PurchaseOrderService::class)->create($request, [
-            'supplier_id' => $supplier->id,
+        $quotations = app(QuotationService::class);
+        $quote = $quotations->save($request, [
+            'supplier_id' => $supplier->id, 'reference' => 'QUOTE-01', 'quoted_on' => today()->toDateString(),
             'unit_costs' => $request->lines()->get()->mapWithKeys(fn ($line): array => [$line->id => '15.00'])->all(),
         ], $buyer);
+        $quotations->select($quote, $buyer);
+
+        return app(PurchaseOrderService::class)->create($request, ['quotation_id' => $quote->id], $buyer);
     }
 }

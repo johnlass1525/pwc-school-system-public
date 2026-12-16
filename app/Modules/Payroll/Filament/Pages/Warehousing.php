@@ -10,6 +10,7 @@ use App\Modules\Payroll\Models\InventoryItem;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
 use App\Modules\Payroll\Services\WarehouseService;
+use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Filament\Pages\Procurement;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -130,7 +131,7 @@ class Warehousing extends Page implements HasTable
             'department-requests' => auth()->user()->can('warehouse.manage') || app(WarehouseService::class)->departmentFor(auth()->user()) !== null
                 ? 'Approved requests reserve stock. Issuing an approved request records the stock movement.'
                 : 'Your staff account needs an active employee record with a department to request items.',
-            'procurement-requests' => 'Request supplies for the warehouse. Approved requests can be ordered in Procurement, and recorded deliveries add to stock.',
+            'procurement-requests' => 'Request supplies for the warehouse. Compare supplier quotations in Procurement before ordering. Recorded deliveries add to stock.',
         };
     }
 
@@ -186,7 +187,7 @@ class Warehousing extends Page implements HasTable
     {
         $actor = auth()->user();
         $departmentRequest = $type === WarehouseRequestType::Department;
-        $requests = $this->requestQuery($type, $actor)->with(['department', 'requester', 'reviewer', 'purchaseOrder'])->withCount('lines')
+        $requests = $this->requestQuery($type, $actor)->with(['department', 'requester', 'reviewer', 'purchaseOrder', 'selectedQuotation.supplier'])->withCount('lines')
             ->when($this->requestId !== null, fn (Builder $query): Builder => $query->whereKey($this->requestId));
 
         return $table->query($requests)->defaultSort('id', 'desc')->columns([
@@ -311,6 +312,7 @@ class Warehousing extends Page implements HasTable
                     ->action(fn (WarehouseRequest $record, array $data, Action $action) => $this->runWorkflow($action,
                         fn () => $service->fulfill($record, $actor, $data['completion_reference'] ?? null), 'Stock issued')),
             ] : [
+                Action::make('canvass')->label('Canvassing')->visible(fn (): bool => Canvassing::canAccess())->url(Canvassing::requestUrl(...)),
                 Procurement::createOrderAction(),
             ]),
             Action::make('cancelRequest')->label('Cancel request')->color('gray')->requiresConfirmation()

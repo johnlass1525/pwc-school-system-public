@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\WarehouseRequestStatus;
 use App\Modules\Payroll\Enums\WarehouseRequestType;
+use App\Modules\Procurement\Models\ProcurementQuotation;
 use App\Modules\Procurement\Models\PurchaseOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ class WarehouseRequest extends Model implements AuditableContract
     protected $fillable = [
         'type', 'status', 'department_id', 'department_request_id', 'requested_by', 'purpose', 'reviewed_by', 'reviewed_at', 'review_notes',
         'completed_by', 'completed_at', 'completion_reference', 'cancelled_by', 'cancelled_at',
+        'selected_quotation_id', 'quotation_selected_by', 'quotation_selected_at',
     ];
 
     protected function casts(): array
@@ -28,6 +30,7 @@ class WarehouseRequest extends Model implements AuditableContract
         return [
             'type' => WarehouseRequestType::class, 'status' => WarehouseRequestStatus::class,
             'reviewed_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
+            'quotation_selected_at' => 'datetime',
         ];
     }
 
@@ -39,6 +42,21 @@ class WarehouseRequest extends Model implements AuditableContract
     public function lines(): HasMany
     {
         return $this->hasMany(WarehouseRequestLine::class);
+    }
+
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(ProcurementQuotation::class);
+    }
+
+    public function selectedQuotation(): BelongsTo
+    {
+        return $this->belongsTo(ProcurementQuotation::class);
+    }
+
+    public function quotationSelector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'quotation_selected_by');
     }
 
     public function purchaseOrder(): HasOne

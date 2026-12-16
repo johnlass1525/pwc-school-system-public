@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Filament\Pages\Procurement;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
@@ -22,8 +23,10 @@ class ProcurementPermissionsSeeder extends Seeder
             Permission::findOrCreate($pages[$screen], 'web');
         }
 
+        $canvassing = PageAccess::permission(Canvassing::PERMISSION);
+        Permission::findOrCreate($canvassing, 'web');
         Role::findByName('procurement_officer', 'web')->givePermissionTo([
-            'procurement.view', 'procurement.manage', ...array_values($pages),
+            'procurement.view', 'procurement.manage', $canvassing, ...array_values($pages),
         ]);
         Role::findByName('warehouse_custodian', 'web')->givePermissionTo([
             'procurement.view', $pages['purchase-orders'], $pages['deliveries'],

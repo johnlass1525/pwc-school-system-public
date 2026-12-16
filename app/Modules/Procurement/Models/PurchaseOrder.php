@@ -19,7 +19,7 @@ class PurchaseOrder extends Model implements AuditableContract
 
     protected $fillable = [
         'warehouse_request_id', 'supplier_id', 'supplier_name', 'supplier_address', 'ordered_by', 'ordered_on',
-        'expected_on', 'quotation_reference', 'terms', 'status', 'total', 'cancelled_by', 'cancelled_at', 'cancellation_reason',
+        'expected_on', 'procurement_quotation_id', 'quotation_reference', 'terms', 'status', 'total', 'cancelled_by', 'cancelled_at', 'cancellation_reason',
     ];
 
     protected function casts(): array
@@ -38,6 +38,11 @@ class PurchaseOrder extends Model implements AuditableContract
     public function requisition(): BelongsTo
     {
         return $this->belongsTo(WarehouseRequest::class, 'warehouse_request_id');
+    }
+
+    public function quotation(): BelongsTo
+    {
+        return $this->belongsTo(ProcurementQuotation::class, 'procurement_quotation_id');
     }
 
     public function buyer(): BelongsTo

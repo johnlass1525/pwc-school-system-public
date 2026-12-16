@@ -19,20 +19,15 @@ use Illuminate\Validation\ValidationException;
 
 class PurchaseOrderService
 {
-    private const MAX_CENTS = 999_999_999_999;
-
     public function __construct(private WarehouseService $warehouse) {}
 
     public function create(WarehouseRequest $record, array $input, User $actor): PurchaseOrder
     {
         Gate::forUser($actor)->authorize('procurement.manage');
         $data = Validator::validate($input, [
-            'supplier_id' => ['required', 'integer'],
+            'quotation_id' => ['required', 'integer', 'min:1'],
             'expected_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
-            'quotation_reference' => ['nullable', 'string', 'max:100'],
             'terms' => ['nullable', 'string', 'max:1500'],
-            'unit_costs' => ['required', 'array'],
-            'unit_costs.*' => ['required', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/', 'numeric', 'min:0.01'],
         ]);
 
         return DB::transaction(function () use ($record, $data, $actor): PurchaseOrder {
@@ -41,43 +36,34 @@ class PurchaseOrderService
                 throw ValidationException::withMessages(['request' => 'This request already has a purchase order.']);
             }
 
-            $supplier = Supplier::query()->where('is_active', true)->lockForUpdate()->find($data['supplier_id']);
-            if ($supplier === null) {
-                throw ValidationException::withMessages(['supplier_id' => 'Choose an active supplier.']);
+            if ((int) $request->selected_quotation_id !== (int) $data['quotation_id']) {
+                throw ValidationException::withMessages(['quotation_id' => 'Select the supplier in Canvassing. If the selection changed, reload the request.']);
+            }
+            $quotation = $request->quotations()->with('lines')->lockForUpdate()->findOrFail($request->selected_quotation_id);
+            $supplier = Supplier::query()->where('is_active', true)->lockForUpdate()->find($quotation->supplier_id);
+            if ($supplier === null || ($quotation->valid_until !== null && $quotation->valid_until->lt(today()))) {
+                throw ValidationException::withMessages(['quotation_id' => 'Select a current quotation from an active supplier.']);
             }
 
             $requestLines = $request->lines()->with('item')->get();
-            $prices = $data['unit_costs'];
-            if ($requestLines->isEmpty() || $requestLines->count() !== count($prices)) {
-                throw ValidationException::withMessages(['unit_costs' => 'Enter a unit cost for each item on the approved request.']);
-            }
-
-            $totalCents = 0;
+            $prices = $quotation->lines->keyBy('warehouse_request_line_id');
             $orderLines = [];
             foreach ($requestLines as $line) {
-                if (! isset($prices[$line->id]) || ! $line->item->is_active || $line->item->unit !== $line->unit) {
-                    throw ValidationException::withMessages(['unit_costs' => 'Check the item, unit of measure, and price on every request line.']);
+                $quoteLine = $prices->get($line->id);
+                if ($quoteLine === null || ! $line->item->is_active || $line->item->unit !== $line->unit) {
+                    throw ValidationException::withMessages(['quotation_id' => 'Check the item, unit of measure, and price on every quotation line.']);
                 }
-
-                [$whole, $fraction] = array_pad(explode('.', (string) $prices[$line->id], 2), 2, '0');
-                $unitCents = (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
-                if ($unitCents > intdiv(self::MAX_CENTS - $totalCents, $line->quantity)) {
-                    throw ValidationException::withMessages(['unit_costs' => 'The purchase order exceeds the supported total.']);
-                }
-
-                $amount = $unitCents * $line->quantity;
-                $totalCents += $amount;
                 $orderLines[] = [
                     'warehouse_request_line_id' => $line->id, 'item_name' => $line->item->name, 'item_code' => $line->item->sku,
-                    'unit' => $line->unit, 'quantity' => $line->quantity, 'unit_cost' => $this->decimal($unitCents), 'total' => $this->decimal($amount),
+                    'unit' => $line->unit, 'quantity' => $line->quantity, 'unit_cost' => $quoteLine->unit_cost, 'total' => $quoteLine->total,
                 ];
             }
 
             $order = $request->purchaseOrder()->create([
                 'supplier_id' => $supplier->id, 'supplier_name' => $supplier->name, 'supplier_address' => $supplier->address,
                 'ordered_by' => $actor->id, 'ordered_on' => today(), 'expected_on' => $data['expected_on'] ?? null,
-                'quotation_reference' => $data['quotation_reference'] ?? null, 'terms' => $data['terms'] ?? null,
-                'total' => $this->decimal($totalCents), 'status' => PurchaseOrderStatus::Ordered,
+                'procurement_quotation_id' => $quotation->id, 'quotation_reference' => $quotation->reference,
+                'terms' => $data['terms'] ?? $quotation->terms, 'total' => $quotation->total, 'status' => PurchaseOrderStatus::Ordered,
             ]);
             $order->lines()->createMany($orderLines);
 
@@ -174,10 +160,5 @@ class PurchaseOrderService
         }
 
         return $request;
-    }
-
-    private function decimal(int $cents): string
-    {
-        return sprintf('%d.%02d', intdiv($cents, 100), $cents % 100);
     }
 }
