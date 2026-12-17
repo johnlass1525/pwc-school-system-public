@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use LogicException;
 
 class SupplyReportService
 {
@@ -48,6 +49,7 @@ class SupplyReportService
             SupplyReport::Quotations => ProcurementQuotation::query()->with(['supplier', 'requisition']),
             SupplyReport::Orders => PurchaseOrder::query()->with(['requisition.department', 'lines']),
             SupplyReport::Deliveries => PurchaseDelivery::query()->with(['order', 'receiver', 'lines.orderLine']),
+            default => throw new LogicException('Monthly summaries use the individual report queries.'),
         };
 
         if ($report->section() === SupplyReport::WAREHOUSE && ! WarehouseRequestType::Department->canManageQueue($actor)) {
@@ -182,6 +184,9 @@ class SupplyReportService
                 'Items received' => fn (PurchaseDelivery $delivery): string => $delivery->lines->map(
                     fn (PurchaseDeliveryLine $line): string => "{$line->quantity} {$line->orderLine?->unit} · {$line->orderLine?->item_name}")->implode('; '),
                 'Notes' => 'notes',
+            ],
+            SupplyReport::InventoryMonthly, SupplyReport::WarehouseMonthly, SupplyReport::ProcurementMonthly => [
+                'Activity' => 'activity', 'Date used' => 'date_used', 'Records' => 'records',
             ],
         };
     }

@@ -14,6 +14,10 @@ class SupplyReportPermissionsSeeder extends Seeder
     public function run(): void
     {
         foreach (SupplyReport::cases() as $report) {
+            if ($report->isMonthly()) {
+                continue;
+            }
+
             $permission = Permission::findOrCreate(PageAccess::permission($report->permissionKey()), 'web');
             $roles = match ($report) {
                 SupplyReport::Assets => ['school_head', 'accountant', 'payroll_officer'],

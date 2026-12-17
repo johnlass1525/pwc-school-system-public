@@ -3,14 +3,15 @@
 namespace App\Modules\Payroll\Filament\Pages;
 
 use App\Models\User;
-use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Enums\SupplyReport;
+use App\Modules\Payroll\Services\SupplyMonthlyReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use App\Modules\Procurement\Filament\Pages\Procurement;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 use function Filament\Support\original_request;
@@ -58,10 +60,7 @@ class SupplyReports extends Page implements HasTable
     {
         $actor ??= auth()->user();
 
-        return $actor instanceof User && $actor->is_active !== false
-            && PageAccess::allowsPage($report->permissionKey(), $actor)
-            && ($actor->can($report->ability())
-                || (in_array($report, [SupplyReport::Stock, SupplyReport::Movements], true) && $actor->can('warehouse.manage')));
+        return $actor instanceof User && $report->canAccess($actor);
     }
 
     public static function navigation(string $section, string $group, int $sort): ?NavigationItem
@@ -100,7 +99,8 @@ class SupplyReports extends Page implements HasTable
         abort_if($report === null, 404);
         $this->report = $report;
         $this->hydrate();
-        $this->filtersForm->fill();
+        $this->appliedFilters = $report->defaultFilters();
+        $this->filtersForm->fill($this->appliedFilters);
     }
 
     public function hydrate(): void
@@ -111,6 +111,11 @@ class SupplyReports extends Page implements HasTable
     public function getTitle(): string
     {
         return $this->report->label();
+    }
+
+    public function getSubheading(): ?string
+    {
+        return $this->report->isMonthly() ? $this->report->monthStart($this->appliedFilters)->format('F Y') : null;
     }
 
     public function getPageClasses(): array
@@ -129,6 +134,10 @@ class SupplyReports extends Page implements HasTable
             ]),
             EmbeddedTable::make(),
             View::make('payroll::supply-report-totals')->viewData(function (): array {
+                if ($this->report->isMonthly()) {
+                    return ['totals' => $this->monthlySummary['totals']];
+                }
+
                 $query = app(SupplyReportService::class)->query($this->report, $this->appliedFilters, auth()->user());
 
                 return ['totals' => app(SupplyReportTotals::class)->calculate($this->report, $query)];
@@ -139,7 +148,13 @@ class SupplyReports extends Page implements HasTable
     public function filtersForm(Schema $schema): Schema
     {
         $fields = [];
-        if ($this->report->dateColumn() !== null) {
+        if ($this->report->isMonthly()) {
+            $startOfYear = today()->toImmutable()->startOfYear();
+            $months = range(1, 12);
+            $fields[] = Select::make('month')->label('Month')->required()->options(array_combine($months,
+                array_map(fn (int $month): string => $startOfYear->addMonths($month - 1)->format('F'), $months)));
+            $fields[] = TextInput::make('year')->label('Year')->integer()->minValue(1)->maxValue(9998)->required();
+        } elseif ($this->report->dateColumn() !== null) {
             $fields[] = DatePicker::make('from')->label($this->report->dateLabel().' from');
             $fields[] = DatePicker::make('through')->label($this->report->dateLabel().' through');
         }
@@ -163,8 +178,8 @@ class SupplyReports extends Page implements HasTable
     private function clearReportFilters(): void
     {
         $this->hydrate();
-        $this->appliedFilters = [];
-        $this->filtersForm->fill();
+        $this->appliedFilters = $this->report->defaultFilters();
+        $this->filtersForm->fill($this->appliedFilters);
         $this->resetValidation();
         $this->resetResults();
     }
@@ -173,6 +188,7 @@ class SupplyReports extends Page implements HasTable
     {
         $this->resetPage();
         $this->flushCachedTableRecords();
+        unset($this->monthlySummary);
     }
 
     protected function getHeaderActions(): array
@@ -187,11 +203,31 @@ class SupplyReports extends Page implements HasTable
         ];
     }
 
+    /**
+     * @return array{
+     *     rows: list<array{activity: string, date_used: string, records: int}>,
+     *     totals: list<array{label: string, unit: ?string, value: int|string}>
+     * }
+     */
+    #[Computed]
+    public function monthlySummary(): array
+    {
+        return app(SupplyMonthlyReportService::class)->summary($this->report, $this->appliedFilters, auth()->user());
+    }
+
     public function table(Table $table): Table
     {
         $reports = app(SupplyReportService::class);
         $fields = $reports->fields($this->report);
         $currencyColumn = $this->report->currencyColumn();
+
+        $table->emptyStateHeading('No matching records')
+            ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
+                ->label($label)->wrapHeader()->wrap()->placeholder('—'), array_keys($fields)));
+
+        if ($this->report->isMonthly()) {
+            return $table->paginated(false)->records(fn (): array => $this->monthlySummary['rows']);
+        }
 
         return $table->records(function (int|string $page, int|string $recordsPerPage) use ($reports, $fields, $currencyColumn): LengthAwarePaginator {
             $this->hydrate();
@@ -199,8 +235,6 @@ class SupplyReports extends Page implements HasTable
             return $reports->query($this->report, $this->appliedFilters, auth()->user())
                 ->paginate(max(1, min(100, (int) $recordsPerPage)), page: max(1, (int) $page))
                 ->through(fn (Model $record): array => $reports->row($record, $fields, $currencyColumn));
-        })->paginated([25, 50, 100])->emptyStateHeading('No matching records')
-            ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
-                ->label($label)->wrapHeader()->wrap()->placeholder('—'), array_keys($fields)));
+        })->paginated([25, 50, 100]);
     }
 }

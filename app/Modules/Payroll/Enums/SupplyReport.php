@@ -2,7 +2,10 @@
 
 namespace App\Modules\Payroll\Enums;
 
+use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Procurement\Enums\PurchaseOrderStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
 
 enum SupplyReport: string
@@ -16,6 +19,9 @@ enum SupplyReport: string
     case Quotations = 'supplier-quotations';
     case Orders = 'purchase-orders';
     case Deliveries = 'deliveries';
+    case InventoryMonthly = 'inventory-monthly';
+    case WarehouseMonthly = 'warehouse-monthly';
+    case ProcurementMonthly = 'procurement-monthly';
 
     public const INVENTORY = 'Inventory Reports';
 
@@ -35,14 +41,17 @@ enum SupplyReport: string
             self::Quotations => 'Supplier Quotation History',
             self::Orders => 'Purchase Order Summary',
             self::Deliveries => 'Delivery History',
+            self::InventoryMonthly => 'Inventory Monthly Summary',
+            self::WarehouseMonthly => 'Warehouse Monthly Summary',
+            self::ProcurementMonthly => 'Procurement Monthly Summary',
         };
     }
 
     public function section(): string
     {
         return match ($this) {
-            self::Assets, self::Stock, self::Movements => self::INVENTORY,
-            self::WarehouseRequests, self::Releases => self::WAREHOUSE,
+            self::Assets, self::Stock, self::Movements, self::InventoryMonthly => self::INVENTORY,
+            self::WarehouseRequests, self::Releases, self::WarehouseMonthly => self::WAREHOUSE,
             default => self::PROCUREMENT,
         };
     }
@@ -67,6 +76,51 @@ enum SupplyReport: string
         };
     }
 
+    /** @return list<self> */
+    public function monthlySources(): array
+    {
+        return match ($this) {
+            self::InventoryMonthly => [self::Assets, self::Movements],
+            self::WarehouseMonthly => [self::WarehouseRequests, self::Releases],
+            self::ProcurementMonthly => [self::PurchaseRequests, self::Quotations, self::Orders, self::Deliveries],
+            default => [],
+        };
+    }
+
+    public function isMonthly(): bool
+    {
+        return $this->monthlySources() !== [];
+    }
+
+    public function canAccess(User $actor): bool
+    {
+        if ($actor->is_active === false) {
+            return false;
+        }
+
+        if ($this->isMonthly()) {
+            return array_any($this->monthlySources(), fn (self $source): bool => $source->canAccess($actor));
+        }
+
+        return PageAccess::allowsPage($this->permissionKey(), $actor)
+            && ($actor->can($this->ability())
+                || (in_array($this, [self::Stock, self::Movements], true) && $actor->can('warehouse.manage')));
+    }
+
+    /** @return array<string, int> */
+    public function defaultFilters(): array
+    {
+        $today = today();
+
+        return $this->isMonthly() ? ['month' => $today->month, 'year' => $today->year] : [];
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function monthStart(array $filters): CarbonImmutable
+    {
+        return today()->toImmutable()->setDate((int) $filters['year'], (int) $filters['month'], 1);
+    }
+
     public function currencyColumn(): ?string
     {
         return match ($this) {
@@ -81,7 +135,7 @@ enum SupplyReport: string
     {
         return match ($this) {
             self::Assets => 'acquired_on',
-            self::Stock => null,
+            self::Stock, self::InventoryMonthly, self::WarehouseMonthly, self::ProcurementMonthly => null,
             self::Movements, self::Releases => 'moved_on',
             self::WarehouseRequests, self::PurchaseRequests => 'created_at',
             self::Quotations => 'quoted_on',
@@ -100,13 +154,17 @@ enum SupplyReport: string
             self::Quotations => 'Quoted',
             self::Orders => 'Ordered',
             self::Deliveries => 'Delivered',
-            self::Stock => '',
+            self::Stock, self::InventoryMonthly, self::WarehouseMonthly, self::ProcurementMonthly => '',
         };
     }
 
     /** @return array<string, list<mixed>> */
     public function filterRules(): array
     {
+        if ($this->isMonthly()) {
+            return ['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:1,9998']];
+        }
+
         return [
             ...($this->dateColumn() === null ? [] : [
                 'from' => ['nullable', 'date_format:Y-m-d'],
@@ -123,6 +181,7 @@ enum SupplyReport: string
                 self::Releases => ['department_id' => ['nullable', 'integer', 'min:1'], 'inventory_item_id' => ['nullable', 'integer', 'min:1']],
                 self::Quotations, self::Deliveries => ['supplier_id' => ['nullable', 'integer', 'min:1']],
                 self::Orders => ['supplier_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::enum(PurchaseOrderStatus::class)]],
+                default => [],
             },
         ];
     }

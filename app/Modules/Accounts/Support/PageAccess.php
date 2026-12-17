@@ -426,6 +426,10 @@ final class PageAccess
         }
 
         foreach (SupplyReport::cases() as $report) {
+            if ($report->isMonthly()) {
+                continue;
+            }
+
             $module = $report->section() === SupplyReport::PROCUREMENT ? Procurement::GROUP : AssetInventory::GROUP;
             $pages[$report->permissionKey()] = [$report->label(), $module.' - '.$report->section(), SupplyReports::class, [$report->ability()]];
         }

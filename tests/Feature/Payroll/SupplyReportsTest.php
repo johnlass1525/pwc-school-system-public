@@ -6,9 +6,12 @@ use App\Models\User;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\Department;
 use App\Modules\Payroll\Enums\SupplyReport;
+use App\Modules\Payroll\Enums\WarehouseRequestType;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
 use App\Modules\Payroll\Models\Asset;
 use App\Modules\Payroll\Models\InventoryItem;
+use App\Modules\Payroll\Models\WarehouseRequest;
+use App\Modules\Procurement\Models\PurchaseDelivery;
 use App\Modules\Procurement\Models\PurchaseDeliveryLine;
 use Database\Seeders\InventoryProcurementSampleSeeder;
 use Dom\HTMLDocument;
@@ -165,6 +168,64 @@ class SupplyReportsTest extends HrTestCase
         $workbook->disconnectWorksheets();
     }
 
+    public function test_monthly_summaries_use_each_activity_date_for_the_selected_month_and_year(): void
+    {
+        $this->travelTo('2026-12-31 23:59:59');
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('super_admin'));
+
+        Asset::query()->where('asset_tag', 'SAMPLE-ASSET-002')->update(['acquired_on' => '2027-01-01']);
+        WarehouseRequest::query()->where('type', WarehouseRequestType::Department)
+            ->where('purpose', 'Sample: ICT pens awaiting collection')->update(['created_at' => '2027-01-01 00:00:00']);
+        PurchaseDelivery::query()->where('reference', 'SAMPLE-DR-101')->update(['delivered_on' => '2025-12-31']);
+
+        $period = ['month' => 12, 'year' => 2026];
+        foreach ([
+            [SupplyReport::InventoryMonthly, ['Asset acquisitions', 'Acquired', 1], ['Acquisition cost', 'PHP', 22500.0]],
+            [SupplyReport::WarehouseMonthly, ['Department requests', 'Requested', 1], ['Requested', 'ream', 3]],
+            [SupplyReport::ProcurementMonthly, ['Deliveries', 'Delivered', 0], ['Delivered value', 'PHP', 0.0]],
+        ] as [$report, $activity, $total]) {
+            $url = SupplyReports::getUrl(['report' => $report->value]);
+            $page = $this->get($url)->assertOk()->assertSee(['Month', 'Year', 'December 2026', $report->label()]);
+            $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))
+                ->assertOk()->assertSee(['December 2026', $activity[0]]);
+            $this->assertSame($this->htmlTotals($page->getContent()), $this->htmlTotals($print->getContent()));
+
+            $workbook = $this->workbook($report, $period);
+            $sheet = $workbook->getActiveSheet();
+            $this->assertContains($activity, $sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false));
+            $this->assertContainsEquals($total, $this->excelTotals($workbook));
+            $this->assertStringContainsString('Totals for December 2026', $this->sheetText($workbook));
+            $workbook->disconnectWorksheets();
+        }
+
+        $page = Livewire::withQueryParams(['report' => SupplyReport::InventoryMonthly->value])->test(SupplyReports::class)
+            ->assertSet('appliedFilters', $period)
+            ->set('data.month', 1)->set('data.year', 2027)->call('applyReportFilters')->assertHasNoErrors()
+            ->assertSee('January 2027');
+        $this->assertContains(['Acquisition cost', 'PHP', '₱6,500.00'], $this->htmlTotals($page->html()));
+        $this->getJson(route('documents.supply-report', ['report' => SupplyReport::InventoryMonthly->value, 'month' => 13, 'year' => 2026]))
+            ->assertUnprocessable();
+    }
+
+    public function test_monthly_summaries_only_include_the_reports_the_reader_can_access(): void
+    {
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('warehouse_custodian'));
+        $this->get(route('documents.supply-report', SupplyReport::ProcurementMonthly->value))
+            ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
+        $workbook = $this->workbook(SupplyReport::ProcurementMonthly);
+        $this->assertStringNotContainsString('Supplier quotations', $this->sheetText($workbook));
+        $workbook->disconnectWorksheets();
+
+        $staff = $this->userWithRole('teacher');
+        $this->actingAs($staff)->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))->assertForbidden();
+        $staff->givePermissionTo(PageAccess::permission(SupplyReport::WarehouseRequests->permissionKey()));
+        $print = $this->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))
+            ->assertOk()->assertSee('Department requests')->assertDontSee('Warehouse release lines');
+        $this->assertSame([], $this->htmlTotals($print->getContent()));
+    }
+
     private function htmlTotals(string $html): array
     {
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
@@ -187,8 +248,9 @@ class SupplyReportsTest extends HrTestCase
     /** @param array<string, mixed> $filters */
     private function workbook(SupplyReport $report, array $filters = []): Spreadsheet
     {
+        $period = $report->isMonthly() ? $report->monthStart(array_replace($report->defaultFilters(), $filters))->format('Y-m') : today()->toDateString();
         $response = $this->get(route('documents.supply-report-excel', ['report' => $report->value, ...$filters]))
-            ->assertOk()->assertDownload($report->value.'-'.today()->toDateString().'.xlsx');
+            ->assertOk()->assertDownload($report->value.'-'.$period.'.xlsx');
         $this->assertTrue($response->baseResponse->headers->hasCacheControlDirective('private'));
         $this->assertTrue($response->baseResponse->headers->hasCacheControlDirective('no-store'));
         $file = $response->baseResponse->getFile()->getPathname();

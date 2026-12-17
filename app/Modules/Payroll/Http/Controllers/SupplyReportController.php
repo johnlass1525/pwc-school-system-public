@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Exports\SupplyReportExport;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
+use App\Modules\Payroll\Services\SupplyMonthlyReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use Filament\Facades\Filament;
@@ -34,15 +35,23 @@ class SupplyReportController
         $fields = $reports->fields($report);
         $columns = collect(array_keys($fields))->mapWithKeys(fn (string $label): array => [Str::slug($label, '_') => $label])->all();
 
-        $query = $reports->query($report, $filters, $actor);
+        if ($report->isMonthly()) {
+            $summary = app(SupplyMonthlyReportService::class)->summary($report, $filters, $actor);
+            $filterLabels['Month'] = $report->monthStart($filters)->format('F Y');
+            $rows = $summary['rows'];
+            $reportTotals = $summary['totals'];
+        } else {
+            $query = $reports->query($report, $filters, $actor);
+            $rows = $query->lazy(500)->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn()));
+            $reportTotals = $totals->calculate($report, $query);
+        }
 
         return response()->view('hr::documents.hr-report', [
             'title' => $report->label(),
             'columns' => $columns,
-            'rows' => $query->lazy(500)
-                ->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn())),
+            'rows' => $rows,
             'filterLabels' => $filterLabels,
-            'reportTotals' => $totals->calculate($report, $query),
+            'reportTotals' => $reportTotals,
             'compactTable' => true,
             'compactColumnWidths' => [],
         ])->header('Cache-Control', 'private, no-store');
@@ -52,9 +61,11 @@ class SupplyReportController
     {
         [$actor, $filters] = $this->validatedReport($request, $report);
 
+        $period = $report->isMonthly() ? $report->monthStart($filters)->format('Y-m') : today()->toDateString();
+
         return Excel::download(
             new SupplyReportExport($reports, $report, $filters, $actor),
-            $report->value.'-'.today()->toDateString().'.xlsx',
+            $report->value.'-'.$period.'.xlsx',
             headers: ['Cache-Control' => 'no-store'],
         )->setPrivate();
     }
@@ -66,6 +77,8 @@ class SupplyReportController
         abort_unless($actor instanceof User && $actor->canAccessPanel(Filament::getPanel('admin'))
             && SupplyReports::canAccessReport($report, $actor), 403);
 
-        return [$actor, Validator::validate($request->query(), $report->filterRules())];
+        $filters = array_replace($report->defaultFilters(), $request->query());
+
+        return [$actor, Validator::validate($filters, $report->filterRules())];
     }
 }

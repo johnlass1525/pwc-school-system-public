@@ -4,17 +4,17 @@ namespace App\Modules\Payroll\Exports;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
+use App\Modules\Payroll\Services\SupplyMonthlyReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use Closure;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
-use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Events\AfterSheet;
@@ -25,7 +25,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithStyles
+class SupplyReportExport extends DefaultValueBinder implements FromGenerator, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles
 {
     private const CURRENCY_FORMAT = '"₱"#,##0.00';
 
@@ -33,6 +33,14 @@ class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithCo
     private array $fields;
 
     private ?int $currencyIndex;
+
+    /**
+     * @var array{
+     *     rows: list<array{activity: string, date_used: string, records: int}>,
+     *     totals: list<array{label: string, unit: ?string, value: int|string}>
+     * }|null
+     */
+    private ?array $monthlySummary = null;
 
     /** @param array<string, mixed> $filters */
     public function __construct(
@@ -46,7 +54,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithCo
         $this->currencyIndex = $currencyIndex === false ? null : $currencyIndex;
     }
 
-    public function query(): Builder
+    private function query(): Builder
     {
         return $this->reports->query($this->report, $this->filters, $this->actor);
     }
@@ -57,15 +65,25 @@ class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithCo
         return array_keys($this->fields);
     }
 
-    /** @param Model $record */
-    public function map($record): array
+    public function generator(): Generator
     {
-        $row = array_values($this->reports->row($record, $this->fields));
-        if ($this->currencyIndex !== null && $row[$this->currencyIndex] !== null) {
-            $row[$this->currencyIndex] = (float) $row[$this->currencyIndex];
+        if ($this->report->isMonthly()) {
+            $this->monthlySummary = app(SupplyMonthlyReportService::class)->summary($this->report, $this->filters, $this->actor);
+            foreach ($this->monthlySummary['rows'] as $row) {
+                yield array_values($row);
+            }
+
+            return;
         }
 
-        return $row;
+        foreach ($this->query()->lazy(500) as $record) {
+            $row = array_values($this->reports->row($record, $this->fields));
+            if ($this->currencyIndex !== null && $row[$this->currencyIndex] !== null) {
+                $row[$this->currencyIndex] = (float) $row[$this->currencyIndex];
+            }
+
+            yield $row;
+        }
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
@@ -95,11 +113,13 @@ class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithCo
 
     private function appendTotals(Worksheet $sheet): void
     {
-        $totals = app(SupplyReportTotals::class)->calculate($this->report, $this->query());
+        $totals = $this->monthlySummary['totals'] ?? app(SupplyReportTotals::class)->calculate($this->report, $this->query());
         $title = $sheet->getHighestDataRow() + 2;
         $header = $title + 1;
         $sheet->mergeCells("A{$title}:C{$title}");
-        $sheet->setCellValue("A{$title}", 'Totals for filtered results');
+        $sheet->setCellValue("A{$title}", $this->report->isMonthly()
+            ? 'Totals for '.$this->report->monthStart($this->filters)->format('F Y')
+            : 'Totals for filtered results');
         $sheet->fromArray(['Metric', 'Unit', 'Total'], startCell: "A{$header}");
         $sheet->getStyle("A{$title}:C{$header}")->getFont()->setBold(true);
 

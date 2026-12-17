@@ -8,6 +8,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use LogicException;
 
 class SupplyReportTotals
 {
@@ -27,6 +28,7 @@ class SupplyReportTotals
             SupplyReport::Quotations => 'Supplier quotations',
             SupplyReport::Orders => 'Purchase orders',
             SupplyReport::Deliveries => 'Deliveries',
+            default => throw new LogicException('Monthly summary totals come from individual reports.'),
         };
         $count = $this->row($countLabel, (clone $rows)->count());
 
@@ -66,6 +68,7 @@ class SupplyReportTotals
                 $this->money('Purchase order value', $rows->sum('report.total')),
             ],
             SupplyReport::Deliveries => $this->deliveries($rows),
+            default => throw new LogicException('Monthly summary totals come from individual reports.'),
         }];
     }
 
