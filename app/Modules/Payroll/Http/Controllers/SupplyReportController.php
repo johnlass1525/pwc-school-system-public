@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Exports\SupplyReportExport;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
-use App\Modules\Payroll\Services\SupplyMonthlyReportService;
+use App\Modules\Payroll\Services\SupplyPeriodReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use Filament\Facades\Filament;
@@ -35,10 +35,10 @@ class SupplyReportController
         $fields = $reports->fields($report);
         $columns = collect(array_keys($fields))->mapWithKeys(fn (string $label): array => [Str::slug($label, '_') => $label])->all();
 
-        if ($report->isMonthly()) {
-            $summary = app(SupplyMonthlyReportService::class)->summary($report, $filters, $actor);
-            $filterLabels['Month'] = $report->monthStart($filters)->format('F Y');
-            $rows = $summary['rows'];
+        if ($report->isSummary()) {
+            $summary = app(SupplyPeriodReportService::class)->summary($report, $filters, $actor);
+            $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
+            $rows = array_map(fn (array $row): array => $reports->row($row, $fields, $report->currencyColumn()), $summary['rows']);
             $reportTotals = $summary['totals'];
         } else {
             $query = $reports->query($report, $filters, $actor);
@@ -52,6 +52,7 @@ class SupplyReportController
             'rows' => $rows,
             'filterLabels' => $filterLabels,
             'reportTotals' => $reportTotals,
+            'reportTotalsTitle' => $report->totalsTitle($filters),
             'compactTable' => true,
             'compactColumnWidths' => [],
         ])->header('Cache-Control', 'private, no-store');
@@ -61,7 +62,7 @@ class SupplyReportController
     {
         [$actor, $filters] = $this->validatedReport($request, $report);
 
-        $period = $report->isMonthly() ? $report->monthStart($filters)->format('Y-m') : today()->toDateString();
+        $period = $report->downloadPeriod($filters);
 
         return Excel::download(
             new SupplyReportExport($reports, $report, $filters, $actor),

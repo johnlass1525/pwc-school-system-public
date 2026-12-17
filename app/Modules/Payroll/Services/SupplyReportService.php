@@ -49,7 +49,7 @@ class SupplyReportService
             SupplyReport::Quotations => ProcurementQuotation::query()->with(['supplier', 'requisition']),
             SupplyReport::Orders => PurchaseOrder::query()->with(['requisition.department', 'lines']),
             SupplyReport::Deliveries => PurchaseDelivery::query()->with(['order', 'receiver', 'lines.orderLine']),
-            default => throw new LogicException('Monthly summaries use the individual report queries.'),
+            default => throw new LogicException('Period summaries use the individual report queries.'),
         };
 
         if ($report->section() === SupplyReport::WAREHOUSE && ! WarehouseRequestType::Department->canManageQueue($actor)) {
@@ -188,6 +188,9 @@ class SupplyReportService
             SupplyReport::InventoryMonthly, SupplyReport::WarehouseMonthly, SupplyReport::ProcurementMonthly => [
                 'Activity' => 'activity', 'Date used' => 'date_used', 'Records' => 'records',
             ],
+            SupplyReport::InventoryYearly, SupplyReport::WarehouseYearly, SupplyReport::ProcurementYearly => [
+                'Month' => 'month', 'Metric' => 'metric', 'Unit' => 'unit', 'Quantity' => 'quantity', 'Amount' => 'amount',
+            ],
         };
     }
 
@@ -195,7 +198,7 @@ class SupplyReportService
      * @param  array<string, string|Closure>  $fields
      * @return array<string, int|string|null>
      */
-    public function row(Model $record, array $fields, ?string $currencyColumn = null): array
+    public function row(Model|array $record, array $fields, ?string $currencyColumn = null): array
     {
         $row = [];
         foreach ($fields as $label => $field) {

@@ -15,6 +15,18 @@ class SupplyReportTotals
     /** @return list<array{label: string, unit: ?string, value: int|string}> */
     public function calculate(SupplyReport $report, Builder $filtered): array
     {
+        return $this->metrics($report, $filtered, null)[0] ?? [];
+    }
+
+    /** @return array<int, list<array{label: string, unit: ?string, value: int|string}>> */
+    public function byMonth(SupplyReport $report, Builder $filtered): array
+    {
+        return $this->metrics($report, $filtered, 'SUBSTR(report.'.$report->dateColumn().', 6, 2)');
+    }
+
+    /** @return array<int, list<array{label: string, unit: ?string, value: int|string}>> */
+    private function metrics(SupplyReport $report, Builder $filtered, ?string $month): array
+    {
         $rows = $filtered->getQuery()->getConnection()->query()->fromSub(
             (clone $filtered)->reorder()->select($filtered->qualifyColumn('*'))->toBase(),
             'report',
@@ -28,113 +40,135 @@ class SupplyReportTotals
             SupplyReport::Quotations => 'Supplier quotations',
             SupplyReport::Orders => 'Purchase orders',
             SupplyReport::Deliveries => 'Deliveries',
-            default => throw new LogicException('Monthly summary totals come from individual reports.'),
+            default => throw new LogicException('Summary totals come from individual reports.'),
         };
-        $count = $this->row($countLabel, (clone $rows)->count());
+        $counts = $this->groupByMonth((clone $rows)->selectRaw('COUNT(*) as total'), $month)->get()
+            ->map(fn (object $row): array => $this->row($row, $countLabel, (int) $row->total))->all();
 
-        return [$count, ...match ($report) {
-            SupplyReport::Assets => [$this->money('Acquisition cost', $rows->sum('report.acquisition_cost'))],
-            SupplyReport::Stock => $this->quantities($rows, 'report.unit', [
+        $metrics = [...$counts, ...match ($report) {
+            SupplyReport::Assets => $this->money($rows, $month, 'Acquisition cost', 'report.acquisition_cost'),
+            SupplyReport::Stock => $this->quantities($rows, $month, 'report.unit', [
                 'On hand' => 'report.on_hand',
                 'Reserved' => 'report.reserved',
                 'Available' => 'report.on_hand - report.reserved',
             ]),
-            SupplyReport::Movements => $this->stockMovements($rows),
-            SupplyReport::WarehouseRequests => $this->requestQuantities($rows),
+            SupplyReport::Movements => $this->stockMovements($rows, $month),
+            SupplyReport::WarehouseRequests => $this->requestQuantities($rows, $month),
             SupplyReport::Releases => $this->quantities(
                 $rows->join('warehouse_request_lines as line', 'line.id', '=', 'report.warehouse_request_line_id'),
+                $month,
                 'line.unit',
                 ['Released' => 'report.quantity'],
             ),
             SupplyReport::PurchaseRequests => [
-                ...$this->requestQuantities(clone $rows),
-                $this->money('Selected quotation value', $rows->join('procurement_quotations as quote', 'quote.id', '=', 'report.selected_quotation_id')->sum('quote.total')),
+                ...$this->requestQuantities(clone $rows, $month),
+                ...$this->money($rows->join('procurement_quotations as quote', 'quote.id', '=', 'report.selected_quotation_id'),
+                    $month, 'Selected quotation value', 'quote.total'),
             ],
             SupplyReport::Quotations => [
                 ...$this->quantities(
                     (clone $rows)->join('procurement_quotation_lines as offer', 'offer.procurement_quotation_id', '=', 'report.id')
                         ->join('warehouse_request_lines as line', 'line.id', '=', 'offer.warehouse_request_line_id'),
+                    $month,
                     'line.unit',
                     ['Quantity across quoted offers' => 'line.quantity'],
                 ),
-                $this->money('Value of quoted offers', $rows->sum('report.total')),
+                ...$this->money($rows, $month, 'Value of quoted offers', 'report.total'),
             ],
             SupplyReport::Orders => [
                 ...$this->quantities(
                     (clone $rows)->join('procurement_order_lines as line', 'line.purchase_order_id', '=', 'report.id'),
+                    $month,
                     'line.unit',
                     ['Ordered' => 'line.quantity', 'Received against orders' => 'line.received_quantity'],
                 ),
-                $this->money('Purchase order value', $rows->sum('report.total')),
+                ...$this->money($rows, $month, 'Purchase order value', 'report.total'),
             ],
-            SupplyReport::Deliveries => $this->deliveries($rows),
-            default => throw new LogicException('Monthly summary totals come from individual reports.'),
+            SupplyReport::Deliveries => $this->deliveries($rows, $month),
         }];
+
+        $grouped = [];
+        foreach ($metrics as ['month' => $monthNumber, 'label' => $label, 'unit' => $unit, 'value' => $value]) {
+            $grouped[$monthNumber][] = ['label' => $label, 'unit' => $unit, 'value' => $value];
+        }
+
+        return $grouped;
     }
 
-    /** @return list<array{label: string, unit: ?string, value: int|string}> */
-    private function stockMovements(QueryBuilder $rows): array
+    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    private function stockMovements(QueryBuilder $rows, ?string $month): array
     {
-        return $rows->join('payroll_inventory_items as item', 'item.id', '=', 'report.inventory_item_id')
+        $rows->join('payroll_inventory_items as item', 'item.id', '=', 'report.inventory_item_id')
             ->select('report.type', 'item.unit')->selectRaw('SUM(report.quantity) as quantity')
-            ->groupBy('report.type', 'item.unit')->orderBy('report.type')->orderBy('item.unit')->get()
-            ->map(fn (object $row): array => $this->row(StockMovementType::from($row->type)->getLabel(), (int) $row->quantity, $row->unit))
+            ->groupBy('report.type', 'item.unit')->orderBy('report.type')->orderBy('item.unit');
+
+        return $this->groupByMonth($rows, $month)->get()
+            ->map(fn (object $row): array => $this->row($row, StockMovementType::from($row->type)->getLabel(), (int) $row->quantity, $row->unit))
             ->all();
     }
 
-    /** @return list<array{label: string, unit: ?string, value: int|string}> */
-    private function requestQuantities(QueryBuilder $rows): array
+    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    private function requestQuantities(QueryBuilder $rows, ?string $month): array
     {
         return $this->quantities(
             $rows->join('warehouse_request_lines as line', 'line.warehouse_request_id', '=', 'report.id'),
+            $month,
             'line.unit',
             ['Requested' => 'line.quantity'],
         );
     }
 
-    /** @return list<array{label: string, unit: ?string, value: int|string}> */
-    private function deliveries(QueryBuilder $rows): array
+    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    private function deliveries(QueryBuilder $rows, ?string $month): array
     {
         $lines = $rows->join('procurement_delivery_lines as receipt', 'receipt.purchase_delivery_id', '=', 'report.id')
             ->join('procurement_order_lines as line', 'line.id', '=', 'receipt.purchase_order_line_id');
-        $value = (clone $lines)->selectRaw('SUM(receipt.quantity * line.unit_cost) as delivered_value')->first()->delivered_value;
 
         return [
-            ...$this->quantities($lines, 'line.unit', ['Delivered' => 'receipt.quantity']),
-            $this->money('Delivered value', $value ?? 0),
+            ...$this->quantities(clone $lines, $month, 'line.unit', ['Delivered' => 'receipt.quantity']),
+            ...$this->money($lines, $month, 'Delivered value', 'receipt.quantity * line.unit_cost'),
         ];
     }
 
     /**
      * @param  array<string, string>  $amounts
-     * @return list<array{label: string, unit: ?string, value: int|string}>
+     * @return list<array{month: int, label: string, unit: ?string, value: int|string}>
      */
-    private function quantities(QueryBuilder $rows, string $unit, array $amounts): array
+    private function quantities(QueryBuilder $rows, ?string $month, string $unit, array $amounts): array
     {
-        $rows->select("{$unit} as report_unit");
+        $rows->select("{$unit} as report_unit")->groupBy($unit)->orderBy($unit);
         foreach (array_values($amounts) as $index => $expression) {
             $rows->selectRaw("SUM({$expression}) as quantity_{$index}");
         }
 
         $totals = [];
-        foreach ($rows->groupBy($unit)->orderBy($unit)->get() as $row) {
+        foreach ($this->groupByMonth($rows, $month)->get() as $row) {
             foreach (array_keys($amounts) as $index => $label) {
-                $totals[] = $this->row($label, (int) $row->{"quantity_{$index}"}, $row->report_unit);
+                $totals[] = $this->row($row, $label, (int) $row->{"quantity_{$index}"}, $row->report_unit);
             }
         }
 
         return $totals;
     }
 
-    /** @return array{label: string, unit: ?string, value: int|string} */
-    private function money(string $label, int|float|string $value): array
+    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    private function money(QueryBuilder $rows, ?string $month, string $label, string $expression): array
     {
-        return $this->row($label, (string) BigDecimal::of((string) $value)->toScale(2, RoundingMode::HalfUp), 'PHP');
+        return $this->groupByMonth($rows->selectRaw("COALESCE(SUM({$expression}), 0) as total"), $month)->get()
+            ->map(fn (object $row): array => $this->row($row, $label,
+                (string) BigDecimal::of((string) $row->total)->toScale(2, RoundingMode::HalfUp), 'PHP'))
+            ->all();
     }
 
-    /** @return array{label: string, unit: ?string, value: int|string} */
-    private function row(string $label, int|string $value, ?string $unit = null): array
+    private function groupByMonth(QueryBuilder $rows, ?string $month): QueryBuilder
     {
-        return ['label' => $label, 'unit' => $unit, 'value' => $value];
+        return $month === null ? $rows->selectRaw('0 as report_month')
+            : $rows->selectRaw("{$month} as report_month")->groupByRaw($month);
+    }
+
+    /** @return array{month: int, label: string, unit: ?string, value: int|string} */
+    private function row(object $row, string $label, int|string $value, ?string $unit = null): array
+    {
+        return ['month' => (int) $row->report_month, 'label' => $label, 'unit' => $unit, 'value' => $value];
     }
 }

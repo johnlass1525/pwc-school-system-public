@@ -4,12 +4,13 @@ namespace App\Modules\Payroll\Exports;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
-use App\Modules\Payroll\Services\SupplyMonthlyReportService;
+use App\Modules\Payroll\Services\SupplyPeriodReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use Closure;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
@@ -36,11 +37,11 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
 
     /**
      * @var array{
-     *     rows: list<array{activity: string, date_used: string, records: int}>,
+     *     rows: list<array<string, int|string|null>>,
      *     totals: list<array{label: string, unit: ?string, value: int|string}>
      * }|null
      */
-    private ?array $monthlySummary = null;
+    private ?array $periodSummary = null;
 
     /** @param array<string, mixed> $filters */
     public function __construct(
@@ -67,23 +68,28 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
 
     public function generator(): Generator
     {
-        if ($this->report->isMonthly()) {
-            $this->monthlySummary = app(SupplyMonthlyReportService::class)->summary($this->report, $this->filters, $this->actor);
-            foreach ($this->monthlySummary['rows'] as $row) {
-                yield array_values($row);
+        if ($this->report->isSummary()) {
+            $this->periodSummary = app(SupplyPeriodReportService::class)->summary($this->report, $this->filters, $this->actor);
+            foreach ($this->periodSummary['rows'] as $row) {
+                yield $this->exportRow($row);
             }
 
             return;
         }
 
         foreach ($this->query()->lazy(500) as $record) {
-            $row = array_values($this->reports->row($record, $this->fields));
-            if ($this->currencyIndex !== null && $row[$this->currencyIndex] !== null) {
-                $row[$this->currencyIndex] = (float) $row[$this->currencyIndex];
-            }
-
-            yield $row;
+            yield $this->exportRow($record);
         }
+    }
+
+    private function exportRow(Model|array $record): array
+    {
+        $row = array_values($this->reports->row($record, $this->fields));
+        if ($this->currencyIndex !== null && $row[$this->currencyIndex] !== null) {
+            $row[$this->currencyIndex] = (float) $row[$this->currencyIndex];
+        }
+
+        return $row;
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
@@ -113,13 +119,11 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
 
     private function appendTotals(Worksheet $sheet): void
     {
-        $totals = $this->monthlySummary['totals'] ?? app(SupplyReportTotals::class)->calculate($this->report, $this->query());
+        $totals = $this->periodSummary['totals'] ?? app(SupplyReportTotals::class)->calculate($this->report, $this->query());
         $title = $sheet->getHighestDataRow() + 2;
         $header = $title + 1;
         $sheet->mergeCells("A{$title}:C{$title}");
-        $sheet->setCellValue("A{$title}", $this->report->isMonthly()
-            ? 'Totals for '.$this->report->monthStart($this->filters)->format('F Y')
-            : 'Totals for filtered results');
+        $sheet->setCellValue("A{$title}", $this->report->totalsTitle($this->filters));
         $sheet->fromArray(['Metric', 'Unit', 'Total'], startCell: "A{$header}");
         $sheet->getStyle("A{$title}:C{$header}")->getFont()->setBold(true);
 
@@ -141,7 +145,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
         $range = 'A1:'.$lastColumn.$sheet->getHighestRow();
         $sheet->getStyle($range)->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
         foreach ($this->headings() as $index => $heading) {
-            $width = in_array($heading, ['Items', 'Items received', 'Received / ordered', 'Purpose', 'Notes'], true) ? 36 : 19;
+            $width = in_array($heading, ['Items', 'Items received', 'Received / ordered', 'Purpose', 'Notes', 'Metric'], true) ? 36 : 19;
             $sheet->getColumnDimensionByColumn($index + 1)->setWidth($width);
         }
         $sheet->freezePane('A2');

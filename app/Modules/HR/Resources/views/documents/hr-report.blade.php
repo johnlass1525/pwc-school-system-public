@@ -99,7 +99,7 @@
         </table>
     </div>
     @isset($reportTotals)
-        @include('payroll::supply-report-totals', ['totals' => $reportTotals])
+        @include('payroll::supply-report-totals', ['totals' => $reportTotals, 'totalsTitle' => $reportTotalsTitle ?? null])
     @endisset
 </body>
 </html>

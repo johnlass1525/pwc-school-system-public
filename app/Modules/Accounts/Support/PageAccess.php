@@ -426,7 +426,7 @@ final class PageAccess
         }
 
         foreach (SupplyReport::cases() as $report) {
-            if ($report->isMonthly()) {
+            if ($report->isSummary()) {
                 continue;
             }
 

@@ -14,7 +14,7 @@ class SupplyReportPermissionsSeeder extends Seeder
     public function run(): void
     {
         foreach (SupplyReport::cases() as $report) {
-            if ($report->isMonthly()) {
+            if ($report->isSummary()) {
                 continue;
             }
 

@@ -4,7 +4,7 @@ namespace App\Modules\Payroll\Filament\Pages;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
-use App\Modules\Payroll\Services\SupplyMonthlyReportService;
+use App\Modules\Payroll\Services\SupplyPeriodReportService;
 use App\Modules\Payroll\Services\SupplyReportService;
 use App\Modules\Payroll\Services\SupplyReportTotals;
 use App\Modules\Procurement\Filament\Pages\Procurement;
@@ -115,7 +115,7 @@ class SupplyReports extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return $this->report->isMonthly() ? $this->report->monthStart($this->appliedFilters)->format('F Y') : null;
+        return $this->report->isSummary() ? $this->report->periodLabel($this->appliedFilters) : null;
     }
 
     public function getPageClasses(): array
@@ -134,8 +134,11 @@ class SupplyReports extends Page implements HasTable
             ]),
             EmbeddedTable::make(),
             View::make('payroll::supply-report-totals')->viewData(function (): array {
-                if ($this->report->isMonthly()) {
-                    return ['totals' => $this->monthlySummary['totals']];
+                if ($this->report->isSummary()) {
+                    return [
+                        'totals' => $this->periodSummary['totals'],
+                        'totalsTitle' => $this->report->totalsTitle($this->appliedFilters),
+                    ];
                 }
 
                 $query = app(SupplyReportService::class)->query($this->report, $this->appliedFilters, auth()->user());
@@ -153,6 +156,9 @@ class SupplyReports extends Page implements HasTable
             $months = range(1, 12);
             $fields[] = Select::make('month')->label('Month')->required()->options(array_combine($months,
                 array_map(fn (int $month): string => $startOfYear->addMonths($month - 1)->format('F'), $months)));
+        }
+
+        if ($this->report->isSummary()) {
             $fields[] = TextInput::make('year')->label('Year')->integer()->minValue(1)->maxValue(9998)->required();
         } elseif ($this->report->dateColumn() !== null) {
             $fields[] = DatePicker::make('from')->label($this->report->dateLabel().' from');
@@ -188,7 +194,7 @@ class SupplyReports extends Page implements HasTable
     {
         $this->resetPage();
         $this->flushCachedTableRecords();
-        unset($this->monthlySummary);
+        unset($this->periodSummary);
     }
 
     protected function getHeaderActions(): array
@@ -205,14 +211,14 @@ class SupplyReports extends Page implements HasTable
 
     /**
      * @return array{
-     *     rows: list<array{activity: string, date_used: string, records: int}>,
+     *     rows: list<array<string, int|string|null>>,
      *     totals: list<array{label: string, unit: ?string, value: int|string}>
      * }
      */
     #[Computed]
-    public function monthlySummary(): array
+    public function periodSummary(): array
     {
-        return app(SupplyMonthlyReportService::class)->summary($this->report, $this->appliedFilters, auth()->user());
+        return app(SupplyPeriodReportService::class)->summary($this->report, $this->appliedFilters, auth()->user());
     }
 
     public function table(Table $table): Table
@@ -225,8 +231,11 @@ class SupplyReports extends Page implements HasTable
             ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
                 ->label($label)->wrapHeader()->wrap()->placeholder('—'), array_keys($fields)));
 
-        if ($this->report->isMonthly()) {
-            return $table->paginated(false)->records(fn (): array => $this->monthlySummary['rows']);
+        if ($this->report->isSummary()) {
+            return $table->paginated(false)->records(fn (): array => array_map(
+                fn (array $row): array => $reports->row($row, $fields, $currencyColumn),
+                $this->periodSummary['rows'],
+            ));
         }
 
         return $table->records(function (int|string $page, int|string $recordsPerPage) use ($reports, $fields, $currencyColumn): LengthAwarePaginator {

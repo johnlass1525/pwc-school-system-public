@@ -22,6 +22,9 @@ enum SupplyReport: string
     case InventoryMonthly = 'inventory-monthly';
     case WarehouseMonthly = 'warehouse-monthly';
     case ProcurementMonthly = 'procurement-monthly';
+    case InventoryYearly = 'inventory-yearly';
+    case WarehouseYearly = 'warehouse-yearly';
+    case ProcurementYearly = 'procurement-yearly';
 
     public const INVENTORY = 'Inventory Reports';
 
@@ -44,14 +47,17 @@ enum SupplyReport: string
             self::InventoryMonthly => 'Inventory Monthly Summary',
             self::WarehouseMonthly => 'Warehouse Monthly Summary',
             self::ProcurementMonthly => 'Procurement Monthly Summary',
+            self::InventoryYearly => 'Inventory Yearly Summary',
+            self::WarehouseYearly => 'Warehouse Yearly Summary',
+            self::ProcurementYearly => 'Procurement Yearly Summary',
         };
     }
 
     public function section(): string
     {
         return match ($this) {
-            self::Assets, self::Stock, self::Movements, self::InventoryMonthly => self::INVENTORY,
-            self::WarehouseRequests, self::Releases, self::WarehouseMonthly => self::WAREHOUSE,
+            self::Assets, self::Stock, self::Movements, self::InventoryMonthly, self::InventoryYearly => self::INVENTORY,
+            self::WarehouseRequests, self::Releases, self::WarehouseMonthly, self::WarehouseYearly => self::WAREHOUSE,
             default => self::PROCUREMENT,
         };
     }
@@ -77,19 +83,29 @@ enum SupplyReport: string
     }
 
     /** @return list<self> */
-    public function monthlySources(): array
+    public function summarySources(): array
     {
         return match ($this) {
-            self::InventoryMonthly => [self::Assets, self::Movements],
-            self::WarehouseMonthly => [self::WarehouseRequests, self::Releases],
-            self::ProcurementMonthly => [self::PurchaseRequests, self::Quotations, self::Orders, self::Deliveries],
+            self::InventoryMonthly, self::InventoryYearly => [self::Assets, self::Movements],
+            self::WarehouseMonthly, self::WarehouseYearly => [self::WarehouseRequests, self::Releases],
+            self::ProcurementMonthly, self::ProcurementYearly => [self::PurchaseRequests, self::Quotations, self::Orders, self::Deliveries],
             default => [],
         };
     }
 
     public function isMonthly(): bool
     {
-        return $this->monthlySources() !== [];
+        return in_array($this, [self::InventoryMonthly, self::WarehouseMonthly, self::ProcurementMonthly], true);
+    }
+
+    public function isYearly(): bool
+    {
+        return in_array($this, [self::InventoryYearly, self::WarehouseYearly, self::ProcurementYearly], true);
+    }
+
+    public function isSummary(): bool
+    {
+        return $this->summarySources() !== [];
     }
 
     public function canAccess(User $actor): bool
@@ -98,8 +114,8 @@ enum SupplyReport: string
             return false;
         }
 
-        if ($this->isMonthly()) {
-            return array_any($this->monthlySources(), fn (self $source): bool => $source->canAccess($actor));
+        if ($this->isSummary()) {
+            return array_any($this->summarySources(), fn (self $source): bool => $source->canAccess($actor));
         }
 
         return PageAccess::allowsPage($this->permissionKey(), $actor)
@@ -112,13 +128,41 @@ enum SupplyReport: string
     {
         $today = today();
 
-        return $this->isMonthly() ? ['month' => $today->month, 'year' => $today->year] : [];
+        return match (true) {
+            $this->isMonthly() => ['month' => $today->month, 'year' => $today->year],
+            $this->isYearly() => ['year' => $today->year],
+            default => [],
+        };
     }
 
     /** @param array<string, mixed> $filters */
-    public function monthStart(array $filters): CarbonImmutable
+    public function periodStart(array $filters): CarbonImmutable
     {
-        return today()->toImmutable()->setDate((int) $filters['year'], (int) $filters['month'], 1);
+        return today()->toImmutable()->setDate((int) $filters['year'], $this->isMonthly() ? (int) $filters['month'] : 1, 1);
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function periodLabel(array $filters): string
+    {
+        return $this->periodStart($filters)->format($this->isMonthly() ? 'F Y' : 'Y');
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function downloadPeriod(array $filters): string
+    {
+        return $this->isSummary()
+            ? $this->periodStart($filters)->format($this->isMonthly() ? 'Y-m' : 'Y')
+            : today()->toDateString();
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function totalsTitle(array $filters): string
+    {
+        return match (true) {
+            $this->isYearly() => 'Yearly totals for '.$this->periodLabel($filters),
+            $this->isMonthly() => 'Totals for '.$this->periodLabel($filters),
+            default => 'Totals for filtered results',
+        };
     }
 
     public function currencyColumn(): ?string
@@ -127,6 +171,7 @@ enum SupplyReport: string
             self::Assets => 'Cost',
             self::Quotations => 'Quoted total',
             self::Orders => 'Order total',
+            self::InventoryYearly, self::WarehouseYearly, self::ProcurementYearly => 'Amount',
             default => null,
         };
     }
@@ -135,7 +180,7 @@ enum SupplyReport: string
     {
         return match ($this) {
             self::Assets => 'acquired_on',
-            self::Stock, self::InventoryMonthly, self::WarehouseMonthly, self::ProcurementMonthly => null,
+            default => null,
             self::Movements, self::Releases => 'moved_on',
             self::WarehouseRequests, self::PurchaseRequests => 'created_at',
             self::Quotations => 'quoted_on',
@@ -154,15 +199,18 @@ enum SupplyReport: string
             self::Quotations => 'Quoted',
             self::Orders => 'Ordered',
             self::Deliveries => 'Delivered',
-            self::Stock, self::InventoryMonthly, self::WarehouseMonthly, self::ProcurementMonthly => '',
+            default => '',
         };
     }
 
     /** @return array<string, list<mixed>> */
     public function filterRules(): array
     {
-        if ($this->isMonthly()) {
-            return ['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:1,9998']];
+        if ($this->isSummary()) {
+            return [
+                ...($this->isMonthly() ? ['month' => ['required', 'integer', 'between:1,12']] : []),
+                'year' => ['required', 'integer', 'between:1,9998'],
+            ];
         }
 
         return [
