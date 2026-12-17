@@ -143,7 +143,8 @@ class SupplyReportService
                 },
             ],
             SupplyReport::Movements, SupplyReport::Releases => [
-                'Date' => 'moved_on', 'Item code' => 'item.sku', 'Item' => 'item.name', 'Unit' => 'item.unit',
+                'Date' => 'moved_on', 'Item code' => 'item.sku', 'Item' => 'item.name',
+                'Unit' => $report === SupplyReport::Releases ? 'warehouseRequestLine.unit' : 'item.unit',
                 ...($report === SupplyReport::Releases
                     ? ['Request' => fn (StockMovement $movement): ?string => $movement->warehouseRequestLine?->request?->number()]
                     : ['Movement type' => 'type']),

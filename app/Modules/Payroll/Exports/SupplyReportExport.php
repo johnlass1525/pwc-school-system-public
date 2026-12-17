@@ -5,16 +5,19 @@ namespace App\Modules\Payroll\Exports;
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Services\SupplyReportService;
+use App\Modules\Payroll\Services\SupplyReportTotals;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -22,8 +25,10 @@ use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomValueBinder, WithHeadings, WithMapping, WithStrictNullComparison, WithStyles
+class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithStyles
 {
+    private const CURRENCY_FORMAT = '"₱"#,##0.00';
+
     /** @var array<string, string|Closure> */
     private array $fields;
 
@@ -77,8 +82,37 @@ class SupplyReportExport extends DefaultValueBinder implements FromQuery, WithCo
     public function columnFormats(): array
     {
         return $this->currencyIndex === null ? [] : [
-            Coordinate::stringFromColumnIndex($this->currencyIndex + 1) => '"₱"#,##0.00',
+            Coordinate::stringFromColumnIndex($this->currencyIndex + 1) => self::CURRENCY_FORMAT,
         ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => fn (AfterSheet $event) => $this->appendTotals($event->sheet->getDelegate()),
+        ];
+    }
+
+    private function appendTotals(Worksheet $sheet): void
+    {
+        $totals = app(SupplyReportTotals::class)->calculate($this->report, $this->query());
+        $title = $sheet->getHighestDataRow() + 2;
+        $header = $title + 1;
+        $sheet->mergeCells("A{$title}:C{$title}");
+        $sheet->setCellValue("A{$title}", 'Totals for filtered results');
+        $sheet->fromArray(['Metric', 'Unit', 'Total'], startCell: "A{$header}");
+        $sheet->getStyle("A{$title}:C{$header}")->getFont()->setBold(true);
+
+        foreach ($totals as $index => $total) {
+            $row = $header + $index + 1;
+            $value = $total['value'];
+            $sheet->fromArray([$total['label'], $total['unit'], is_string($value) ? (float) $value : $value],
+                startCell: "A{$row}", strictNullComparison: true);
+            $sheet->getStyle("A{$row}")->getAlignment()->setWrapText(true);
+            if (is_string($value)) {
+                $sheet->getStyle("C{$row}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
+            }
+        }
     }
 
     public function styles(Worksheet $sheet): array

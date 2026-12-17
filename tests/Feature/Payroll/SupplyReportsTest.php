@@ -9,10 +9,12 @@ use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
 use App\Modules\Payroll\Models\Asset;
 use App\Modules\Payroll\Models\InventoryItem;
+use App\Modules\Procurement\Models\PurchaseDeliveryLine;
 use Database\Seeders\InventoryProcurementSampleSeeder;
 use Dom\HTMLDocument;
 use Filament\Navigation\NavigationManager;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -26,24 +28,30 @@ class SupplyReportsTest extends HrTestCase
         $this->actingAs($this->userWithRole('super_admin'));
 
         foreach ([
-            [SupplyReport::Assets, 'SAMPLE-ASSET-001'],
-            [SupplyReport::Stock, 'SAMPLE-A4'],
-            [SupplyReport::Movements, 'SAMPLE-ISSUE-101'],
-            [SupplyReport::WarehouseRequests, 'ICT pens awaiting collection'],
-            [SupplyReport::Releases, 'SAMPLE-ISSUE-101'],
-            [SupplyReport::PurchaseRequests, 'Compare toner quotations'],
-            [SupplyReport::Quotations, 'SAMPLE-QUO-101'],
-            [SupplyReport::Orders, 'Sample Aster Office Supplies'],
-            [SupplyReport::Deliveries, 'SAMPLE-DR-101'],
-        ] as [$report, $value]) {
+            [SupplyReport::Assets, 'SAMPLE-ASSET-001', ['Acquisition cost', 'PHP', 29000.0]],
+            [SupplyReport::Stock, 'SAMPLE-A4', ['Available', 'box', 3]],
+            [SupplyReport::Movements, 'SAMPLE-ISSUE-101', ['Issue', 'ream', 3]],
+            [SupplyReport::WarehouseRequests, 'ICT pens awaiting collection', ['Requested', 'box', 2]],
+            [SupplyReport::Releases, 'SAMPLE-ISSUE-101', ['Released', 'ream', 3]],
+            [SupplyReport::PurchaseRequests, 'Compare toner quotations', ['Selected quotation value', 'PHP', 1993.0]],
+            [SupplyReport::Quotations, 'SAMPLE-QUO-101', ['Value of quoted offers', 'PHP', 15240.0]],
+            [SupplyReport::Orders, 'Sample Aster Office Supplies', ['Purchase order value', 'PHP', 1993.0]],
+            [SupplyReport::Deliveries, 'SAMPLE-DR-101', ['Delivered value', 'PHP', 1993.0]],
+        ] as [$report, $value, $total]) {
             $response = $this->get(SupplyReports::getUrl(['report' => $report->value]))
                 ->assertOk()->assertSee([$report->label(), $value, 'Print report', 'Export to Excel']);
             $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
             $this->assertNotNull($document->querySelector('.pwc-supply-report .fi-ta-table'));
-            $this->get(route('documents.supply-report', $report->value))
+            $print = $this->get(route('documents.supply-report', $report->value))
                 ->assertOk()->assertSee([$report->label(), $value])->assertSeeHtml('table-layout: fixed');
+            $printTotals = $this->htmlTotals($print->getContent());
+            $this->assertSame($this->htmlTotals($response->getContent()), $printTotals);
+            [$metric, $unit, $number] = $total;
+            $display = $unit === 'PHP' ? '₱'.number_format($number, 2) : number_format($number);
+            $this->assertContains([$metric, $unit, $display], $printTotals);
             $workbook = $this->workbook($report);
             $this->assertStringContainsString($value, $this->sheetText($workbook));
+            $this->assertContainsEquals($total, $this->excelTotals($workbook));
             $workbook->disconnectWorksheets();
         }
     }
@@ -59,20 +67,24 @@ class SupplyReportsTest extends HrTestCase
             ]);
         }
 
-        Livewire::withQueryParams(['report' => SupplyReport::Stock->value])->test(SupplyReports::class)
+        $page = Livewire::withQueryParams(['report' => SupplyReport::Stock->value])->test(SupplyReports::class)
             ->assertSee('SAMPLE-A4')->set('data.stock', 'low')->call('applyReportFilters')
             ->assertHasNoErrors()->assertSee('SAMPLE-TONER')->assertDontSee('SAMPLE-A4')
             ->assertSee(route('documents.supply-report', ['report' => SupplyReport::Stock->value, 'stock' => 'low']))
             ->assertSee(route('documents.supply-report-excel', ['report' => SupplyReport::Stock->value, 'stock' => 'low']));
 
-        $this->get(route('documents.supply-report', ['report' => SupplyReport::Stock->value, 'stock' => 'low']))
+        $print = $this->get(route('documents.supply-report', ['report' => SupplyReport::Stock->value, 'stock' => 'low']))
             ->assertOk()->assertSee(['SAMPLE-TONER', 'At or below reorder level'])->assertDontSee('SAMPLE-A4');
+        $this->assertSame($this->htmlTotals($page->html()), $this->htmlTotals($print->getContent()));
+        $this->assertContains(['Inventory items', '—', '27'], $this->htmlTotals($print->getContent()));
+        $this->assertNotContains(['On hand', 'ream', '9'], $this->htmlTotals($print->getContent()));
         $workbook = $this->workbook(SupplyReport::Stock, ['stock' => 'low']);
         $stock = $workbook->getActiveSheet();
         $this->assertStringContainsString('SAMPLE-TONER', $this->sheetText($workbook));
         $this->assertStringNotContainsString('SAMPLE-A4', $this->sheetText($workbook));
         $this->assertSame(0, $stock->getCell('F2')->getValue());
-        $this->assertSame(28, $stock->getHighestDataRow());
+        $this->assertSame('A1:J28', $stock->getAutoFilter()->getRange());
+        $this->assertContains(['Inventory items', null, 27], $this->excelTotals($workbook));
         $this->assertSame('LOW-26', $stock->getCell('A28')->getValue());
         $workbook->disconnectWorksheets();
 
@@ -84,6 +96,7 @@ class SupplyReportsTest extends HrTestCase
         $this->assertSame('000314', $assets->getCell('D2')->getValue());
         $this->assertSame(22500.0, $assets->getCell('J2')->getValue());
         $this->assertSame(DataType::TYPE_NUMERIC, $assets->getCell('J2')->getDataType());
+        $this->assertContainsEquals(['Acquisition cost', 'PHP', 22500.0], $this->excelTotals($workbook));
         $workbook->disconnectWorksheets();
 
         $this->actingAs($this->userWithRole('procurement_officer'));
@@ -92,7 +105,7 @@ class SupplyReportsTest extends HrTestCase
         $this->get(route('documents.supply-report', ['report' => SupplyReport::Deliveries->value, 'through' => today()->subDay()->toDateString()]))
             ->assertOk()->assertDontSee('SAMPLE-DR-101');
         $workbook = $this->workbook(SupplyReport::Deliveries, ['through' => today()->subDay()->toDateString()]);
-        $this->assertSame(1, $workbook->getActiveSheet()->getHighestDataRow());
+        $this->assertEquals([['Deliveries', null, 0], ['Delivered value', 'PHP', 0.0]], $this->excelTotals($workbook));
         $workbook->disconnectWorksheets();
     }
 
@@ -110,7 +123,7 @@ class SupplyReportsTest extends HrTestCase
         $this->get(SupplyReports::getUrl($params))->assertOk()->assertSee('No matching records')->assertDontSee('ICT printing supplies');
         $this->get(route('documents.supply-report', $params))->assertOk()->assertDontSee('ICT printing supplies');
         $workbook = $this->workbook(SupplyReport::WarehouseRequests);
-        $this->assertSame(1, $workbook->getActiveSheet()->getHighestDataRow());
+        $this->assertSame([['Requests', null, 0]], $this->excelTotals($workbook));
         $workbook->disconnectWorksheets();
 
         $employee->update(['department_id' => Department::query()->where('code', 'SAMPLE-ICT')->sole()->id]);
@@ -134,6 +147,41 @@ class SupplyReportsTest extends HrTestCase
         $this->app->forgetInstance(NavigationManager::class);
         $this->get(SupplyReports::getUrl($params))
             ->assertOk()->assertSeeHtml('data-sidebar-section="warehouse-reports"')->assertSee('No matching records');
+    }
+
+    public function test_delivery_totals_use_quantity_received_and_order_unit_cost(): void
+    {
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('procurement_officer'));
+        PurchaseDeliveryLine::query()->whereHas('orderLine', fn ($query) => $query->where('unit', 'ream'))
+            ->sole()->update(['quantity' => 3]);
+
+        $print = $this->get(route('documents.supply-report', SupplyReport::Deliveries->value))->assertOk();
+        $this->assertContains(['Delivered', 'ream', '3'], $this->htmlTotals($print->getContent()));
+        $this->assertContains(['Delivered value', 'PHP', '₱854.50'], $this->htmlTotals($print->getContent()));
+
+        $workbook = $this->workbook(SupplyReport::Deliveries);
+        $this->assertContains(['Delivered value', 'PHP', 854.5], $this->excelTotals($workbook));
+        $workbook->disconnectWorksheets();
+    }
+
+    private function htmlTotals(string $html): array
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $rows = $document->querySelectorAll('.pwc-supply-report-totals tbody tr');
+
+        return array_map(fn ($row): array => array_map(fn ($cell): string => trim($cell->textContent),
+            iterator_to_array($row->querySelectorAll('th, td'))), iterator_to_array($rows));
+    }
+
+    private function excelTotals(Spreadsheet $workbook): array
+    {
+        $sheet = $workbook->getActiveSheet();
+        [, $lastDataCell] = explode(':', $sheet->getAutoFilter()->getRange());
+        [, $lastDataRow] = Coordinate::coordinateFromString($lastDataCell);
+        $firstTotal = $lastDataRow + 4;
+
+        return $sheet->rangeToArray("A{$firstTotal}:C".$sheet->getHighestDataRow(), null, false, false);
     }
 
     /** @param array<string, mixed> $filters */

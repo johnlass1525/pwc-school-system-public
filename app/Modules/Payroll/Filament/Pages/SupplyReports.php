@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Services\SupplyReportService;
+use App\Modules\Payroll\Services\SupplyReportTotals;
 use App\Modules\Procurement\Filament\Pages\Procurement;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -17,6 +18,7 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -126,6 +128,11 @@ class SupplyReports extends Page implements HasTable
                 ]),
             ]),
             EmbeddedTable::make(),
+            View::make('payroll::supply-report-totals')->viewData(function (): array {
+                $query = app(SupplyReportService::class)->query($this->report, $this->appliedFilters, auth()->user());
+
+                return ['totals' => app(SupplyReportTotals::class)->calculate($this->report, $query)];
+            }),
         ]);
     }
 

@@ -23,6 +23,12 @@
         th, td { text-align: left; vertical-align: top; border: 1px solid #d5cdd1; padding: .45rem .55rem; overflow-wrap: anywhere; }
         thead { background: {{ $theme->shade(100, '#f7eaf0') }}; }
         tbody tr:nth-child(even) { background: #faf8f9; }
+        @if (isset($reportTotals))
+            .pwc-supply-report-totals { max-width: 30rem; margin-block-start: .65rem; }
+            .pwc-supply-report-totals caption { text-align: left; font-weight: 700; padding-block-end: .2rem; break-after: avoid; }
+            .pwc-supply-report-totals th:first-child { width: 52%; }
+            .pwc-supply-report-totals :is(th, td):last-child { text-align: right; }
+        @endif
         @page { size: landscape; }
         @media print {
             body { margin: 0; padding: 0; font-size: 10pt; }
@@ -92,5 +98,8 @@
             </tbody>
         </table>
     </div>
+    @isset($reportTotals)
+        @include('payroll::supply-report-totals', ['totals' => $reportTotals])
+    @endisset
 </body>
 </html>

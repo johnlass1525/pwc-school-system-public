@@ -7,6 +7,7 @@ use App\Modules\Payroll\Enums\SupplyReport;
 use App\Modules\Payroll\Exports\SupplyReportExport;
 use App\Modules\Payroll\Filament\Pages\SupplyReports;
 use App\Modules\Payroll\Services\SupplyReportService;
+use App\Modules\Payroll\Services\SupplyReportTotals;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SupplyReportController
 {
-    public function __invoke(Request $request, SupplyReport $report, SupplyReportService $reports): Response
+    public function __invoke(Request $request, SupplyReport $report, SupplyReportService $reports, SupplyReportTotals $totals): Response
     {
         [$actor, $filters] = $this->validatedReport($request, $report);
         $filterLabels = array_filter([
@@ -33,12 +34,15 @@ class SupplyReportController
         $fields = $reports->fields($report);
         $columns = collect(array_keys($fields))->mapWithKeys(fn (string $label): array => [Str::slug($label, '_') => $label])->all();
 
+        $query = $reports->query($report, $filters, $actor);
+
         return response()->view('hr::documents.hr-report', [
             'title' => $report->label(),
             'columns' => $columns,
-            'rows' => $reports->query($report, $filters, $actor)->lazy(500)
+            'rows' => $query->lazy(500)
                 ->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn())),
             'filterLabels' => $filterLabels,
+            'reportTotals' => $totals->calculate($report, $query),
             'compactTable' => true,
             'compactColumnWidths' => [],
         ])->header('Cache-Control', 'private, no-store');
