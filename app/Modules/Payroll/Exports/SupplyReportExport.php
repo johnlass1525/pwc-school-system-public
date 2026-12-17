@@ -51,7 +51,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
         private array $filters,
         private User $actor,
     ) {
-        $this->fields = $this->reports->fields($this->report);
+        $this->fields = $this->reports->fields($this->report, $this->filters);
         $currencyIndex = array_search($this->report->currencyColumn(), $this->headings(), true);
         $this->currencyIndex = $currencyIndex === false ? null : $currencyIndex;
     }
@@ -86,7 +86,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
     private function exportRow(Model|array $record): array
     {
         $row = array_values($this->reports->row($record, $this->fields));
-        if ($this->report->isYearly()) {
+        if ($this->report->hasMonthColumns()) {
             $numbers = array_map(fn (int|string $value): int|float => is_int($value) ? $value : (float) $value, array_slice($row, 2));
 
             return [$row[0], $row[1], ...$numbers];
@@ -119,7 +119,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
 
     public function registerEvents(): array
     {
-        return $this->report->isYearly() ? [] : [
+        return $this->report->hasMonthColumns() ? [] : [
             AfterSheet::class => fn (AfterSheet $event) => $this->appendTotals($event->sheet->getDelegate()),
         ];
     }
@@ -158,26 +158,27 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
         $sheet->freezePane('A2');
         $sheet->setAutoFilter($range);
 
-        if ($this->report->isYearly()) {
-            $this->styleYearlySummary($sheet, $lastColumn, $range);
+        if ($this->report->hasMonthColumns()) {
+            $this->styleMonthColumns($sheet, $lastColumn, $range);
         }
 
         return [1 => ['font' => ['bold' => true]]];
     }
 
-    private function styleYearlySummary(Worksheet $sheet, string $lastColumn, string $range): void
+    private function styleMonthColumns(Worksheet $sheet, string $lastColumn, string $range): void
     {
         $sheet->freezePane('C2');
         $sheet->getColumnDimension('B')->setWidth(11);
-        foreach (array_keys(SupplyReport::MONTHS) as $month) {
+        foreach (range(1, count($this->report->monthColumns($this->filters))) as $month) {
             $sheet->getColumnDimensionByColumn($month + 2)->setWidth(13);
         }
         $sheet->getColumnDimension($lastColumn)->setWidth(16);
         $sheet->getStyle("{$lastColumn}1:{$lastColumn}".$sheet->getHighestDataRow())->getFont()->setBold(true);
+        $totalKey = $this->report->periodTotalKey();
         foreach ($this->periodSummary['rows'] as $index => $row) {
             $number = $index + 2;
             $sheet->getStyle("C{$number}:{$lastColumn}{$number}")->getNumberFormat()
-                ->setFormatCode(is_string($row['yearly_total']) ? '#,##0.00' : '#,##0');
+                ->setFormatCode(is_string($row[$totalKey]) ? '#,##0.00' : '#,##0');
         }
 
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)

@@ -19,8 +19,11 @@ class SupplyPeriodReportService
     public function summary(SupplyReport $report, array $filters, User $actor): array
     {
         $start = $report->periodStart($filters);
-        $yearly = $report->isYearly();
-        $end = $yearly ? $start->endOfYear() : $start->endOfMonth();
+        $end = match (true) {
+            $report->isYearly() => $start->endOfYear(),
+            $report->isQuarterly() => $start->endOfQuarter(),
+            default => $start->endOfMonth(),
+        };
         $dates = ['from' => $start->toDateString(), 'through' => $end->toDateString()];
         $rows = [];
         $totals = [];
@@ -42,10 +45,10 @@ class SupplyPeriodReportService
             };
             $query = $this->reports->query($source, $dates, $actor);
             $metrics = $this->labelOrderReceipts($source, $this->totals->calculate($source, $query));
-            if ($yearly) {
+            if ($report->hasMonthColumns()) {
                 $months = array_map(fn (array $monthlyMetrics): array => $this->labelOrderReceipts($source, $monthlyMetrics),
                     $this->totals->byMonth($source, $query));
-                array_push($rows, ...$this->yearlyRows($activity, $metrics, $months));
+                array_push($rows, ...$this->monthColumnRows($activity, $metrics, $months, $report->monthColumns($filters), $report->periodTotalKey()));
 
                 continue;
             }
@@ -78,11 +81,12 @@ class SupplyPeriodReportService
     }
 
     /**
-     * @param  list<array{label: string, unit: ?string, value: int|string}>  $yearlyMetrics
+     * @param  list<array{label: string, unit: ?string, value: int|string}>  $periodMetrics
      * @param  array<int, list<array{label: string, unit: ?string, value: int|string}>>  $months
+     * @param  array<int, string>  $columns
      * @return list<array<string, int|string|null>>
      */
-    private function yearlyRows(string $activity, array $yearlyMetrics, array $months): array
+    private function monthColumnRows(string $activity, array $periodMetrics, array $months, array $columns, string $totalKey): array
     {
         $values = [];
         foreach ($months as $month => $metrics) {
@@ -92,15 +96,15 @@ class SupplyPeriodReportService
         }
 
         $rows = [];
-        foreach ($yearlyMetrics as $index => $metric) {
+        foreach ($periodMetrics as $index => $metric) {
             $unit = $metric['unit'];
             $value = $metric['value'];
             $monthlyValues = $values[$metric['label']][$unit ?? ''] ?? [];
             $row = ['metric' => $index === 0 ? $activity : $metric['label'], 'unit' => $unit];
-            foreach (SupplyReport::MONTHS as $month => $name) {
+            foreach ($columns as $month => $name) {
                 $row[strtolower($name)] = $monthlyValues[$month] ?? (is_string($value) ? '0.00' : 0);
             }
-            $row['yearly_total'] = $value;
+            $row[$totalKey] = $value;
             $rows[] = $row;
         }
 

@@ -144,7 +144,7 @@ class SupplyReports extends Page implements HasTable
                 $query = app(SupplyReportService::class)->query($this->report, $this->appliedFilters, auth()->user());
 
                 return ['totals' => app(SupplyReportTotals::class)->calculate($this->report, $query)];
-            })->visible(fn (): bool => ! $this->report->isYearly()),
+            })->visible(fn (): bool => ! $this->report->hasMonthColumns()),
         ]);
     }
 
@@ -157,6 +157,9 @@ class SupplyReports extends Page implements HasTable
 
         if ($this->report->isSummary()) {
             $fields[] = TextInput::make('year')->label('Year')->integer()->minValue(1)->maxValue(9998)->required();
+            if ($this->report->isQuarterly()) {
+                $fields[] = Select::make('quarter')->label('Quarter')->required()->options(SupplyReport::QUARTERS);
+            }
         } elseif ($this->report->dateColumn() !== null) {
             $fields[] = DatePicker::make('from')->label($this->report->dateLabel().' from');
             $fields[] = DatePicker::make('through')->label($this->report->dateLabel().' through');
@@ -189,9 +192,15 @@ class SupplyReports extends Page implements HasTable
 
     private function resetResults(): void
     {
+        unset($this->periodSummary);
+        if ($this->report->isQuarterly()) {
+            $this->resetTable();
+
+            return;
+        }
+
         $this->resetPage();
         $this->flushCachedTableRecords();
-        unset($this->periodSummary);
     }
 
     protected function getHeaderActions(): array
@@ -221,13 +230,13 @@ class SupplyReports extends Page implements HasTable
     public function table(Table $table): Table
     {
         $reports = app(SupplyReportService::class);
-        $fields = $reports->fields($this->report);
+        $fields = $reports->fields($this->report, $this->appliedFilters);
         $currencyColumn = $this->report->currencyColumn();
 
         $table->emptyStateHeading('No matching records')
             ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
                 ->label($label)->wrapHeader()->wrap()->placeholder('—')
-                ->alignEnd($this->report->isYearly() && ! in_array($label, ['Metric', 'Unit'], true)), array_keys($fields)));
+                ->alignEnd($this->report->hasMonthColumns() && ! in_array($label, ['Metric', 'Unit'], true)), array_keys($fields)));
 
         if ($this->report->isSummary()) {
             return $table->paginated(false)->records(fn (): array => array_map(

@@ -32,14 +32,19 @@ class SupplyReportController
                 $filterLabels[$filter['label']] = $filter['options'][$filters[$key]] ?? (string) $filters[$key];
             }
         }
-        $fields = $reports->fields($report);
+        $fields = $reports->fields($report, $filters);
         $columns = collect(array_keys($fields))->mapWithKeys(fn (string $label): array => [Str::slug($label, '_') => $label])->all();
 
         if ($report->isSummary()) {
             $summary = app(SupplyPeriodReportService::class)->summary($report, $filters, $actor);
-            $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
+            if ($report->isQuarterly()) {
+                $filterLabels['Year'] = $filters['year'];
+                $filterLabels['Quarter'] = SupplyReport::QUARTERS[$filters['quarter']];
+            } else {
+                $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
+            }
             $rows = array_map(fn (array $row): array => $reports->summaryDisplayRow($report, $row, $fields), $summary['rows']);
-            $reportTotals = $report->isYearly() ? null : $summary['totals'];
+            $reportTotals = $report->hasMonthColumns() ? null : $summary['totals'];
         } else {
             $query = $reports->query($report, $filters, $actor);
             $rows = $query->lazy(500)->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn()));
@@ -54,7 +59,7 @@ class SupplyReportController
             'reportTotals' => $reportTotals,
             'reportTotalsTitle' => $report->totalsTitle($filters),
             'compactTable' => true,
-            'compactColumnWidths' => [],
+            'compactColumnWidths' => $report->isQuarterly() ? [28, 8, 15, 15, 15, 19] : [],
             'yearlyReportTable' => $report->isYearly(),
         ])->header('Cache-Control', 'private, no-store');
     }

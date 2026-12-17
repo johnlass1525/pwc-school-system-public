@@ -208,7 +208,7 @@ class SupplyReportsTest extends HrTestCase
             ->assertUnprocessable();
     }
 
-    public function test_monthly_summaries_only_include_the_reports_the_reader_can_access(): void
+    public function test_period_summaries_only_include_the_reports_the_reader_can_access(): void
     {
         $this->seed(InventoryProcurementSampleSeeder::class);
         $this->actingAs($this->userWithRole('warehouse_custodian'));
@@ -219,9 +219,12 @@ class SupplyReportsTest extends HrTestCase
         $workbook->disconnectWorksheets();
         $this->get(route('documents.supply-report', SupplyReport::ProcurementYearly->value))
             ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
+        $this->get(route('documents.supply-report', SupplyReport::ProcurementQuarterly->value))
+            ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
 
         $staff = $this->userWithRole('teacher');
         $this->actingAs($staff)->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))->assertForbidden();
+        $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseQuarterly->value))->assertForbidden();
         $staff->givePermissionTo(PageAccess::permission(SupplyReport::WarehouseRequests->permissionKey()));
         $print = $this->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))
             ->assertOk()->assertSee('Department requests')->assertDontSee('Warehouse release lines');
@@ -255,8 +258,8 @@ class SupplyReportsTest extends HrTestCase
         ] as [$report, $metric, $unit, $january, $december, $total]) {
             $page = $this->get(SupplyReports::getUrl(['report' => $report->value]))->assertOk();
             $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))->assertOk();
-            $pageTable = $this->yearlyHtmlTable($page->getContent());
-            $printTable = $this->yearlyHtmlTable($print->getContent());
+            $pageTable = $this->monthColumnHtmlTable($page->getContent());
+            $printTable = $this->monthColumnHtmlTable($print->getContent());
             $this->assertSame($headings, $pageTable[0]);
             $this->assertSame($pageTable, $printTable);
             $this->assertSame([], $this->htmlTotals($print->getContent()));
@@ -288,15 +291,76 @@ class SupplyReportsTest extends HrTestCase
             ->assertSee('Yearly Total')
             ->assertSee(route('documents.supply-report-excel', ['report' => SupplyReport::InventoryYearly->value, 'year' => 2027]));
         $this->assertContains(['Acquisition cost', 'PHP', '100.00', ...array_fill(0, 11, '0.00'), '100.00'],
-            $this->yearlyHtmlTable($page->html()));
+            $this->monthColumnHtmlTable($page->html()));
         $this->getJson(route('documents.supply-report', ['report' => SupplyReport::InventoryYearly->value, 'year' => 9999]))
             ->assertUnprocessable();
     }
 
-    private function yearlyHtmlTable(string $html): array
+    public function test_quarterly_reports_show_only_the_selected_month_columns_and_totals(): void
+    {
+        $this->travelTo('2026-12-31 23:59:59');
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('super_admin'));
+
+        Asset::query()->where('asset_tag', 'SAMPLE-ASSET-002')->update(['acquired_on' => '2026-10-01']);
+        foreach (['2026-09-30' => '100.00', '2027-01-01' => '200.00'] as $date => $cost) {
+            Asset::query()->create([
+                'asset_tag' => 'FIXTURE-'.$date, 'name' => 'Out-of-quarter asset', 'category' => 'Fixtures',
+                'acquired_on' => $date, 'acquisition_cost' => $cost, 'status' => 'available',
+            ]);
+        }
+        WarehouseRequest::query()->where('type', WarehouseRequestType::Department)
+            ->where('purpose', 'Sample: ICT pens awaiting collection')->update(['created_at' => '2026-09-30 23:59:59']);
+        PurchaseDelivery::query()->where('reference', 'SAMPLE-DR-101')->update(['delivered_on' => '2026-11-01']);
+
+        $period = ['quarter' => 4, 'year' => 2026];
+        $headers = ['Metric', 'Unit', 'October', 'November', 'December', 'Quarterly Total'];
+        foreach ([
+            [SupplyReport::InventoryQuarterly, ['Acquisition cost', 'PHP', '6,500.00', '0.00', '22,500.00', '29,000.00'], ['Acquisition cost', 'PHP', 6500.0, 0.0, 22500.0, 29000.0]],
+            [SupplyReport::WarehouseQuarterly, ['Requested', 'ream', '0', '0', '3', '3'], ['Requested', 'ream', 0, 0, 3, 3]],
+            [SupplyReport::ProcurementQuarterly, ['Delivered value', 'PHP', '0.00', '1,993.00', '0.00', '1,993.00'], ['Delivered value', 'PHP', 0.0, 1993.0, 0.0, 1993.0]],
+        ] as [$report, $displayRow, $excelRow]) {
+            $page = $this->get(SupplyReports::getUrl(['report' => $report->value]))->assertOk()->assertSee('Q4 2026');
+            $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))
+                ->assertOk()->assertSee('Q4 (October–December)');
+            $pageTable = $this->monthColumnHtmlTable($page->getContent());
+            $this->assertSame($headers, $pageTable[0]);
+            $this->assertSame($pageTable, $this->monthColumnHtmlTable($print->getContent()));
+            $this->assertContains($displayRow, $pageTable);
+            $document = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+            $this->assertNotNull($document->querySelector('nav a[href="'.SupplyReports::getUrl(['report' => $report->value]).'"]'));
+
+            $workbook = $this->workbook($report, $period);
+            $sheet = $workbook->getActiveSheet();
+            $rows = $sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false);
+            $this->assertSame($headers, $rows[0]);
+            $line = array_search($excelRow[0], array_column($rows, 0), true);
+            $this->assertNotFalse($line);
+            $this->assertEquals($excelRow, $rows[$line]);
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('F'.($line + 1))->getDataType());
+            $this->assertSame('F', $sheet->getHighestDataColumn());
+            $this->assertSame(count($rows), $sheet->getHighestDataRow());
+            $workbook->disconnectWorksheets();
+        }
+
+        $next = ['quarter' => 1, 'year' => 2027];
+        $report = SupplyReport::InventoryQuarterly;
+        $page = Livewire::withQueryParams(['report' => $report->value])->test(SupplyReports::class)
+            ->assertSet('appliedFilters', $period)->set('data.year', 2027)->set('data.quarter', 1)
+            ->call('applyReportFilters')->assertHasNoErrors()->assertSet('appliedFilters', $next)
+            ->assertSee(route('documents.supply-report', ['report' => $report->value, ...$next]))
+            ->assertSee(route('documents.supply-report-excel', ['report' => $report->value, ...$next]));
+        $table = $this->monthColumnHtmlTable($page->html());
+        $this->assertSame(['Metric', 'Unit', 'January', 'February', 'March', 'Quarterly Total'], $table[0]);
+        $this->assertContains(['Acquisition cost', 'PHP', '200.00', '0.00', '0.00', '200.00'], $table);
+        $this->getJson(route('documents.supply-report', ['report' => $report->value, 'quarter' => 5, 'year' => 2026]))
+            ->assertUnprocessable();
+    }
+
+    private function monthColumnHtmlTable(string $html): array
     {
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
-        $rows = $document->querySelectorAll('table.pwc-yearly-supply-report tr, .pwc-yearly-supply-report table.fi-ta-table tr');
+        $rows = $document->querySelectorAll('.table-container > table > :is(thead, tbody) > tr, .pwc-supply-report table.fi-ta-table > :is(thead, tbody) > tr');
 
         return array_map(fn ($row): array => array_map(fn ($cell): string => trim($cell->textContent),
             iterator_to_array($row->querySelectorAll('th, td'))), iterator_to_array($rows));

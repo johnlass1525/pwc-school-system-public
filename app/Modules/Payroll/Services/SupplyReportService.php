@@ -123,9 +123,22 @@ class SupplyReportService
         return collect($cases)->mapWithKeys(fn (HasLabel $case): array => [$case->value => $case->getLabel()])->all();
     }
 
-    /** @return array<string, string|Closure> */
-    public function fields(SupplyReport $report): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, string|Closure>
+     */
+    public function fields(SupplyReport $report, array $filters = []): array
     {
+        if ($report->hasMonthColumns()) {
+            $months = $report->monthColumns($filters);
+
+            return [
+                'Metric' => 'metric', 'Unit' => 'unit',
+                ...array_combine($months, array_map('strtolower', $months)),
+                $report->periodTotalLabel() => $report->periodTotalKey(),
+            ];
+        }
+
         return match ($report) {
             SupplyReport::Assets => [
                 'Asset tag' => 'asset_tag', 'Asset' => 'name', 'Category' => 'category', 'Serial number' => 'serial_number',
@@ -188,11 +201,7 @@ class SupplyReportService
             SupplyReport::InventoryMonthly, SupplyReport::WarehouseMonthly, SupplyReport::ProcurementMonthly => [
                 'Activity' => 'activity', 'Date used' => 'date_used', 'Records' => 'records',
             ],
-            SupplyReport::InventoryYearly, SupplyReport::WarehouseYearly, SupplyReport::ProcurementYearly => [
-                'Metric' => 'metric', 'Unit' => 'unit',
-                ...array_combine(SupplyReport::MONTHS, array_map('strtolower', SupplyReport::MONTHS)),
-                'Yearly Total' => 'yearly_total',
-            ],
+
         };
     }
 
@@ -224,7 +233,7 @@ class SupplyReportService
     public function summaryDisplayRow(SupplyReport $report, array $record, array $fields): array
     {
         $row = $this->row($record, $fields);
-        if (! $report->isYearly()) {
+        if (! $report->hasMonthColumns()) {
             return $row;
         }
 
