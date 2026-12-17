@@ -66,10 +66,27 @@
             .pwc-yearly-supply-report th:last-child { width: 9%; }
             .pwc-yearly-supply-report :is(th, td):nth-child(n + 3) { text-align: right; }
             .pwc-yearly-supply-report :is(th, td):last-child { font-weight: 700; }
+            @page { size: landscape; margin: 6mm; }
             @media print {
-                body { max-width: none; }
-                .pwc-yearly-supply-report { min-width: 0; font-size: 7.5pt; }
-                .pwc-yearly-supply-report :is(th, td) { padding: .6mm .8mm; }
+                body { width: auto; max-width: none; margin: 0; padding: 0; }
+                header { margin-bottom: 2mm; font-size: 8pt; }
+                h1 { font-size: 12pt; }
+                .branding img { width: 20px; height: 20px; }
+                .pwc-yearly-supply-report {
+                    width: 100%;
+                    min-width: 0;
+                    max-width: 100%;
+                    table-layout: fixed;
+                    font: 6.5pt/1.1 Arial, sans-serif;
+                }
+                .pwc-yearly-supply-report th:first-child { width: 16%; }
+                .pwc-yearly-supply-report th:nth-child(2) { width: 5%; }
+                .pwc-yearly-supply-report th:last-child { width: 8.5%; }
+                .pwc-yearly-supply-report td:nth-child(n + 3):not(:last-child) { font-size: 6pt; }
+                .pwc-yearly-supply-report :is(th, td) {
+                    padding: .4mm .45mm;
+                    border-width: .4pt;
+                }
             }
         @endif
     </style>
