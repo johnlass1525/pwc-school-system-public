@@ -120,7 +120,7 @@ class SupplyReports extends Page implements HasTable
 
     public function getPageClasses(): array
     {
-        return [...parent::getPageClasses(), 'pwc-supply-report'];
+        return [...parent::getPageClasses(), 'pwc-supply-report', ...($this->report->isYearly() ? ['pwc-yearly-supply-report'] : [])];
     }
 
     public function content(Schema $schema): Schema
@@ -144,7 +144,7 @@ class SupplyReports extends Page implements HasTable
                 $query = app(SupplyReportService::class)->query($this->report, $this->appliedFilters, auth()->user());
 
                 return ['totals' => app(SupplyReportTotals::class)->calculate($this->report, $query)];
-            }),
+            })->visible(fn (): bool => ! $this->report->isYearly()),
         ]);
     }
 
@@ -152,10 +152,7 @@ class SupplyReports extends Page implements HasTable
     {
         $fields = [];
         if ($this->report->isMonthly()) {
-            $startOfYear = today()->toImmutable()->startOfYear();
-            $months = range(1, 12);
-            $fields[] = Select::make('month')->label('Month')->required()->options(array_combine($months,
-                array_map(fn (int $month): string => $startOfYear->addMonths($month - 1)->format('F'), $months)));
+            $fields[] = Select::make('month')->label('Month')->required()->options(SupplyReport::MONTHS);
         }
 
         if ($this->report->isSummary()) {
@@ -229,11 +226,12 @@ class SupplyReports extends Page implements HasTable
 
         $table->emptyStateHeading('No matching records')
             ->columns(array_map(fn (string $label): TextColumn => TextColumn::make(Str::slug($label, '_'))
-                ->label($label)->wrapHeader()->wrap()->placeholder('—'), array_keys($fields)));
+                ->label($label)->wrapHeader()->wrap()->placeholder('—')
+                ->alignEnd($this->report->isYearly() && ! in_array($label, ['Metric', 'Unit'], true)), array_keys($fields)));
 
         if ($this->report->isSummary()) {
             return $table->paginated(false)->records(fn (): array => array_map(
-                fn (array $row): array => $reports->row($row, $fields, $currencyColumn),
+                fn (array $row): array => $reports->summaryDisplayRow($this->report, $row, $fields),
                 $this->periodSummary['rows'],
             ));
         }

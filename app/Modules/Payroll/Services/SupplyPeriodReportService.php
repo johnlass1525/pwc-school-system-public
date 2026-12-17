@@ -4,7 +4,6 @@ namespace App\Modules\Payroll\Services;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
-use Carbon\CarbonImmutable;
 
 class SupplyPeriodReportService
 {
@@ -25,7 +24,6 @@ class SupplyPeriodReportService
         $dates = ['from' => $start->toDateString(), 'through' => $end->toDateString()];
         $rows = [];
         $totals = [];
-        $months = array_fill(1, 12, []);
 
         foreach ($report->summarySources() as $source) {
             if (! $source->canAccess($actor)) {
@@ -43,21 +41,21 @@ class SupplyPeriodReportService
                 SupplyReport::Deliveries => 'Deliveries',
             };
             $query = $this->reports->query($source, $dates, $actor);
-            $metrics = $this->totals->calculate($source, $query);
-            $count = array_shift($metrics);
+            $metrics = $this->labelOrderReceipts($source, $this->totals->calculate($source, $query));
             if ($yearly) {
-                $totals[] = ['label' => $activity, 'unit' => null, 'value' => $count['value']];
-                foreach ($this->totals->byMonth($source, $query) as $month => $monthMetrics) {
-                    $monthMetrics[0]['label'] = $activity;
-                    array_push($months[$month], ...$this->labelOrderReceipts($source, $monthMetrics));
-                }
-            } else {
-                $rows[] = ['activity' => $activity, 'date_used' => $source->dateLabel(), 'records' => $count['value']];
+                $months = array_map(fn (array $monthlyMetrics): array => $this->labelOrderReceipts($source, $monthlyMetrics),
+                    $this->totals->byMonth($source, $query));
+                array_push($rows, ...$this->yearlyRows($activity, $metrics, $months));
+
+                continue;
             }
-            array_push($totals, ...$this->labelOrderReceipts($source, $metrics));
+
+            $count = array_shift($metrics);
+            $rows[] = ['activity' => $activity, 'date_used' => $source->dateLabel(), 'records' => $count['value']];
+            array_push($totals, ...$metrics);
         }
 
-        return ['rows' => $yearly ? $this->monthRows($start, $months) : $rows, 'totals' => $totals];
+        return ['rows' => $rows, 'totals' => $totals];
     }
 
     /**
@@ -80,24 +78,30 @@ class SupplyPeriodReportService
     }
 
     /**
+     * @param  list<array{label: string, unit: ?string, value: int|string}>  $yearlyMetrics
      * @param  array<int, list<array{label: string, unit: ?string, value: int|string}>>  $months
-     * @return list<array{month: string, metric: string, unit: ?string, quantity: ?int, amount: ?string}>
+     * @return list<array<string, int|string|null>>
      */
-    private function monthRows(CarbonImmutable $start, array $months): array
+    private function yearlyRows(string $activity, array $yearlyMetrics, array $months): array
     {
-        $rows = [];
+        $values = [];
         foreach ($months as $month => $metrics) {
-            $monthName = $start->addMonths($month - 1)->format('F');
-            foreach ($metrics ?: [['label' => 'No activity', 'unit' => null, 'value' => 0]] as $metric) {
-                $value = $metric['value'];
-                $rows[] = [
-                    'month' => $monthName,
-                    'metric' => $metric['label'],
-                    'unit' => $metric['unit'],
-                    'quantity' => is_int($value) ? $value : null,
-                    'amount' => is_string($value) ? $value : null,
-                ];
+            foreach ($metrics as $metric) {
+                $values[$metric['label']][$metric['unit'] ?? ''][$month] = $metric['value'];
             }
+        }
+
+        $rows = [];
+        foreach ($yearlyMetrics as $index => $metric) {
+            $unit = $metric['unit'];
+            $value = $metric['value'];
+            $monthlyValues = $values[$metric['label']][$unit ?? ''] ?? [];
+            $row = ['metric' => $index === 0 ? $activity : $metric['label'], 'unit' => $unit];
+            foreach (SupplyReport::MONTHS as $month => $name) {
+                $row[strtolower($name)] = $monthlyValues[$month] ?? (is_string($value) ? '0.00' : 0);
+            }
+            $row['yearly_total'] = $value;
+            $rows[] = $row;
         }
 
         return $rows;

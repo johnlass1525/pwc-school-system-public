@@ -32,6 +32,11 @@ enum SupplyReport: string
 
     public const PROCUREMENT = 'Procurement Reports';
 
+    public const MONTHS = [
+        1 => 'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+
     public function label(): string
     {
         return match ($this) {
@@ -171,7 +176,6 @@ enum SupplyReport: string
             self::Assets => 'Cost',
             self::Quotations => 'Quoted total',
             self::Orders => 'Order total',
-            self::InventoryYearly, self::WarehouseYearly, self::ProcurementYearly => 'Amount',
             default => null,
         };
     }

@@ -24,6 +24,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class SupplyReportExport extends DefaultValueBinder implements FromGenerator, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles
@@ -85,6 +86,12 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
     private function exportRow(Model|array $record): array
     {
         $row = array_values($this->reports->row($record, $this->fields));
+        if ($this->report->isYearly()) {
+            $numbers = array_map(fn (int|string $value): int|float => is_int($value) ? $value : (float) $value, array_slice($row, 2));
+
+            return [$row[0], $row[1], ...$numbers];
+        }
+
         if ($this->currencyIndex !== null && $row[$this->currencyIndex] !== null) {
             $row[$this->currencyIndex] = (float) $row[$this->currencyIndex];
         }
@@ -112,7 +119,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
 
     public function registerEvents(): array
     {
-        return [
+        return $this->report->isYearly() ? [] : [
             AfterSheet::class => fn (AfterSheet $event) => $this->appendTotals($event->sheet->getDelegate()),
         ];
     }
@@ -151,6 +158,29 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
         $sheet->freezePane('A2');
         $sheet->setAutoFilter($range);
 
+        if ($this->report->isYearly()) {
+            $this->styleYearlySummary($sheet, $lastColumn, $range);
+        }
+
         return [1 => ['font' => ['bold' => true]]];
+    }
+
+    private function styleYearlySummary(Worksheet $sheet, string $lastColumn, string $range): void
+    {
+        $sheet->freezePane('C2');
+        $sheet->getColumnDimension('B')->setWidth(11);
+        foreach (array_keys(SupplyReport::MONTHS) as $month) {
+            $sheet->getColumnDimensionByColumn($month + 2)->setWidth(13);
+        }
+        $sheet->getColumnDimension($lastColumn)->setWidth(16);
+        $sheet->getStyle("{$lastColumn}1:{$lastColumn}".$sheet->getHighestDataRow())->getFont()->setBold(true);
+        foreach ($this->periodSummary['rows'] as $index => $row) {
+            $number = $index + 2;
+            $sheet->getStyle("C{$number}:{$lastColumn}{$number}")->getNumberFormat()
+                ->setFormatCode(is_string($row['yearly_total']) ? '#,##0.00' : '#,##0');
+        }
+
+        $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setFitToWidth(1)->setFitToHeight(0)->setPrintArea($range)->setRowsToRepeatAtTopByStartAndEnd(1, 1);
     }
 }

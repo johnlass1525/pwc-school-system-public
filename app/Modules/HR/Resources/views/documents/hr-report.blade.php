@@ -58,6 +58,20 @@
                 thead { display: table-header-group; }
             }
         @endif
+        @if ($yearlyReportTable ?? false)
+            body { max-width: 84rem; }
+            .pwc-yearly-supply-report { min-width: 60rem; font-variant-numeric: tabular-nums; }
+            .pwc-yearly-supply-report th:first-child { width: 18%; }
+            .pwc-yearly-supply-report th:nth-child(2) { width: 6%; }
+            .pwc-yearly-supply-report th:last-child { width: 9%; }
+            .pwc-yearly-supply-report :is(th, td):nth-child(n + 3) { text-align: right; }
+            .pwc-yearly-supply-report :is(th, td):last-child { font-weight: 700; }
+            @media print {
+                body { max-width: none; }
+                .pwc-yearly-supply-report { min-width: 0; font-size: 7.5pt; }
+                .pwc-yearly-supply-report :is(th, td) { padding: .6mm .8mm; }
+            }
+        @endif
     </style>
 </head>
 <body>
@@ -77,7 +91,7 @@
         <button type="button" onclick="window.print()">Print report</button>
     </header>
     <div class="table-container">
-        <table>
+        <table @class(['pwc-yearly-supply-report' => $yearlyReportTable ?? false])>
             <thead>
                 <tr>
                     @foreach ($columns as $label)

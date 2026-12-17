@@ -244,41 +244,62 @@ class SupplyReportsTest extends HrTestCase
         PurchaseDelivery::query()->where('reference', 'SAMPLE-DR-101')->update(['delivered_on' => '2026-01-01']);
 
         $period = ['year' => 2026];
+        $headings = [
+            'Metric', 'Unit', 'January', 'February', 'March', 'April', 'May', 'June', 'July',
+            'August', 'September', 'October', 'November', 'December', 'Yearly Total',
+        ];
         foreach ([
-            [SupplyReport::InventoryYearly, ['January', 'Acquisition cost', 'PHP', null, 6500.0], ['Acquisition cost', 'PHP', 29000.0]],
-            [SupplyReport::WarehouseYearly, ['January', 'Requested', 'box', 2, null], ['Department requests', null, 2]],
-            [SupplyReport::ProcurementYearly, ['January', 'Delivered value', 'PHP', null, 1993.0], ['Delivered value', 'PHP', 1993.0]],
-        ] as [$report, $monthMetric, $total]) {
-            $page = $this->get(SupplyReports::getUrl(['report' => $report->value]))
-                ->assertOk()->assertSee([$report->label(), 'January', 'December', 'Yearly totals for 2026']);
-            $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))
-                ->assertOk()->assertSee(['January', 'December', 'Yearly totals for 2026']);
-            $this->assertSame($this->htmlTotals($page->getContent()), $this->htmlTotals($print->getContent()));
-            [$metric, $unit, $value] = $total;
-            $this->assertContains([$metric, $unit ?? '—', $unit === 'PHP' ? '₱'.number_format($value, 2) : (string) $value],
-                $this->htmlTotals($print->getContent()));
+            [SupplyReport::InventoryYearly, 'Acquisition cost', 'PHP', 6500.0, 22500.0, 29000.0],
+            [SupplyReport::WarehouseYearly, 'Requested', 'box', 2, 0, 2],
+            [SupplyReport::ProcurementYearly, 'Delivered value', 'PHP', 1993.0, 0.0, 1993.0],
+        ] as [$report, $metric, $unit, $january, $december, $total]) {
+            $page = $this->get(SupplyReports::getUrl(['report' => $report->value]))->assertOk();
+            $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))->assertOk();
+            $pageTable = $this->yearlyHtmlTable($page->getContent());
+            $printTable = $this->yearlyHtmlTable($print->getContent());
+            $this->assertSame($headings, $pageTable[0]);
+            $this->assertSame($pageTable, $printTable);
+            $this->assertSame([], $this->htmlTotals($print->getContent()));
+            $numbers = [$january, ...array_fill(0, 10, 0), $december, $total];
+            $this->assertContains([$metric, $unit, ...array_map(
+                fn (int|float $number): string => number_format($number, $unit === 'PHP' ? 2 : 0), $numbers,
+            )], $printTable);
+            if ($report === SupplyReport::WarehouseYearly) {
+                $this->assertContains(['Requested', 'ream', ...array_fill(0, 11, '0'), '3', '3'], $pageTable);
+            }
 
             $workbook = $this->workbook($report, $period);
             $sheet = $workbook->getActiveSheet();
-            $rows = array_slice($sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false), 1);
-            $this->assertSame([
-                'January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December',
-            ], array_values(array_unique(array_column($rows, 0))));
-            $this->assertContainsEquals($monthMetric, $rows);
-            $this->assertContains(['February', 'No activity', null, 0, null], $rows);
-            $this->assertContainsEquals($total, $this->excelTotals($workbook));
-            $this->assertStringContainsString('Yearly totals for 2026', $this->sheetText($workbook));
+            $rows = $sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false);
+            $this->assertSame($headings, $rows[0]);
+            $line = array_search($metric, array_column($rows, 0), true);
+            $this->assertNotFalse($line);
+            $this->assertEquals([$metric, $unit, ...$numbers], $rows[$line]);
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('O'.($line + 1))->getDataType());
+            $this->assertSame('O', $sheet->getHighestDataColumn());
+            $this->assertSame(count($rows), $sheet->getHighestDataRow());
+            $this->assertSame('landscape', $sheet->getPageSetup()->getOrientation());
+            $this->assertSame(1, $sheet->getPageSetup()->getFitToWidth());
             $workbook->disconnectWorksheets();
         }
 
         $page = Livewire::withQueryParams(['report' => SupplyReport::InventoryYearly->value])->test(SupplyReports::class)
             ->assertSet('appliedFilters', $period)->set('data.year', 2027)->call('applyReportFilters')->assertHasNoErrors()
-            ->assertSee('Yearly totals for 2027')
+            ->assertSee('Yearly Total')
             ->assertSee(route('documents.supply-report-excel', ['report' => SupplyReport::InventoryYearly->value, 'year' => 2027]));
-        $this->assertContains(['Acquisition cost', 'PHP', '₱100.00'], $this->htmlTotals($page->html()));
+        $this->assertContains(['Acquisition cost', 'PHP', '100.00', ...array_fill(0, 11, '0.00'), '100.00'],
+            $this->yearlyHtmlTable($page->html()));
         $this->getJson(route('documents.supply-report', ['report' => SupplyReport::InventoryYearly->value, 'year' => 9999]))
             ->assertUnprocessable();
+    }
+
+    private function yearlyHtmlTable(string $html): array
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $rows = $document->querySelectorAll('table.pwc-yearly-supply-report tr, .pwc-yearly-supply-report table.fi-ta-table tr');
+
+        return array_map(fn ($row): array => array_map(fn ($cell): string => trim($cell->textContent),
+            iterator_to_array($row->querySelectorAll('th, td'))), iterator_to_array($rows));
     }
 
     private function htmlTotals(string $html): array

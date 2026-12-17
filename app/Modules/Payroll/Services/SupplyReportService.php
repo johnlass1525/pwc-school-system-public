@@ -189,7 +189,9 @@ class SupplyReportService
                 'Activity' => 'activity', 'Date used' => 'date_used', 'Records' => 'records',
             ],
             SupplyReport::InventoryYearly, SupplyReport::WarehouseYearly, SupplyReport::ProcurementYearly => [
-                'Month' => 'month', 'Metric' => 'metric', 'Unit' => 'unit', 'Quantity' => 'quantity', 'Amount' => 'amount',
+                'Metric' => 'metric', 'Unit' => 'unit',
+                ...array_combine(SupplyReport::MONTHS, array_map('strtolower', SupplyReport::MONTHS)),
+                'Yearly Total' => 'yearly_total',
             ],
         };
     }
@@ -212,6 +214,25 @@ class SupplyReportService
         }
 
         return $row;
+    }
+
+    /**
+     * @param  array<string, int|string|null>  $record
+     * @param  array<string, string|Closure>  $fields
+     * @return array<string, int|string|null>
+     */
+    public function summaryDisplayRow(SupplyReport $report, array $record, array $fields): array
+    {
+        $row = $this->row($record, $fields);
+        if (! $report->isYearly()) {
+            return $row;
+        }
+
+        $values = array_map(fn (int|string $value): string => is_int($value)
+            ? number_format($value)
+            : number_format((float) $value, 2), array_slice($row, 2, preserve_keys: true));
+
+        return array_replace($row, $values);
     }
 
     private function money(?string $amount): ?string

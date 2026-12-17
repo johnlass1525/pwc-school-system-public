@@ -38,8 +38,8 @@ class SupplyReportController
         if ($report->isSummary()) {
             $summary = app(SupplyPeriodReportService::class)->summary($report, $filters, $actor);
             $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
-            $rows = array_map(fn (array $row): array => $reports->row($row, $fields, $report->currencyColumn()), $summary['rows']);
-            $reportTotals = $summary['totals'];
+            $rows = array_map(fn (array $row): array => $reports->summaryDisplayRow($report, $row, $fields), $summary['rows']);
+            $reportTotals = $report->isYearly() ? null : $summary['totals'];
         } else {
             $query = $reports->query($report, $filters, $actor);
             $rows = $query->lazy(500)->map(fn (Model $record): array => $reports->row($record, $fields, $report->currencyColumn()));
@@ -55,6 +55,7 @@ class SupplyReportController
             'reportTotalsTitle' => $report->totalsTitle($filters),
             'compactTable' => true,
             'compactColumnWidths' => [],
+            'yearlyReportTable' => $report->isYearly(),
         ])->header('Cache-Control', 'private, no-store');
     }
 

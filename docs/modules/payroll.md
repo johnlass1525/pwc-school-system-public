@@ -52,7 +52,7 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
 
 Each reports menu has a monthly summary with Month and Year filters. Inventory summarizes asset acquisitions and stock movements. Warehousing uses the request and release dates. Procurement uses the request, quotation, order, and delivery dates. Print and Excel include the selected month and the same quantities and amounts. The summary includes only the underlying reports the reader can access.
 
-The Yearly Summary in each reports menu has a Year filter. It lists January through December, including months with no activity. Each month shows the records, quantities by unit, and amounts for permitted source reports. Print and Excel include the monthly breakdown and full-year totals.
+The Yearly Summary in each reports menu has a Year filter. Its columns run from January through December and end with Yearly Total. Each row shows one metric and unit, with zero in months that have no activity for that row. Print and Excel use the same columns and yearly totals.
 
 Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database. Run `php artisan db:seed --class=NonCatalogPurchaseSampleSeeder` for five tablet purchase examples from requester confirmation through warehouse release.
 
