@@ -40,6 +40,9 @@ class SupplyReportController
             if ($report->isQuarterly()) {
                 $filterLabels['Year'] = $filters['year'];
                 $filterLabels['Quarter'] = SupplyReport::QUARTERS[$filters['quarter']];
+            } elseif ($report->isSemiannual()) {
+                $filterLabels['Year'] = $filters['year'];
+                $filterLabels['Half'] = SupplyReport::HALVES[$filters['half']];
             } else {
                 $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
             }
@@ -59,7 +62,11 @@ class SupplyReportController
             'reportTotals' => $reportTotals,
             'reportTotalsTitle' => $report->totalsTitle($filters),
             'compactTable' => true,
-            'compactColumnWidths' => $report->isQuarterly() ? [28, 8, 15, 15, 15, 19] : [],
+            'compactColumnWidths' => match (true) {
+                $report->isQuarterly() => [28, 8, 15, 15, 15, 19],
+                $report->isSemiannual() => [24, 8, 9, 9, 9, 9, 9, 9, 14],
+                default => [],
+            },
             'yearlyReportTable' => $report->isYearly(),
         ])->header('Cache-Control', 'private, no-store');
     }

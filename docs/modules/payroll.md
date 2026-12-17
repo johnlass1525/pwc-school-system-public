@@ -54,6 +54,8 @@ Each reports menu has a monthly summary with Month and Year filters. Inventory s
 
 The Quarterly Summary in each reports menu defaults to the current calendar quarter. The Year and Quarter filters select Q1 (January–March), Q2 (April–June), Q3 (July–September), or Q4 (October–December). The three month columns and Quarterly Total appear on screen, in print, and in Excel. The report follows the existing source permissions and warehouse department scope.
 
+The Semiannual Summary in each reports menu has Year and Half filters and defaults to the current calendar half. First Half covers January–June and Second Half covers July–December. The six selected months and Half-Year Total appear on screen, in print, and in Excel. The report uses the existing source permissions and warehouse department scope.
+
 The Yearly Summary in each reports menu has a Year filter. Its columns run from January through December and end with Yearly Total. Each row shows one metric and unit, with zero in months that have no activity for that row. Print and Excel use the same columns and yearly totals. The print view uses compact landscape formatting so all month columns and the yearly total fit across the page.
 
 Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database. Run `php artisan db:seed --class=NonCatalogPurchaseSampleSeeder` for five tablet purchase examples from requester confirmation through warehouse release.

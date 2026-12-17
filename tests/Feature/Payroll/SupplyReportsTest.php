@@ -221,10 +221,13 @@ class SupplyReportsTest extends HrTestCase
             ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
         $this->get(route('documents.supply-report', SupplyReport::ProcurementQuarterly->value))
             ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
+        $this->get(route('documents.supply-report', SupplyReport::ProcurementSemiannual->value))
+            ->assertOk()->assertSee(['Purchase orders', 'Deliveries'])->assertDontSee(['Supplier quotations', 'Value of quoted offers']);
 
         $staff = $this->userWithRole('teacher');
         $this->actingAs($staff)->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))->assertForbidden();
         $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseQuarterly->value))->assertForbidden();
+        $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseSemiannual->value))->assertForbidden();
         $staff->givePermissionTo(PageAccess::permission(SupplyReport::WarehouseRequests->permissionKey()));
         $print = $this->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))
             ->assertOk()->assertSee('Department requests')->assertDontSee('Warehouse release lines');
@@ -354,6 +357,71 @@ class SupplyReportsTest extends HrTestCase
         $this->assertSame(['Metric', 'Unit', 'January', 'February', 'March', 'Quarterly Total'], $table[0]);
         $this->assertContains(['Acquisition cost', 'PHP', '200.00', '0.00', '0.00', '200.00'], $table);
         $this->getJson(route('documents.supply-report', ['report' => $report->value, 'quarter' => 5, 'year' => 2026]))
+            ->assertUnprocessable();
+    }
+
+    public function test_semiannual_reports_use_the_selected_year_half_and_six_exported_months(): void
+    {
+        $this->travelTo('2026-12-31 23:59:59');
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('super_admin'));
+
+        Asset::query()->where('asset_tag', 'SAMPLE-ASSET-002')->update(['acquired_on' => '2026-07-01']);
+        foreach (['2026-06-30' => '120.00', '2027-01-01' => '300.00'] as $date => $cost) {
+            Asset::query()->create([
+                'asset_tag' => 'HALF-'.$date, 'name' => 'Half boundary asset', 'category' => 'Fixtures',
+                'acquired_on' => $date, 'acquisition_cost' => $cost, 'status' => 'available',
+            ]);
+        }
+        WarehouseRequest::query()->where('type', WarehouseRequestType::Department)
+            ->where('purpose', 'Sample: ICT pens awaiting collection')->update(['created_at' => '2026-06-30 23:59:59']);
+        PurchaseDelivery::query()->where('reference', 'SAMPLE-DR-101')->update(['delivered_on' => '2026-08-01']);
+
+        $period = ['half' => 2, 'year' => 2026];
+        $headers = ['Metric', 'Unit', 'July', 'August', 'September', 'October', 'November', 'December', 'Half-Year Total'];
+        foreach ([
+            [SupplyReport::InventorySemiannual, 'Acquisition cost', 'PHP', [6500.0, 0, 0, 0, 0, 22500.0, 29000.0]],
+            [SupplyReport::WarehouseSemiannual, 'Requested', 'ream', [0, 0, 0, 0, 0, 3, 3]],
+            [SupplyReport::ProcurementSemiannual, 'Delivered value', 'PHP', [0, 1993.0, 0, 0, 0, 0, 1993.0]],
+        ] as [$report, $metric, $unit, $values]) {
+            $url = SupplyReports::getUrl(['report' => $report->value]);
+            $page = $this->get($url)->assertOk()->assertSee('Second Half (July–December) 2026');
+            $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$period]))
+                ->assertOk()->assertSee('Second Half (July–December)');
+            $table = $this->monthColumnHtmlTable($page->getContent());
+            $this->assertSame($headers, $table[0]);
+            $this->assertSame($table, $this->monthColumnHtmlTable($print->getContent()));
+            $this->assertContains([$metric, $unit, ...array_map(
+                fn (int|float $value): string => number_format($value, $unit === 'PHP' ? 2 : 0), $values,
+            )], $table);
+            $document = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+            $this->assertNotNull($document->querySelector('nav a[href="'.$url.'"]'));
+
+            $workbook = $this->workbook($report, $period);
+            $sheet = $workbook->getActiveSheet();
+            $rows = $sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false);
+            $this->assertSame($headers, $rows[0]);
+            $line = array_search($metric, array_column($rows, 0), true);
+            $this->assertNotFalse($line);
+            $this->assertEquals([$metric, $unit, ...$values], $rows[$line]);
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('I'.($line + 1))->getDataType());
+            $this->assertSame('I', $sheet->getHighestDataColumn());
+            $workbook->disconnectWorksheets();
+        }
+
+        $report = SupplyReport::InventorySemiannual;
+        $page = Livewire::withQueryParams(['report' => $report->value])->test(SupplyReports::class)
+            ->assertSet('appliedFilters', $period)->set('data.half', 1)->call('applyReportFilters')->assertHasNoErrors();
+        $firstHalf = $this->monthColumnHtmlTable($page->html());
+        $this->assertSame(['Metric', 'Unit', 'January', 'February', 'March', 'April', 'May', 'June', 'Half-Year Total'], $firstHalf[0]);
+        $this->assertContains(['Acquisition cost', 'PHP', '0.00', '0.00', '0.00', '0.00', '0.00', '120.00', '120.00'], $firstHalf);
+        $next = ['half' => 1, 'year' => 2027];
+        $page->set('data.year', 2027)->call('applyReportFilters')->assertHasNoErrors()->assertSet('appliedFilters', $next)
+            ->assertSee(route('documents.supply-report', ['report' => $report->value, ...$next]))
+            ->assertSee(route('documents.supply-report-excel', ['report' => $report->value, ...$next]));
+        $this->assertContains(['Acquisition cost', 'PHP', '300.00', '0.00', '0.00', '0.00', '0.00', '0.00', '300.00'],
+            $this->monthColumnHtmlTable($page->html()));
+        $this->getJson(route('documents.supply-report', ['report' => $report->value, 'half' => 3, 'year' => 2026]))
             ->assertUnprocessable();
     }
 

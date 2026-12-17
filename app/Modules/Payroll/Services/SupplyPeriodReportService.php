@@ -22,6 +22,7 @@ class SupplyPeriodReportService
         $end = match (true) {
             $report->isYearly() => $start->endOfYear(),
             $report->isQuarterly() => $start->endOfQuarter(),
+            $report->isSemiannual() => $start->addMonths(5)->endOfMonth(),
             default => $start->endOfMonth(),
         };
         $dates = ['from' => $start->toDateString(), 'through' => $end->toDateString()];

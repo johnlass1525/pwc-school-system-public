@@ -159,6 +159,8 @@ class SupplyReports extends Page implements HasTable
             $fields[] = TextInput::make('year')->label('Year')->integer()->minValue(1)->maxValue(9998)->required();
             if ($this->report->isQuarterly()) {
                 $fields[] = Select::make('quarter')->label('Quarter')->required()->options(SupplyReport::QUARTERS);
+            } elseif ($this->report->isSemiannual()) {
+                $fields[] = Select::make('half')->label('Half')->required()->options(SupplyReport::HALVES);
             }
         } elseif ($this->report->dateColumn() !== null) {
             $fields[] = DatePicker::make('from')->label($this->report->dateLabel().' from');
@@ -193,7 +195,7 @@ class SupplyReports extends Page implements HasTable
     private function resetResults(): void
     {
         unset($this->periodSummary);
-        if ($this->report->isQuarterly()) {
+        if ($this->report->isQuarterly() || $this->report->isSemiannual()) {
             $this->resetTable();
 
             return;
