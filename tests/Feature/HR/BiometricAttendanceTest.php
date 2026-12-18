@@ -3,10 +3,17 @@
 namespace Tests\Feature\HR;
 
 use App\Modules\HR\Enums\EmploymentStatus;
+use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceFiles;
+use App\Modules\HR\Filament\Resources\Employees\Pages\CreateSecurityMaintenance;
+use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
 use App\Modules\HR\Models\AttendanceLog;
 use App\Modules\HR\Models\BiometricEnrollment;
+use App\Modules\HR\Models\EdtrHoliday;
+use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Services\AttendanceService;
 use App\Modules\HR\Services\BiometricEnrollmentService;
 use App\Modules\Students\Models\Student;
@@ -347,6 +354,67 @@ class BiometricAttendanceTest extends HrTestCase
         $this->get(BiometricEnrollmentPage::getUrl(['screen' => 'rfid']))->assertForbidden();
         $this->get(BiometricPunchHistory::getUrl())->assertForbidden();
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->get(route('biometric-kiosk.show'))->assertForbidden();
+    }
+
+    public function test_security_maintenance_personnel_use_the_kiosk_and_print_an_overnight_cutoff(): void
+    {
+        $this->fakeScanner();
+        $guard = $this->hire(['last_name' => 'Guardfixture', 'security_maintenance_type' => SecurityMaintenanceType::Guard]);
+        $maintenance = $this->hire(['last_name' => 'Maintenancefixture', 'security_maintenance_type' => SecurityMaintenanceType::Maintenance]);
+        $staff = $this->hire();
+        $enrollment = app(BiometricEnrollmentService::class);
+        $enrollment->assignCard($guard, '00123456');
+        $enrollment->enrollFingerprint($guard);
+        $enrollment->assignCard($maintenance, '00998877');
+        $enrollment->enrollFingerprint($maintenance);
+
+        $this->travelTo('2026-12-15 20:00:00');
+        $this->postJson(route('biometric-kiosk.punch'), ['card_code' => '00123456'])
+            ->assertOk()->assertJsonPath('direction', 'Time In')
+            ->assertJsonPath('profile', fn (string $html): bool => str_contains($html, 'Security Guard') && str_contains($html, 'Employee ID'));
+        $this->postJson(route('biometric-kiosk.punch'), ['card_code' => '00998877'])
+            ->assertOk()->assertJsonPath('profile', fn (string $html): bool => str_contains($html, 'Maintenance'));
+        $this->travelTo('2026-12-16 08:00:00');
+        $this->postJson(route('biometric-kiosk.punch'), ['card_code' => '00123456'])
+            ->assertOk()->assertJsonPath('direction', 'Time Out');
+
+        $filters = ['designation' => 'guard', 'month' => '2026-12', 'cutoff' => 1, 'approved_by' => 'Duty Supervisor'];
+        $this->actingAs($this->userWithRole('teacher'))
+            ->get(route('documents.security-maintenance-dtr', $filters))->assertForbidden();
+
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $this->get(SecurityMaintenanceResource::getUrl())->assertOk()
+            ->assertSee($guard->full_name)->assertSee($maintenance->full_name)->assertDontSee($staff->full_name);
+        $this->get(SecurityMaintenanceResource::getUrl('edit', ['record' => $staff]))->assertNotFound();
+        $this->get(SecurityMaintenanceDtr::getUrl())->assertOk()->assertSee('Generate DTR');
+        Livewire::test(SecurityMaintenanceDtr::class)
+            ->set('designation', 'maintenance')->set('cutoff', 1)->set('employeeId', $maintenance->id)
+            ->assertSee(route('documents.security-maintenance-dtr', [
+                'designation' => 'maintenance', 'employee_id' => $maintenance->id, 'month' => '2026-12', 'cutoff' => 1,
+            ]));
+        EdtrHoliday::query()->create(['holiday_date' => '2026-12-15', 'name' => 'Fixture Holiday']);
+        $this->get(route('documents.employee-201', $guard))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        Livewire::test(SecurityMaintenanceFiles::class)->set('employeeId', $guard->id)->assertSee($guard->full_name);
+        $this->get(route('documents.security-maintenance-dtr', $filters))->assertOk()
+            ->assertSee(['Security Guard DTR', $guard->full_name, 'Dec 16, 2026 8:00 AM', '12.00', 'Duty Supervisor', 'Fixture Holiday'])
+            ->assertDontSee($maintenance->full_name);
+        $this->get(route('documents.security-maintenance-dtr', [...$filters, 'cutoff' => 2]))
+            ->assertOk()->assertSee('No kiosk punches in this period.');
+        $this->get(route('documents.security-maintenance-dtr', [...$filters, 'employee_id' => $staff->id]))->assertNotFound();
+    }
+
+    public function test_security_maintenance_personal_data_requires_a_designation_when_hiring(): void
+    {
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $form = Livewire::test(CreateSecurityMaintenance::class)->fillForm([
+            'employee_no' => 'G-NEW-01', 'first_name' => 'Test', 'last_name' => 'Guard',
+            'sex' => 'male', 'date_hired' => '2026-12-01',
+        ])->call('create')->assertHasFormErrors(['security_maintenance_type' => 'required']);
+        $form->fillForm(['security_maintenance_type' => 'guard'])->call('create')->assertHasNoFormErrors();
+
+        $employee = Employee::query()->where('employee_no', 'G-NEW-01')->sole();
+        $this->assertSame(SecurityMaintenanceType::Guard, $employee->security_maintenance_type);
+        $form->assertRedirect(SecurityMaintenanceResource::getUrl('view', ['record' => $employee]));
     }
 
     private function fakeScanner(int $score = 60): string

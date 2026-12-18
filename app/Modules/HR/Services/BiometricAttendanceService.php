@@ -80,7 +80,7 @@ class BiometricAttendanceService
         return [
             'name' => $person->full_name,
             'number' => $isEmployee ? $person->employee_no : $person->student_no,
-            'type' => $isEmployee ? 'Employee' : 'Student assistant',
+            'type' => $isEmployee ? ($person->security_maintenance_type?->getLabel() ?? 'Employee') : 'Student assistant',
             'photo_path' => $person->photo_path,
             'initials' => mb_strtoupper(mb_substr($person->first_name, 0, 1).mb_substr($person->last_name, 0, 1)),
             'direction' => $punch->directionLabel(),
@@ -102,7 +102,13 @@ class BiometricAttendanceService
 
             $now = now();
             $date = $now->toDateString();
-            $lastPunch = $current->punches()->whereDate('work_date', $date)->latest('punched_at')->latest('id')->first();
+            $punches = $current->punches();
+            if ($owner instanceof Employee && $owner->security_maintenance_type !== null) {
+                $punches->where('punched_at', '>=', $now->copy()->subHours(SecurityMaintenanceDtrService::MAX_SHIFT_HOURS));
+            } else {
+                $punches->whereDate('work_date', $date);
+            }
+            $lastPunch = $punches->latest('punched_at')->latest('id')->first();
 
             if ($lastPunch !== null && $lastPunch->punched_at->diffInSeconds($now) < self::REPEAT_INTERVAL_SECONDS) {
                 throw ValidationException::withMessages(['card_code' => 'A punch was just recorded for this card.']);

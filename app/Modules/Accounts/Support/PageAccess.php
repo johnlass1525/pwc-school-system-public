@@ -48,10 +48,13 @@ use App\Modules\HR\Filament\Pages\OfficialBusiness;
 use App\Modules\HR\Filament\Pages\PersonnelBatchPrint;
 use App\Modules\HR\Filament\Pages\PersonnelMaintenance;
 use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceFiles;
 use App\Modules\HR\Filament\Pages\ServiceRecordAndEducation;
 use App\Modules\HR\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\Employees\Pages\CreatePersonnelProfile;
+use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
 use App\Modules\HR\Filament\Resources\FacultyEvaluations\FacultyEvaluationResource;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\FacultyQuestionnaireResource;
 use App\Modules\HR\Filament\Resources\LeaveRequests\LeaveRequestResource;
@@ -333,6 +336,10 @@ final class PageAccess
         'hr.biometric_punch_history' => ['Biometric Punch History', 'HR - Attendance', BiometricPunchHistory::class, ['hr.view', 'hr.attendance']],
         'hr.evaluations' => ['Evaluation', 'HR - Evaluation', FacultyEvaluationResource::class, ['hr.evaluate']],
         'hr.questionnaires' => ['Evaluation Questionnaires', 'HR - Evaluation', FacultyQuestionnaireResource::class, ['hr.evaluate']],
+
+        'hr.security-maintenance.personal-data' => ['Personal Data', SecurityMaintenanceResource::GROUP, SecurityMaintenanceResource::class, ['hr.view', 'hr.manage']],
+        'hr.security-maintenance.201-file' => ['201 File', SecurityMaintenanceResource::GROUP, SecurityMaintenanceFiles::class, ['hr.view', 'hr.manage']],
+        'hr.security-maintenance.dtr' => ['DTR Generator', SecurityMaintenanceResource::GROUP, SecurityMaintenanceDtr::class, ['hr.view', 'hr.attendance']],
 
         'fees.assessment' => ['Assessment', 'Fees & Assessment', Assessment::class, ['fees.view', 'fees.assess']],
         'fees.payment' => ['Payment (cashier)', 'Fees & Assessment', Payment::class, ['fees.view', 'fees.collect']],

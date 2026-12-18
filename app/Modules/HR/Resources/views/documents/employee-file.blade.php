@@ -26,6 +26,9 @@
                 <td class="efile-identity-text">
                     <div class="efile-name">{{ $employee->full_name }}</div>
                     <div>Employee ID {{ $employee->employee_no }}</div>
+                    @if ($employee->security_maintenance_type)
+                        <div>{{ $employee->security_maintenance_type->getLabel() }}</div>
+                    @endif
                     @if ($employee->position)
                         <div>{{ $employee->position->title }}</div>
                     @endif

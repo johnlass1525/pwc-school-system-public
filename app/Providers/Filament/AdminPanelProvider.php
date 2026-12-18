@@ -8,6 +8,7 @@ use App\Filament\Dashboard;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use App\Modules\Accounts\Http\Middleware\RecordPanelPageVisit;
+use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
 use App\Modules\HR\Filament\Resources\FacultyEvaluations\Pages\ManageFacultyEvaluations;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\CreateFacultyQuestionnaire;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\EditFacultyQuestionnaire;
@@ -52,6 +53,7 @@ class AdminPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make('Registrar'),
                 NavigationGroup::make('HR'),
                 NavigationGroup::make('Edtr')->collapsed(),
+                NavigationGroup::make(SecurityMaintenanceResource::GROUP)->collapsed(),
                 NavigationGroup::make('Accounting'),
                 NavigationGroup::make('Payroll'),
                 NavigationGroup::make(AssetInventory::GROUP),

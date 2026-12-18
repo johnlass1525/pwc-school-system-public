@@ -5,6 +5,7 @@ namespace App\Modules\HR\Filament\Resources\Employees;
 use App\Models\User;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\HR\Enums\EmploymentStatus;
+use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Models\Department;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\EmployeeDropdownOption;
@@ -56,6 +57,8 @@ class EmployeeResource extends Resource
     protected static ?string $pluralModelLabel = 'Personal Data';
 
     protected static bool $shouldRegisterNavigation = false;
+
+    protected static bool $requiresSecurityMaintenanceType = false;
 
     protected static ?string $recordTitleAttribute = 'full_name';
 
@@ -152,6 +155,9 @@ class EmployeeResource extends Resource
                     ->schema([
                         ...($basicProfile ? [] : [
                             self::employeeDropdown('employment_category', 'Category', 100),
+                            Select::make('security_maintenance_type')->label('Security / Maintenance designation')
+                                ->options(SecurityMaintenanceType::class)->enum(SecurityMaintenanceType::class)
+                                ->required(static::$requiresSecurityMaintenanceType),
                             self::employeeDropdown('employment_type', 'Employment status'),
                         ]),
                         self::employeeDropdown('college', 'College'),
@@ -346,12 +352,16 @@ class EmployeeResource extends Resource
 
     private static function employeeSearch(string $editPage = 'edit'): Select
     {
-        return self::employeePicker('employee_search')->saved(false)->columnSpanFull()
-            ->afterStateUpdated(function (Component $livewire, int|string|null $state) use ($editPage): void {
-                $employee = $state === null ? null : self::findSelectableEmployee($state);
+        $scope = static::$requiresSecurityMaintenanceType
+            ? fn (Builder $query): Builder => $query->whereNotNull('security_maintenance_type')
+            : null;
+
+        return self::employeePicker('employee_search', modifyQueryUsing: $scope)->saved(false)->columnSpanFull()
+            ->afterStateUpdated(function (Component $livewire, int|string|null $state) use ($editPage, $scope): void {
+                $employee = $state === null ? null : self::findSelectableEmployee($state, modifyQueryUsing: $scope);
 
                 if ($employee !== null) {
-                    $livewire->redirect(self::getUrl($editPage, ['record' => $employee]));
+                    $livewire->redirect(static::getUrl($editPage, ['record' => $employee]));
                 }
             });
     }
@@ -435,6 +445,8 @@ class EmployeeResource extends Resource
                     ]),
                     Tab::make('Job')->columns(4)->schema([
                         TextEntry::make('employment_category')->label('Category')->placeholder('-'),
+                        TextEntry::make('security_maintenance_type')->label('Security / Maintenance designation')
+                            ->visible(fn (Employee $record): bool => $record->security_maintenance_type !== null),
                         TextEntry::make('employment_type')->label('Employment status')->placeholder('-')
                             ->formatStateUsing(self::dropdownLabel('employment_type')),
                         TextEntry::make('college')->placeholder('-'),
