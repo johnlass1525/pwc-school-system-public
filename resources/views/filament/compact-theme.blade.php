@@ -143,6 +143,12 @@
     .pwc-yearly-supply-report .fi-ta-table th:nth-child(2) { width: 6%; }
     .pwc-yearly-supply-report .fi-ta-table th:last-child { width: 9%; }
     .pwc-yearly-supply-report .fi-ta-table td:last-child { font-weight: 700; }
+    .pwc-date-range-supply-report .fi-ta-table { table-layout: auto; font-variant-numeric: tabular-nums; }
+    .pwc-date-range-supply-report .fi-ta-table th { min-width: 5.5rem; }
+    .pwc-date-range-supply-report .fi-ta-table th:first-child { min-width: 12rem; }
+    .pwc-date-range-supply-report .fi-ta-table th:nth-child(2) { min-width: 4rem; }
+    .pwc-date-range-supply-report .fi-ta-table th:last-child { min-width: 7rem; }
+    .pwc-date-range-supply-report .fi-ta-table td:last-child { font-weight: 700; }
     .pwc-supply-report-totals { width: 100%; max-width: 30rem; font-size: 0.75rem; }
     .pwc-supply-report-totals caption { padding-block-end: 0.375rem; text-align: left; font-weight: 700; }
     .pwc-supply-report-totals :is(th, td) { padding: 0.25rem 0.375rem; text-align: left; }

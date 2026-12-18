@@ -58,6 +58,8 @@ The Semiannual Summary in each reports menu has Year and Half filters and defaul
 
 The Yearly Summary in each reports menu has a Year filter. Its columns run from January through December and end with Yearly Total. Each row shows one metric and unit, with zero in months that have no activity for that row. Print and Excel use the same columns and yearly totals. The print view uses compact landscape formatting so all month columns and the yearly total fit across the page.
 
+The Custom Date Range Summary filters by inclusive From and To dates and defaults to the current month through today. Month headings include the year, and Range Total covers the exact dates selected. Print and Excel group ranges longer than 12 months into separate tables or worksheets, with the full Range Total in each group.
+
 Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the labeled sample assets, stock receipts and issues, supplier quotations, and an open canvass to a local development database. Run `php artisan db:seed --class=NonCatalogPurchaseSampleSeeder` for five tablet purchase examples from requester confirmation through warehouse release.
 
 ## Rules (`PayrollService`, `ContributionService`)

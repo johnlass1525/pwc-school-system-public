@@ -16,6 +16,7 @@ use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Events\AfterSheet;
@@ -27,7 +28,7 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class SupplyReportExport extends DefaultValueBinder implements FromGenerator, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles
+class SupplyReportExport extends DefaultValueBinder implements FromGenerator, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithMultipleSheets, WithStrictNullComparison, WithStyles
 {
     private const CURRENCY_FORMAT = '"₱"#,##0.00';
 
@@ -56,6 +57,28 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
         $this->currencyIndex = $currencyIndex === false ? null : $currencyIndex;
     }
 
+    /** @return list<self> */
+    public function sheets(): array
+    {
+        if (! $this->report->isDateRange()) {
+            return [$this];
+        }
+
+        $groups = $this->reports->dateRangeColumnGroups($this->fields);
+        if (count($groups) === 1) {
+            return [$this];
+        }
+
+        $this->periodSummary = app(SupplyPeriodReportService::class)->summary($this->report, $this->filters, $this->actor);
+
+        return array_map(function (array $fields): self {
+            $sheet = clone $this;
+            $sheet->fields = $fields;
+
+            return $sheet;
+        }, $groups);
+    }
+
     private function query(): Builder
     {
         return $this->reports->query($this->report, $this->filters, $this->actor);
@@ -70,7 +93,7 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
     public function generator(): Generator
     {
         if ($this->report->isSummary()) {
-            $this->periodSummary = app(SupplyPeriodReportService::class)->summary($this->report, $this->filters, $this->actor);
+            $this->periodSummary ??= app(SupplyPeriodReportService::class)->summary($this->report, $this->filters, $this->actor);
             foreach ($this->periodSummary['rows'] as $row) {
                 yield $this->exportRow($row);
             }
@@ -169,7 +192,11 @@ class SupplyReportExport extends DefaultValueBinder implements FromGenerator, Wi
     {
         $sheet->freezePane('C2');
         $sheet->getColumnDimension('B')->setWidth(11);
-        foreach (range(1, count($this->report->monthColumns($this->filters))) as $month) {
+        if ($this->report->isDateRange()) {
+            $months = array_slice($this->headings(), 2, -1);
+            $sheet->setTitle(implode(' – ', array_unique([$months[0], end($months)])));
+        }
+        foreach (range(1, count($this->fields) - 3) as $month) {
             $sheet->getColumnDimensionByColumn($month + 2)->setWidth(13);
         }
         $sheet->getColumnDimension($lastColumn)->setWidth(16);

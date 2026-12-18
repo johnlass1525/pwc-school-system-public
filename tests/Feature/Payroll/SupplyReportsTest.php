@@ -228,10 +228,13 @@ class SupplyReportsTest extends HrTestCase
         $this->actingAs($staff)->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))->assertForbidden();
         $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseQuarterly->value))->assertForbidden();
         $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseSemiannual->value))->assertForbidden();
+        $this->get(route('documents.supply-report-excel', SupplyReport::WarehouseDateRange->value))->assertForbidden();
         $staff->givePermissionTo(PageAccess::permission(SupplyReport::WarehouseRequests->permissionKey()));
         $print = $this->get(route('documents.supply-report', SupplyReport::WarehouseMonthly->value))
             ->assertOk()->assertSee('Department requests')->assertDontSee('Warehouse release lines');
         $this->assertSame([], $this->htmlTotals($print->getContent()));
+        $this->get(route('documents.supply-report', SupplyReport::WarehouseDateRange->value))
+            ->assertOk()->assertSee('Department requests')->assertDontSee('Warehouse release lines');
     }
 
     public function test_yearly_summaries_include_all_months_and_totals_for_only_the_selected_year(): void
@@ -423,6 +426,76 @@ class SupplyReportsTest extends HrTestCase
             $this->monthColumnHtmlTable($page->html()));
         $this->getJson(route('documents.supply-report', ['report' => $report->value, 'half' => 3, 'year' => 2026]))
             ->assertUnprocessable();
+    }
+
+    public function test_custom_date_ranges_use_both_boundaries_and_export_the_applied_months_and_totals(): void
+    {
+        $this->travelTo('2026-12-31 23:59:59');
+        $this->seed(InventoryProcurementSampleSeeder::class);
+        $this->actingAs($this->userWithRole('super_admin'));
+
+        Asset::query()->where('asset_tag', 'SAMPLE-ASSET-002')->update(['acquired_on' => '2027-02-05']);
+        foreach (['2025-12-31' => '120.00', '2026-12-30' => '300.00', '2027-02-06' => '400.00'] as $date => $cost) {
+            Asset::query()->create([
+                'asset_tag' => 'RANGE-'.$date, 'name' => 'Date range fixture', 'category' => 'Fixtures',
+                'acquired_on' => $date, 'acquisition_cost' => $cost, 'status' => 'available',
+            ]);
+        }
+        WarehouseRequest::query()->where('purpose', 'Sample: ICT pens awaiting collection')
+            ->update(['created_at' => '2026-12-30 23:59:59']);
+        PurchaseDelivery::query()->where('reference', 'SAMPLE-DR-101')->update(['delivered_on' => '2027-02-05']);
+
+        $period = ['from' => '2026-12-31', 'through' => '2027-02-05'];
+        $headers = ['Metric', 'Unit', 'Dec 2026', 'Jan 2027', 'Feb 2027', 'Range Total'];
+        foreach ([
+            [SupplyReport::InventoryDateRange, 'Acquisition cost', 'PHP', [22500.0, 0, 6500.0, 29000.0]],
+            [SupplyReport::WarehouseDateRange, 'Requested', 'ream', [3, 0, 0, 3]],
+            [SupplyReport::ProcurementDateRange, 'Delivered value', 'PHP', [0, 0, 1993.0, 1993.0]],
+        ] as [$report, $metric, $unit, $values]) {
+            $params = ['report' => $report->value, ...$period];
+            $printUrl = route('documents.supply-report', $params);
+            $excelUrl = route('documents.supply-report-excel', $params);
+            $url = SupplyReports::getUrl(['report' => $report->value]);
+            $this->get($url)->assertOk()->assertSee(['From', 'To', 'Dec 1, 2026 – Dec 31, 2026']);
+            $page = Livewire::withQueryParams(['report' => $report->value])->test(SupplyReports::class)
+                ->set('data.from', $period['from'])->set('data.through', $period['through'])
+                ->call('applyReportFilters')->assertHasNoErrors()->assertSet('appliedFilters', $period)
+                ->assertSee($printUrl)->assertSee($excelUrl);
+            $table = $this->monthColumnHtmlTable($page->html());
+            $this->assertSame($headers, $table[0]);
+            $this->assertContains([$metric, $unit, ...array_map(
+                fn (int|float $value): string => number_format($value, $unit === 'PHP' ? 2 : 0), $values,
+            )], $table);
+            $print = $this->get($printUrl)->assertOk()->assertSee(['2026-12-31', '2027-02-05']);
+            $this->assertSame($table, $this->monthColumnHtmlTable($print->getContent()));
+
+            $workbook = $this->workbook($report, $period);
+            $sheet = $workbook->getActiveSheet();
+            $rows = $sheet->rangeToArray($sheet->getAutoFilter()->getRange(), null, false, false);
+            $this->assertSame($headers, $rows[0]);
+            $line = array_search($metric, array_column($rows, 0), true);
+            $this->assertNotFalse($line);
+            $this->assertEquals([$metric, $unit, ...$values], $rows[$line]);
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('F'.($line + 1))->getDataType());
+            $workbook->disconnectWorksheets();
+        }
+
+        $report = SupplyReport::InventoryDateRange;
+        $this->getJson(route('documents.supply-report', ['report' => $report->value, 'from' => '2027-02-05', 'through' => '2026-12-31']))
+            ->assertUnprocessable();
+        $longPeriod = ['from' => '2025-12-31', 'through' => '2026-12-31'];
+        $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$longPeriod]))->assertOk();
+        $tables = $this->monthColumnHtmlTable($print->getContent());
+        $this->assertContains(['Acquisition cost', 'PHP', '120.00', ...array_fill(0, 11, '0.00'), '22,920.00'], $tables);
+        $this->assertContains(['Metric', 'Unit', 'Dec 2026', 'Range Total'], $tables);
+        $this->assertContains(['Acquisition cost', 'PHP', '22,800.00', '22,920.00'], $tables);
+
+        $workbook = $this->workbook($report, $longPeriod);
+        $this->assertSame(['Dec 2025 – Nov 2026', 'Dec 2026'], $workbook->getSheetNames());
+        $this->assertEquals(120.0, $workbook->getSheet(0)->getCell('C3')->getValue());
+        $this->assertEquals(22800.0, $workbook->getSheet(1)->getCell('C3')->getValue());
+        $this->assertEquals(22920.0, $workbook->getSheet(1)->getCell('D3')->getValue());
+        $workbook->disconnectWorksheets();
     }
 
     private function monthColumnHtmlTable(string $html): array

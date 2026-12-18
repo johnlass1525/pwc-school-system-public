@@ -18,13 +18,13 @@ class SupplyReportTotals
         return $this->metrics($report, $filtered, null)[0] ?? [];
     }
 
-    /** @return array<int, list<array{label: string, unit: ?string, value: int|string}>> */
+    /** @return array<int|string, list<array{label: string, unit: ?string, value: int|string}>> */
     public function byMonth(SupplyReport $report, Builder $filtered): array
     {
-        return $this->metrics($report, $filtered, 'SUBSTR(report.'.$report->dateColumn().', 6, 2)');
+        return $this->metrics($report, $filtered, 'SUBSTR(report.'.$report->dateColumn().', 1, 7)');
     }
 
-    /** @return array<int, list<array{label: string, unit: ?string, value: int|string}>> */
+    /** @return array<int|string, list<array{label: string, unit: ?string, value: int|string}>> */
     private function metrics(SupplyReport $report, Builder $filtered, ?string $month): array
     {
         $rows = $filtered->getQuery()->getConnection()->query()->fromSub(
@@ -88,14 +88,14 @@ class SupplyReportTotals
         }];
 
         $grouped = [];
-        foreach ($metrics as ['month' => $monthNumber, 'label' => $label, 'unit' => $unit, 'value' => $value]) {
-            $grouped[$monthNumber][] = ['label' => $label, 'unit' => $unit, 'value' => $value];
+        foreach ($metrics as ['month' => $monthKey, 'label' => $label, 'unit' => $unit, 'value' => $value]) {
+            $grouped[$monthKey][] = ['label' => $label, 'unit' => $unit, 'value' => $value];
         }
 
         return $grouped;
     }
 
-    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    /** @return list<array{month: int|string, label: string, unit: ?string, value: int|string}> */
     private function stockMovements(QueryBuilder $rows, ?string $month): array
     {
         $rows->join('payroll_inventory_items as item', 'item.id', '=', 'report.inventory_item_id')
@@ -107,7 +107,7 @@ class SupplyReportTotals
             ->all();
     }
 
-    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    /** @return list<array{month: int|string, label: string, unit: ?string, value: int|string}> */
     private function requestQuantities(QueryBuilder $rows, ?string $month): array
     {
         return $this->quantities(
@@ -118,7 +118,7 @@ class SupplyReportTotals
         );
     }
 
-    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    /** @return list<array{month: int|string, label: string, unit: ?string, value: int|string}> */
     private function deliveries(QueryBuilder $rows, ?string $month): array
     {
         $lines = $rows->join('procurement_delivery_lines as receipt', 'receipt.purchase_delivery_id', '=', 'report.id')
@@ -132,7 +132,7 @@ class SupplyReportTotals
 
     /**
      * @param  array<string, string>  $amounts
-     * @return list<array{month: int, label: string, unit: ?string, value: int|string}>
+     * @return list<array{month: int|string, label: string, unit: ?string, value: int|string}>
      */
     private function quantities(QueryBuilder $rows, ?string $month, string $unit, array $amounts): array
     {
@@ -151,7 +151,7 @@ class SupplyReportTotals
         return $totals;
     }
 
-    /** @return list<array{month: int, label: string, unit: ?string, value: int|string}> */
+    /** @return list<array{month: int|string, label: string, unit: ?string, value: int|string}> */
     private function money(QueryBuilder $rows, ?string $month, string $label, string $expression): array
     {
         return $this->groupByMonth($rows->selectRaw("COALESCE(SUM({$expression}), 0) as total"), $month)->get()
@@ -166,9 +166,9 @@ class SupplyReportTotals
             : $rows->selectRaw("{$month} as report_month")->groupByRaw($month);
     }
 
-    /** @return array{month: int, label: string, unit: ?string, value: int|string} */
+    /** @return array{month: int|string, label: string, unit: ?string, value: int|string} */
     private function row(object $row, string $label, int|string $value, ?string $unit = null): array
     {
-        return ['month' => (int) $row->report_month, 'label' => $label, 'unit' => $unit, 'value' => $value];
+        return ['month' => $row->report_month, 'label' => $label, 'unit' => $unit, 'value' => $value];
     }
 }

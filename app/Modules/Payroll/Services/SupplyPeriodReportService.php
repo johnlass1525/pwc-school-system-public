@@ -4,6 +4,8 @@ namespace App\Modules\Payroll\Services;
 
 use App\Models\User;
 use App\Modules\Payroll\Enums\SupplyReport;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 class SupplyPeriodReportService
 {
@@ -20,6 +22,7 @@ class SupplyPeriodReportService
     {
         $start = $report->periodStart($filters);
         $end = match (true) {
+            $report->isDateRange() => CarbonImmutable::parse($filters['through']),
             $report->isYearly() => $start->endOfYear(),
             $report->isQuarterly() => $start->endOfQuarter(),
             $report->isSemiannual() => $start->addMonths(5)->endOfMonth(),
@@ -28,6 +31,7 @@ class SupplyPeriodReportService
         $dates = ['from' => $start->toDateString(), 'through' => $end->toDateString()];
         $rows = [];
         $totals = [];
+        $columns = $report->hasMonthColumns() ? $report->monthColumns($filters) : [];
 
         foreach ($report->summarySources() as $source) {
             if (! $source->canAccess($actor)) {
@@ -46,10 +50,10 @@ class SupplyPeriodReportService
             };
             $query = $this->reports->query($source, $dates, $actor);
             $metrics = $this->labelOrderReceipts($source, $this->totals->calculate($source, $query));
-            if ($report->hasMonthColumns()) {
+            if ($columns !== []) {
                 $months = array_map(fn (array $monthlyMetrics): array => $this->labelOrderReceipts($source, $monthlyMetrics),
                     $this->totals->byMonth($source, $query));
-                array_push($rows, ...$this->monthColumnRows($activity, $metrics, $months, $report->monthColumns($filters), $report->periodTotalKey()));
+                array_push($rows, ...$this->monthColumnRows($activity, $metrics, $months, $columns, $report->periodTotalKey()));
 
                 continue;
             }
@@ -83,8 +87,8 @@ class SupplyPeriodReportService
 
     /**
      * @param  list<array{label: string, unit: ?string, value: int|string}>  $periodMetrics
-     * @param  array<int, list<array{label: string, unit: ?string, value: int|string}>>  $months
-     * @param  array<int, string>  $columns
+     * @param  array<int|string, list<array{label: string, unit: ?string, value: int|string}>>  $months
+     * @param  array<string, string>  $columns
      * @return list<array<string, int|string|null>>
      */
     private function monthColumnRows(string $activity, array $periodMetrics, array $months, array $columns, string $totalKey): array
@@ -103,7 +107,7 @@ class SupplyPeriodReportService
             $monthlyValues = $values[$metric['label']][$unit ?? ''] ?? [];
             $row = ['metric' => $index === 0 ? $activity : $metric['label'], 'unit' => $unit];
             foreach ($columns as $month => $name) {
-                $row[strtolower($name)] = $monthlyValues[$month] ?? (is_string($value) ? '0.00' : 0);
+                $row[Str::slug($name, '_')] = $monthlyValues[$month] ?? (is_string($value) ? '0.00' : 0);
             }
             $row[$totalKey] = $value;
             $rows[] = $row;

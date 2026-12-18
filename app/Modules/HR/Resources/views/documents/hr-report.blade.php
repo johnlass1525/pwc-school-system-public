@@ -58,32 +58,34 @@
                 thead { display: table-header-group; }
             }
         @endif
-        @if ($yearlyReportTable ?? false)
+        @if ($wideReportTable ?? false)
             body { max-width: 84rem; }
-            .pwc-yearly-supply-report { min-width: 60rem; font-variant-numeric: tabular-nums; }
-            .pwc-yearly-supply-report th:first-child { width: 18%; }
-            .pwc-yearly-supply-report th:nth-child(2) { width: 6%; }
-            .pwc-yearly-supply-report th:last-child { width: 9%; }
-            .pwc-yearly-supply-report :is(th, td):nth-child(n + 3) { text-align: right; }
-            .pwc-yearly-supply-report :is(th, td):last-child { font-weight: 700; }
+            .table-container + .table-container { margin-block-start: .75rem; }
+            .pwc-wide-supply-report { min-width: 60rem; font-variant-numeric: tabular-nums; }
+            .pwc-wide-supply-report th:first-child { width: 18%; }
+            .pwc-wide-supply-report th:nth-child(2) { width: 6%; }
+            .pwc-wide-supply-report th:last-child { width: 9%; }
+            .pwc-wide-supply-report :is(th, td):nth-child(n + 3) { text-align: right; }
+            .pwc-wide-supply-report :is(th, td):last-child { font-weight: 700; }
             @page { size: landscape; margin: 6mm; }
             @media print {
                 body { width: auto; max-width: none; margin: 0; padding: 0; }
                 header { margin-bottom: 2mm; font-size: 8pt; }
                 h1 { font-size: 12pt; }
                 .branding img { width: 20px; height: 20px; }
-                .pwc-yearly-supply-report {
+                .table-container + .table-container { break-before: page; margin: 0; }
+                .pwc-wide-supply-report {
                     width: 100%;
                     min-width: 0;
                     max-width: 100%;
                     table-layout: fixed;
                     font: 6.5pt/1.1 Arial, sans-serif;
                 }
-                .pwc-yearly-supply-report th:first-child { width: 16%; }
-                .pwc-yearly-supply-report th:nth-child(2) { width: 5%; }
-                .pwc-yearly-supply-report th:last-child { width: 8.5%; }
-                .pwc-yearly-supply-report td:nth-child(n + 3):not(:last-child) { font-size: 6pt; }
-                .pwc-yearly-supply-report :is(th, td) {
+                .pwc-wide-supply-report th:first-child { width: 16%; }
+                .pwc-wide-supply-report th:nth-child(2) { width: 5%; }
+                .pwc-wide-supply-report th:last-child { width: 8.5%; }
+                .pwc-wide-supply-report td:nth-child(n + 3):not(:last-child) { font-size: 6pt; }
+                .pwc-wide-supply-report :is(th, td) {
                     padding: .4mm .45mm;
                     border-width: .4pt;
                 }
@@ -107,28 +109,30 @@
         </div>
         <button type="button" onclick="window.print()">Print report</button>
     </header>
-    <div class="table-container">
-        <table @class(['pwc-yearly-supply-report' => $yearlyReportTable ?? false])>
-            <thead>
-                <tr>
-                    @foreach ($columns as $label)
-                        <th scope="col">{{ $label }}</th>
-                    @endforeach
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($rows as $row)
+    @foreach ($reportColumnGroups ?? [$columns] as $tableColumns)
+        <div class="table-container">
+            <table @class(['pwc-wide-supply-report' => $wideReportTable ?? false])>
+                <thead>
                     <tr>
-                        @foreach ($columns as $field => $label)
-                            <td>{{ $row[$field] ?? '—' }}</td>
+                        @foreach ($tableColumns as $label)
+                            <th scope="col">{{ $label }}</th>
                         @endforeach
                     </tr>
-                @empty
-                    <tr><td colspan="{{ count($columns) }}">No matching records.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @forelse ($rows as $row)
+                        <tr>
+                            @foreach ($tableColumns as $field => $label)
+                                <td>{{ $row[$field] ?? '—' }}</td>
+                            @endforeach
+                        </tr>
+                    @empty
+                        <tr><td colspan="{{ count($tableColumns) }}">No matching records.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    @endforeach
     @isset($reportTotals)
         @include('payroll::supply-report-totals', ['totals' => $reportTotals, 'totalsTitle' => $reportTotalsTitle ?? null])
     @endisset

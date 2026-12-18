@@ -120,7 +120,12 @@ class SupplyReports extends Page implements HasTable
 
     public function getPageClasses(): array
     {
-        return [...parent::getPageClasses(), 'pwc-supply-report', ...($this->report->isYearly() ? ['pwc-yearly-supply-report'] : [])];
+        return [
+            ...parent::getPageClasses(),
+            'pwc-supply-report',
+            ...($this->report->isYearly() ? ['pwc-yearly-supply-report'] : []),
+            ...($this->report->isDateRange() ? ['pwc-date-range-supply-report'] : []),
+        ];
     }
 
     public function content(Schema $schema): Schema
@@ -155,7 +160,10 @@ class SupplyReports extends Page implements HasTable
             $fields[] = Select::make('month')->label('Month')->required()->options(SupplyReport::MONTHS);
         }
 
-        if ($this->report->isSummary()) {
+        if ($this->report->isDateRange()) {
+            $fields[] = DatePicker::make('from')->label('From')->required();
+            $fields[] = DatePicker::make('through')->label('To')->required()->afterOrEqual('from');
+        } elseif ($this->report->isSummary()) {
             $fields[] = TextInput::make('year')->label('Year')->integer()->minValue(1)->maxValue(9998)->required();
             if ($this->report->isQuarterly()) {
                 $fields[] = Select::make('quarter')->label('Quarter')->required()->options(SupplyReport::QUARTERS);
@@ -195,7 +203,7 @@ class SupplyReports extends Page implements HasTable
     private function resetResults(): void
     {
         unset($this->periodSummary);
-        if ($this->report->isQuarterly() || $this->report->isSemiannual()) {
+        if ($this->report->isQuarterly() || $this->report->isSemiannual() || $this->report->isDateRange()) {
             $this->resetTable();
 
             return;

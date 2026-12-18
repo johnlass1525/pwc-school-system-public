@@ -117,6 +117,22 @@ class SupplyReportService
         return $options;
     }
 
+    /**
+     * @template T
+     *
+     * @param  array<string, T>  $columns
+     * @return list<array<string, T>>
+     */
+    public function dateRangeColumnGroups(array $columns): array
+    {
+        $rowLabels = array_slice($columns, 0, 2);
+        $monthColumns = array_slice($columns, 2, -1);
+        $totalColumn = array_slice($columns, -1);
+
+        return array_map(fn (array $months): array => $rowLabels + $months + $totalColumn,
+            array_chunk($monthColumns, 12, preserve_keys: true));
+    }
+
     /** @param list<AssetStatus|PurchaseOrderStatus|StockMovementType|WarehouseRequestStatus> $cases */
     private function enumLabels(array $cases): array
     {
@@ -134,7 +150,7 @@ class SupplyReportService
 
             return [
                 'Metric' => 'metric', 'Unit' => 'unit',
-                ...array_combine($months, array_map('strtolower', $months)),
+                ...array_combine($months, array_map(fn (string $label): string => Str::slug($label, '_'), $months)),
                 $report->periodTotalLabel() => $report->periodTotalKey(),
             ];
         }

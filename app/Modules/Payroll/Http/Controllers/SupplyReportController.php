@@ -25,7 +25,7 @@ class SupplyReportController
         [$actor, $filters] = $this->validatedReport($request, $report);
         $filterLabels = array_filter([
             'From' => $filters['from'] ?? null,
-            'Through' => $filters['through'] ?? null,
+            ($report->isDateRange() ? 'To' : 'Through') => $filters['through'] ?? null,
         ]);
         foreach ($reports->optionFilters($report, $actor) as $key => $filter) {
             if (isset($filters[$key])) {
@@ -43,7 +43,7 @@ class SupplyReportController
             } elseif ($report->isSemiannual()) {
                 $filterLabels['Year'] = $filters['year'];
                 $filterLabels['Half'] = SupplyReport::HALVES[$filters['half']];
-            } else {
+            } elseif (! $report->isDateRange()) {
                 $filterLabels[$report->isYearly() ? 'Year' : 'Month'] = $report->periodLabel($filters);
             }
             $rows = array_map(fn (array $row): array => $reports->summaryDisplayRow($report, $row, $fields), $summary['rows']);
@@ -57,6 +57,7 @@ class SupplyReportController
         return response()->view('hr::documents.hr-report', [
             'title' => $report->label(),
             'columns' => $columns,
+            'reportColumnGroups' => $report->isDateRange() ? $reports->dateRangeColumnGroups($columns) : null,
             'rows' => $rows,
             'filterLabels' => $filterLabels,
             'reportTotals' => $reportTotals,
@@ -67,7 +68,7 @@ class SupplyReportController
                 $report->isSemiannual() => [24, 8, 9, 9, 9, 9, 9, 9, 14],
                 default => [],
             },
-            'yearlyReportTable' => $report->isYearly(),
+            'wideReportTable' => $report->isYearly() || $report->isDateRange(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
