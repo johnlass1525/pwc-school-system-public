@@ -10,7 +10,7 @@
         <p class="profile-role">{{ $punch['type'] }}</p>
         <img class="profile-logo" src="{{ app(\App\Support\SchoolTheme::class)->logoUrl() }}" width="84" height="84" alt="">
         <h2 class="profile-name" id="profile-name">{{ $punch['name'] }}</h2>
-        <p class="profile-id">{{ $punch['type'] === 'Student assistant' ? 'Student ID' : 'Employee ID' }} {{ $punch['number'] }}</p>
+        <p class="profile-id">{{ match ($punch['type']) { 'Student assistant' => 'Student ID', 'Employee' => 'Employee ID', default => 'Personnel ID' } }} {{ $punch['number'] }}</p>
         <p class="profile-punch">
             <strong>{{ $punch['direction'] }}</strong>
             <span>{{ $punch['time'] }}</span>

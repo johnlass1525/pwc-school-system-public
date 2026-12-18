@@ -41,7 +41,7 @@ final class SystemParameters
     {
         $defaults = array_map(fn (string $key): mixed => config($key), self::CONFIG_KEYS[$screen->value] ?? []);
         if ($screen === ParameterScreen::Security) {
-            $defaults = ['employees_enabled' => true, 'assistants_enabled' => true];
+            $defaults = ['employees_enabled' => true, 'assistants_enabled' => true, 'security_maintenance_enabled' => true];
         }
 
         return array_replace($defaults, $this->get($screen));

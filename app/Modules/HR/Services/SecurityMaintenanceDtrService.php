@@ -4,7 +4,7 @@ namespace App\Modules\HR\Services;
 
 use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Models\BiometricPunch;
-use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -12,19 +12,19 @@ class SecurityMaintenanceDtrService
 {
     public const MAX_SHIFT_HOURS = 24;
 
-    public function cards(SecurityMaintenanceType $designation, ?int $employeeId, CarbonImmutable $from, CarbonImmutable $through): iterable
+    public function cards(SecurityMaintenanceType $designation, ?int $personnelId, CarbonImmutable $from, CarbonImmutable $through): iterable
     {
-        $employees = Employee::withTrashed()->where('security_maintenance_type', $designation->value)
-            ->when($employeeId !== null, fn ($query) => $query->whereKey($employeeId))
+        $people = SecurityMaintenancePerson::withTrashed()->where('designation', $designation->value)
+            ->when($personnelId !== null, fn ($query) => $query->whereKey($personnelId))
             ->orderBy('last_name')->orderBy('first_name')->orderBy('id');
 
-        foreach ($employees->lazy() as $employee) {
+        foreach ($people->lazy() as $person) {
             $window = [$from->subHours(self::MAX_SHIFT_HOURS), $through->addHours(self::MAX_SHIFT_HOURS)];
             $live = BiometricPunch::query()->select('punched_at', 'direction')
-                ->whereHas('enrollment', fn ($query) => $query->where('employee_id', $employee->id))
+                ->whereHas('enrollment', fn ($query) => $query->where('security_maintenance_id', $person->id))
                 ->whereBetween('punched_at', $window)->toBase();
             $punches = DB::table(SecurityMaintenanceImportService::PUNCH_TABLE)->select('punched_at', 'direction')
-                ->where('employee_id', $employee->id)->whereBetween('punched_at', $window)
+                ->where('security_maintenance_id', $person->id)->whereBetween('punched_at', $window)
                 ->union($live)->orderBy('punched_at')->orderBy('direction')->get();
 
             $sessions = [];
@@ -72,7 +72,7 @@ class SecurityMaintenanceDtrService
                 $sessions[] = $this->session($start, null);
             }
 
-            yield ['employee' => $employee, 'sessions' => $sessions, 'totalMinutes' => $totalMinutes];
+            yield ['person' => $person, 'sessions' => $sessions, 'totalMinutes' => $totalMinutes];
         }
     }
 

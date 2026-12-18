@@ -3,9 +3,8 @@
 namespace App\Modules\HR\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
-use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
-use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\HR\Services\EmployeeDocumentService;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -22,12 +21,12 @@ class SecurityMaintenanceFiles extends Page
 
     protected static ?int $navigationSort = 20;
 
-    public int|string|null $employeeId = null;
+    public int|string|null $personnelId = null;
 
     public static function canAccess(): bool
     {
-        return PageAccess::allows(static::class) && EmployeeResource::canViewAny()
-            && EmployeeResource::canSeeSensitive();
+        return PageAccess::allows(static::class) && SecurityMaintenanceResource::canViewAny()
+            && (bool) auth()->user()?->can('hr.manage');
     }
 
     public function hydrate(): void
@@ -36,29 +35,28 @@ class SecurityMaintenanceFiles extends Page
     }
 
     #[Computed]
-    public function employee(): ?Employee
+    public function person(): ?SecurityMaintenancePerson
     {
-        return SecurityMaintenanceResource::getRecordRouteBindingEloquentQuery()->find($this->employeeId);
+        return SecurityMaintenanceResource::getRecordRouteBindingEloquentQuery()->find($this->personnelId);
     }
 
     public function content(Schema $schema): Schema
     {
         return $schema->components([
             Section::make()->schema([
-                EmployeeResource::employeePicker('employeeId', includeArchived: true,
-                    modifyQueryUsing: fn ($query) => $query->whereNotNull('security_maintenance_type'), forEditing: false)
+                SecurityMaintenanceResource::personnelPicker('personnelId')
                     ->afterStateUpdated(function (): void {
-                        unset($this->employee);
+                        unset($this->person);
                     }),
             ])->footerActions([
                 Action::make('print201')->label('Print 201 File')
-                    ->visible(fn (): bool => $this->employee !== null)
-                    ->url(fn (): ?string => $this->employee ? route('documents.employee-201', $this->employee) : null)
+                    ->visible(fn (): bool => $this->person !== null)
+                    ->url(fn (): ?string => $this->person ? route('documents.security-maintenance-201', $this->person) : null)
                     ->openUrlInNewTab(),
             ]),
-            View::make('hr::documents.employee-file-preview')->visible(fn (): bool => $this->employee !== null)
-                ->viewData(fn (): array => $this->employee
-                    ? app(EmployeeDocumentService::class)->employeeFileData($this->employee, fullFile: true) : []),
+            View::make('hr::documents.security-maintenance-201')->visible(fn (): bool => $this->person !== null)
+                ->viewData(fn (): array => $this->person
+                    ? ['person' => $this->person, 'photo' => app(EmployeeDocumentService::class)->profilePhoto($this->person->photo_path)] : []),
         ]);
     }
 }

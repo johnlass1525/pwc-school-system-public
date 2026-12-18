@@ -5,7 +5,6 @@ namespace App\Modules\HR\Models;
 use App\Models\User;
 use App\Modules\HR\Enums\CivilStatus;
 use App\Modules\HR\Enums\EmploymentStatus;
-use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Policies\EmployeePolicy;
 use App\Modules\Students\Enums\Sex;
 use BackedEnum;
@@ -34,7 +33,7 @@ class Employee extends Model implements AuditableContract
         'civil_status', 'address', 'contact_no', 'email', 'photo_path', 'department_id', 'position_id', 'supervisor_id', 'edtr_zone_id',
         'employment_status', 'date_hired', 'planned_contract_end', 'date_separated', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no',
         'bank_account_no', 'no_dtr_deductions', 'overtime_pay', 'emergency_contact_name', 'emergency_contact_no', 'max_load_units',
-        'salutation', 'security_maintenance_type', 'employment_category', 'employment_type', 'college', 'team', 'place_of_birth',
+        'salutation', 'employment_category', 'employment_type', 'college', 'team', 'place_of_birth',
         'nationality', 'religion', 'peraa_no', 'father_name', 'father_occupation', 'father_is_living',
         'mother_name', 'mother_occupation', 'mother_is_living', 'height_cm', 'weight_lbs', 'blood_type',
         'distinguishing_marks', 'remarks', 'dropdown_labels', 'personnel_details',
@@ -61,7 +60,6 @@ class Employee extends Model implements AuditableContract
             'sex' => Sex::class,
             'civil_status' => CivilStatus::class,
             'employment_status' => EmploymentStatus::class,
-            'security_maintenance_type' => SecurityMaintenanceType::class,
             'tin' => 'encrypted',
             'sss_no' => 'encrypted',
             'philhealth_no' => 'encrypted',

@@ -2,10 +2,8 @@
 
 namespace App\Modules\HR\Filament\Resources\Employees\Pages;
 
-use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
-use App\Modules\HR\Filament\Pages\SecurityMaintenanceFiles;
 use App\Modules\HR\Filament\Pages\ServiceRecordAndEducation;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
@@ -54,8 +52,6 @@ class ViewEmployee extends ViewRecord
                 ->label('Print 201 File')
                 ->icon(Heroicon::OutlinedPrinter)
                 ->authorize('viewSensitive')
-                ->visible(fn (): bool => PageAccess::allows(EmployeeResource::class)
-                    || ($this->record->security_maintenance_type !== null && SecurityMaintenanceFiles::canAccess()))
                 ->url(fn (): string => route('documents.employee-201', $this->record), shouldOpenInNewTab: true),
             Action::make('separate')
                 ->label('Record separation')

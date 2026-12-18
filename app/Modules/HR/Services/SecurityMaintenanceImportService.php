@@ -2,9 +2,8 @@
 
 namespace App\Modules\HR\Services;
 
-use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\SecurityMaintenanceType;
-use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\Students\Enums\Sex;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -55,49 +54,46 @@ class SecurityMaintenanceImportService
         }
 
         return DB::transaction(function () use ($profile, $photoDirectory, $dryRun, $result, $id, $lastName, $firstName, $type, $sex, $events): array {
-            $employee = Employee::withTrashed()->where('legacy_guard_id', $id)->lockForUpdate()->first();
-            if ($employee === null) {
-                $employee = Employee::withTrashed()->where('employee_no', $id)->lockForUpdate()->first();
-                if ($employee && ($employee->legacy_guard_id !== null || $employee->security_maintenance_type !== $type
-                    || Str::lower($employee->first_name) !== Str::lower($firstName) || Str::lower($employee->last_name) !== Str::lower($lastName))) {
+            $person = SecurityMaintenancePerson::withTrashed()->where('legacy_guard_id', $id)->lockForUpdate()->first();
+            if ($person === null) {
+                $person = SecurityMaintenancePerson::withTrashed()->where('personnel_no', $id)->lockForUpdate()->first();
+                if ($person && ($person->legacy_guard_id !== null || $person->designation !== $type
+                    || Str::lower($person->first_name) !== Str::lower($firstName) || Str::lower($person->last_name) !== Str::lower($lastName))) {
                     return array_replace($result, ['conflicts' => 1]);
                 }
             }
 
-            $result[$employee ? 'matched' : 'created'] = 1;
+            $result[$person ? 'matched' : 'created'] = 1;
             $result['punches'] = count($events);
-            $photo = $employee?->photo_path ? null : $this->photo($photoDirectory, $id);
+            $photo = $person?->photo_path ? null : $this->photo($photoDirectory, $id);
             $result['photos'] = $photo === null ? 0 : 1;
 
             if ($dryRun) {
                 return $result;
             }
 
-            if ($employee === null) {
-                $employee = Employee::query()->create([
-                    'employee_no' => $id,
+            if ($person === null) {
+                $person = SecurityMaintenancePerson::query()->create([
+                    'personnel_no' => $id,
                     'first_name' => $firstName,
                     'last_name' => $lastName,
                     'sex' => $sex,
-                    'security_maintenance_type' => $type,
-                    'employment_status' => EmploymentStatus::Probationary,
+                    'designation' => $type,
+                    'is_active' => (int) $profile['status'] === 1,
                     'date_hired' => substr($events === [] ? $profile['created_at'] : min(array_column($events, 'punched_at')), 0, 10),
                 ]);
-                if ((int) $profile['status'] !== 1) {
-                    $employee->delete();
-                }
             }
 
-            $employee->forceFill(['legacy_guard_id' => $id]);
+            $person->forceFill(['legacy_guard_id' => $id]);
             if ($photo !== null) {
                 [$file, $extension] = $photo;
-                $path = 'employee-photos/rfid-'.hash('sha256', $id).'.'.$extension;
+                $path = 'security-maintenance-photos/rfid-'.hash('sha256', $id).'.'.$extension;
                 if (! Storage::disk('public')->put($path, file_get_contents($file))) {
                     throw new \RuntimeException('The legacy photo could not be saved.');
                 }
-                $employee->photo_path = $path;
+                $person->photo_path = $path;
             }
-            $employee->save();
+            $person->save();
 
             $table = DB::table(self::PUNCH_TABLE);
             $now = now()->toDateTimeString();
@@ -106,13 +102,13 @@ class SecurityMaintenanceImportService
                 $changes = [];
                 foreach ($batch as $event) {
                     $record = $existing->get($event['legacy_id']);
-                    $values = [...$event, 'employee_id' => $employee->id];
+                    $values = [...$event, 'security_maintenance_id' => $person->id];
                     if ($record === null || Arr::only((array) $record, array_keys($values)) != $values) {
                         $changes[] = [...$values, 'created_at' => $now, 'updated_at' => $now];
                     }
                 }
                 if ($changes !== []) {
-                    $table->upsert($changes, ['legacy_id'], ['employee_id', 'punched_at', 'direction', 'updated_at']);
+                    $table->upsert($changes, ['legacy_id'], ['security_maintenance_id', 'punched_at', 'direction', 'updated_at']);
                 }
             }
 

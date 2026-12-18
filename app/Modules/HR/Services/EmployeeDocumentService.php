@@ -20,7 +20,7 @@ class EmployeeDocumentService
         return [
             'employee' => $employee,
             'school' => $this->documents->school(),
-            'photo' => $this->photo($employee),
+            'photo' => $this->profilePhoto($employee->photo_path),
             'fullFile' => $fullFile,
         ];
     }
@@ -58,13 +58,13 @@ class EmployeeDocumentService
     }
 
     /** @return array{src: string, width: int, height: int}|null */
-    private function photo(Employee $employee): ?array
+    public function profilePhoto(?string $path): ?array
     {
-        if (blank($employee->photo_path) || dirname($employee->photo_path) !== 'employee-photos') {
+        if (blank($path) || ! in_array(dirname($path), ['employee-photos', 'security-maintenance-photos'], true)) {
             return null;
         }
 
-        $contents = Storage::disk('public')->get($employee->photo_path);
+        $contents = Storage::disk('public')->get($path);
         $size = $contents ? @getimagesizefromstring($contents) : false;
 
         if (! $size || ! in_array($size['mime'], ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'], true)) {

@@ -4,7 +4,6 @@ namespace App\Modules\HR\Filament\Pages;
 
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\SecurityMaintenanceType;
-use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -24,7 +23,7 @@ class SecurityMaintenanceDtr extends Page
 
     public string $designation = 'guard';
 
-    public int|string|null $employeeId = null;
+    public int|string|null $personnelId = null;
 
     public ?string $month = null;
 
@@ -34,7 +33,7 @@ class SecurityMaintenanceDtr extends Page
 
     public static function canAccess(): bool
     {
-        return PageAccess::allows(static::class) && EmployeeResource::canViewAny()
+        return PageAccess::allows(static::class) && SecurityMaintenanceResource::canViewAny()
             && (bool) auth()->user()?->can('hr.attendance');
     }
 
@@ -54,10 +53,9 @@ class SecurityMaintenanceDtr extends Page
         return $schema->components([
             Section::make('DTR filters')->columns(2)->schema([
                 Select::make('designation')->options(SecurityMaintenanceType::class)->required()->live()
-                    ->afterStateUpdated(fn (Set $set) => $set('employeeId', null)),
-                EmployeeResource::employeePicker('employeeId', includeArchived: true,
-                    modifyQueryUsing: fn ($query) => $query->where('security_maintenance_type', $this->designation), forEditing: false)
-                    ->label('Employee')->placeholder('Everyone in this designation'),
+                    ->afterStateUpdated(fn (Set $set) => $set('personnelId', null)),
+                SecurityMaintenanceResource::personnelPicker('personnelId', fn ($query) => $query->where('designation', $this->designation))
+                    ->label('Guard / Maintenance')->placeholder('Everyone in this designation'),
                 TextInput::make('month')->type('month')->required()->live(),
                 Select::make('cutoff')->label('Cut-off')->options([1 => '1st to 15th', 2 => '16th to end of month'])->required()->live(),
                 TextInput::make('approvedBy')->label('Approved by')->maxLength(160)->live(),
@@ -65,7 +63,7 @@ class SecurityMaintenanceDtr extends Page
                 Action::make('generate')->label('Generate DTR')
                     ->url(fn (): string => route('documents.security-maintenance-dtr', array_filter([
                         'designation' => $this->designation,
-                        'employee_id' => $this->employeeId,
+                        'personnel_id' => $this->personnelId,
                         'month' => $this->month,
                         'cutoff' => $this->cutoff,
                         'approved_by' => $this->approvedBy,

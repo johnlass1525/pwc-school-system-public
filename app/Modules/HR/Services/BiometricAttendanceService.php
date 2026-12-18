@@ -9,6 +9,7 @@ use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\BiometricPunch;
 use App\Modules\HR\Models\EdtrZone;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\Students\Models\Student;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +33,8 @@ class BiometricAttendanceService
         return BiometricPunch::query()
             ->whereDate('work_date', today()->toDateString())
             ->with([
-                'enrollment:id,employee_id,student_id',
+                'enrollment:id,employee_id,student_id,security_maintenance_id',
+                'enrollment.securityMaintenance:id,first_name,last_name,middle_name,suffix',
                 'enrollment.employee:id,first_name,last_name,middle_name,suffix',
                 'enrollment.student:id,first_name,last_name,middle_name,suffix',
             ])
@@ -58,9 +60,12 @@ class BiometricAttendanceService
             throw ValidationException::withMessages(['card_code' => 'No active RFID card assignment was found.']);
         }
 
-        $isEmployee = $person instanceof Employee;
         $settings = app(SystemParameters::class)->formData(ParameterScreen::Security);
-        $group = $isEmployee ? 'employees_enabled' : 'assistants_enabled';
+        $group = match (true) {
+            $person instanceof SecurityMaintenancePerson => 'security_maintenance_enabled',
+            $person instanceof Student => 'assistants_enabled',
+            default => 'employees_enabled',
+        };
         if (! $settings[$group]) {
             throw ValidationException::withMessages(['card_code' => 'Kiosk attendance is currently disabled for this group.']);
         }
@@ -79,8 +84,16 @@ class BiometricAttendanceService
 
         return [
             'name' => $person->full_name,
-            'number' => $isEmployee ? $person->employee_no : $person->student_no,
-            'type' => $isEmployee ? ($person->security_maintenance_type?->getLabel() ?? 'Employee') : 'Student assistant',
+            'number' => match (true) {
+                $person instanceof Employee => $person->employee_no,
+                $person instanceof SecurityMaintenancePerson => $person->personnel_no,
+                default => $person->student_no,
+            },
+            'type' => match (true) {
+                $person instanceof Employee => 'Employee',
+                $person instanceof SecurityMaintenancePerson => $person->designation->getLabel(),
+                default => 'Student assistant',
+            },
             'photo_path' => $person->photo_path,
             'initials' => mb_strtoupper(mb_substr($person->first_name, 0, 1).mb_substr($person->last_name, 0, 1)),
             'direction' => $punch->directionLabel(),
@@ -88,7 +101,7 @@ class BiometricAttendanceService
         ];
     }
 
-    private function recordPunch(BiometricEnrollment $enrollment, Employee|Student $person): BiometricPunch
+    private function recordPunch(BiometricEnrollment $enrollment, Employee|SecurityMaintenancePerson|Student $person): BiometricPunch
     {
         return DB::transaction(function () use ($enrollment, $person): BiometricPunch {
             $owner = $person->newQuery()->active()->lockForUpdate()->find($person->getKey());
@@ -103,7 +116,7 @@ class BiometricAttendanceService
             $now = now();
             $date = $now->toDateString();
             $punches = $current->punches();
-            if ($owner instanceof Employee && $owner->security_maintenance_type !== null) {
+            if ($owner instanceof SecurityMaintenancePerson) {
                 $punches->where('punched_at', '>=', $now->copy()->subHours(SecurityMaintenanceDtrService::MAX_SHIFT_HOURS));
             } else {
                 $punches->whereDate('work_date', $date);

@@ -115,6 +115,7 @@ class SetParameters extends Page
             ParameterScreen::Security => [
                 Toggle::make('employees_enabled')->label('Accept employee kiosk attendance'),
                 Toggle::make('assistants_enabled')->label('Accept student assistant kiosk attendance'),
+                Toggle::make('security_maintenance_enabled')->label('Accept Guard / Maintenance kiosk attendance'),
             ],
             ParameterScreen::Validity => [
                 Select::make('account_id')->label('Staff account')->searchable()->required()->live()

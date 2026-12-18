@@ -5,7 +5,6 @@ namespace App\Modules\HR\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Filament\Pages\PersonnelBatchPrint;
-use App\Modules\HR\Filament\Pages\SecurityMaintenanceFiles;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Services\EmployeeDocumentService;
@@ -19,8 +18,7 @@ class EmployeeDocumentController extends Controller
 {
     public function show(Employee $employee, EmployeeDocumentService $documents): Response
     {
-        abort_unless(PageAccess::allows(EmployeeResource::class)
-            || ($employee->security_maintenance_type !== null && SecurityMaintenanceFiles::canAccess()), 403);
+        abort_unless(PageAccess::allows(EmployeeResource::class), 403);
         Gate::authorize('view', $employee);
         Gate::authorize('viewSensitive', $employee);
 

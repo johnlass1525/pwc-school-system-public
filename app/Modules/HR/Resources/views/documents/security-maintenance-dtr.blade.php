@@ -33,8 +33,8 @@
             <div><p>{{ $theme->name() }}</p><h1>{{ $title }}</h1></div>
         </header>
         <p>{{ $from->format('M j, Y') }} – {{ $through->format('M j, Y') }}</p>
-        <h2>{{ $card['employee']->full_name }}</h2>
-        <p>Employee ID {{ $card['employee']->employee_no }}</p>
+        <h2>{{ $card['person']->full_name }}</h2>
+        <p>Personnel ID {{ $card['person']->personnel_no }}</p>
         @if ($holidays->isNotEmpty())
             <p>Holidays</p>
             <ul>
@@ -63,7 +63,7 @@
             </tbody>
             <tfoot><tr><th colspan="2">Total hours</th><td>{{ number_format($card['totalMinutes'] / 60, 2) }}</td></tr></tfoot>
         </table>
-        <footer><span>Employee signature ____________________</span><span>Approved by {{ $approvedBy ?: '____________________' }}</span></footer>
+        <footer><span>Personnel signature ____________________</span><span>Approved by {{ $approvedBy ?: '____________________' }}</span></footer>
     </article>
 @empty
     <h1>{{ $title }}</h1>

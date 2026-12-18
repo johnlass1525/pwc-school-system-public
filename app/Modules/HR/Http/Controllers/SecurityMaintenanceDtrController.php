@@ -5,7 +5,7 @@ namespace App\Modules\HR\Http\Controllers;
 use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
 use App\Modules\HR\Models\EdtrHoliday;
-use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\HR\Services\SecurityMaintenanceDtrService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -19,16 +19,16 @@ class SecurityMaintenanceDtrController
         abort_unless(SecurityMaintenanceDtr::canAccess(), 403);
         $filters = $request->validate([
             'designation' => ['required', Rule::enum(SecurityMaintenanceType::class)],
-            'employee_id' => ['nullable', 'integer', 'min:1'],
+            'personnel_id' => ['nullable', 'integer', 'min:1'],
             'month' => ['required', 'date_format:Y-m'],
             'cutoff' => ['required', 'integer', Rule::in([1, 2])],
             'approved_by' => ['nullable', 'string', 'max:160'],
         ]);
 
         $designation = SecurityMaintenanceType::from($filters['designation']);
-        $employeeId = isset($filters['employee_id']) ? (int) $filters['employee_id'] : null;
-        if ($employeeId !== null) {
-            abort_unless(Employee::withTrashed()->where('security_maintenance_type', $designation->value)->whereKey($employeeId)->exists(), 404);
+        $personnelId = isset($filters['personnel_id']) ? (int) $filters['personnel_id'] : null;
+        if ($personnelId !== null) {
+            abort_unless(SecurityMaintenancePerson::withTrashed()->where('designation', $designation->value)->whereKey($personnelId)->exists(), 404);
         }
 
         $month = CarbonImmutable::parse($filters['month'].'-01')->startOfDay();
@@ -43,7 +43,7 @@ class SecurityMaintenanceDtrController
             'approvedBy' => $filters['approved_by'] ?? null,
             'holidays' => EdtrHoliday::query()->whereBetween('holiday_date', [$from->toDateString(), $through->toDateString()])
                 ->orderBy('holiday_date')->get(['holiday_date', 'name']),
-            'cards' => $service->cards($designation, $employeeId, $from, $through),
+            'cards' => $service->cards($designation, $personnelId, $from, $through),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

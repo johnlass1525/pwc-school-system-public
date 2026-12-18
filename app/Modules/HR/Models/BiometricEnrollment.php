@@ -13,7 +13,7 @@ class BiometricEnrollment extends Model implements AuditableContract
 {
     use Auditable;
 
-    protected $fillable = ['employee_id', 'student_id', 'card_hash', 'card_suffix', 'card_number', 'fingerprint', 'fingerprint_bypass', 'revoked_at'];
+    protected $fillable = ['employee_id', 'student_id', 'security_maintenance_id', 'card_hash', 'card_suffix', 'card_number', 'fingerprint', 'fingerprint_bypass', 'revoked_at'];
 
     protected $hidden = ['card_hash', 'card_number', 'fingerprint'];
 
@@ -39,9 +39,18 @@ class BiometricEnrollment extends Model implements AuditableContract
         return $this->belongsTo(Student::class)->withTrashed();
     }
 
-    public function person(): Employee|Student|null
+    public function securityMaintenance(): BelongsTo
     {
-        return $this->employee_id !== null ? $this->employee : $this->student;
+        return $this->belongsTo(SecurityMaintenancePerson::class, 'security_maintenance_id')->withTrashed();
+    }
+
+    public function person(): Employee|SecurityMaintenancePerson|Student|null
+    {
+        return match (true) {
+            $this->employee_id !== null => $this->employee,
+            $this->security_maintenance_id !== null => $this->securityMaintenance,
+            default => $this->student,
+        };
     }
 
     public function punches(): HasMany

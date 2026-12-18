@@ -4,6 +4,7 @@ namespace App\Modules\HR\Services;
 
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\Students\Models\Student;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +15,12 @@ class BiometricEnrollmentService
 {
     public function __construct(private FutronicScanner $scanner) {}
 
-    public function enrollmentFor(Employee|Student $person): ?BiometricEnrollment
+    public function enrollmentFor(Employee|SecurityMaintenancePerson|Student $person): ?BiometricEnrollment
     {
         return BiometricEnrollment::query()->where($this->ownerKey($person), $person->getKey())->first();
     }
 
-    public function assignCard(Employee|Student $person, #[SensitiveParameter] string $cardCode): void
+    public function assignCard(Employee|SecurityMaintenancePerson|Student $person, #[SensitiveParameter] string $cardCode): void
     {
         $attributes = $this->cardAttributes($cardCode);
 
@@ -41,17 +42,17 @@ class BiometricEnrollmentService
 
         try {
             return DB::transaction(function () use ($legacyId, $attributes, $dryRun): string {
-                $employee = Employee::withTrashed()->where('legacy_guard_id', $legacyId)
-                    ->whereNotNull('security_maintenance_type')->lockForUpdate()->first();
+                $person = SecurityMaintenancePerson::withTrashed()->where('legacy_guard_id', $legacyId)
+                    ->lockForUpdate()->first();
 
-                if ($employee === null) {
+                if ($person === null) {
                     return 'missing_profile';
                 }
-                if ($employee->trashed() || ! $employee->employment_status->isActive()) {
+                if ($person->trashed() || ! $person->is_active) {
                     return 'inactive';
                 }
 
-                $enrollment = BiometricEnrollment::query()->where('employee_id', $employee->id)->lockForUpdate()->first();
+                $enrollment = BiometricEnrollment::query()->where('security_maintenance_id', $person->id)->lockForUpdate()->first();
                 if ($enrollment?->revoked_at !== null
                     || ($enrollment?->hasCard() && $enrollment->card_hash !== $attributes['card_hash'])) {
                     return 'conflicts';
@@ -66,7 +67,7 @@ class BiometricEnrollmentService
                 }
 
                 if (! $dryRun) {
-                    ($enrollment ?? new BiometricEnrollment(['employee_id' => $employee->id]))
+                    ($enrollment ?? new BiometricEnrollment(['security_maintenance_id' => $person->id]))
                         ->fill($attributes)->save();
                 }
 
@@ -77,22 +78,22 @@ class BiometricEnrollmentService
         }
     }
 
-    public function enrollFingerprint(Employee|Student $person): void
+    public function enrollFingerprint(Employee|SecurityMaintenancePerson|Student $person): void
     {
         $this->saveCredential($person, ['fingerprint' => $this->scanner->capture()]);
     }
 
-    public function removeCard(Employee|Student $person): void
+    public function removeCard(Employee|SecurityMaintenancePerson|Student $person): void
     {
         $this->clearCredential($person, ['card_hash' => null, 'card_suffix' => null, 'card_number' => null, 'fingerprint_bypass' => false]);
     }
 
-    public function removeFingerprint(Employee|Student $person): void
+    public function removeFingerprint(Employee|SecurityMaintenancePerson|Student $person): void
     {
         $this->clearCredential($person, ['fingerprint' => null]);
     }
 
-    public function setFingerprintBypass(Employee|Student $person, bool $enabled): void
+    public function setFingerprintBypass(Employee|SecurityMaintenancePerson|Student $person, bool $enabled): void
     {
         $this->saveCredential($person, ['fingerprint_bypass' => $enabled], requiresActiveCard: true);
     }
@@ -106,12 +107,12 @@ class BiometricEnrollmentService
     }
 
     /** @param array{card_hash?: string, card_suffix?: string, card_number?: string, fingerprint?: string, fingerprint_bypass?: bool} $attributes */
-    private function saveCredential(Employee|Student $person, #[SensitiveParameter] array $attributes, bool $requiresActiveCard = false): void
+    private function saveCredential(Employee|SecurityMaintenancePerson|Student $person, #[SensitiveParameter] array $attributes, bool $requiresActiveCard = false): void
     {
         DB::transaction(function () use ($person, $attributes, $requiresActiveCard): void {
             $owner = $person->newQuery()->active()->lockForUpdate()->find($person->getKey());
             if ($owner === null) {
-                throw ValidationException::withMessages(['person_id' => 'Select an active employee or student assistant.']);
+                throw ValidationException::withMessages(['person_id' => 'Select an active person.']);
             }
 
             $ownerKey = [$this->ownerKey($person) => $owner->getKey()];
@@ -127,7 +128,7 @@ class BiometricEnrollmentService
     }
 
     /** @param array{card_hash?: null, card_suffix?: null, card_number?: null, fingerprint?: null, fingerprint_bypass?: false} $attributes */
-    private function clearCredential(Employee|Student $person, array $attributes): void
+    private function clearCredential(Employee|SecurityMaintenancePerson|Student $person, array $attributes): void
     {
         DB::transaction(function () use ($person, $attributes): void {
             $enrollment = BiometricEnrollment::query()->where($this->ownerKey($person), $person->getKey())->lockForUpdate()->first();
@@ -171,8 +172,12 @@ class BiometricEnrollmentService
         return hash_hmac('sha256', 'pwc-rfid:'.$cardCode, config('app.key'));
     }
 
-    private function ownerKey(Employee|Student $person): string
+    private function ownerKey(Employee|SecurityMaintenancePerson|Student $person): string
     {
-        return $person instanceof Employee ? 'employee_id' : 'student_id';
+        return match (true) {
+            $person instanceof Employee => 'employee_id',
+            $person instanceof SecurityMaintenancePerson => 'security_maintenance_id',
+            default => 'student_id',
+        };
     }
 }

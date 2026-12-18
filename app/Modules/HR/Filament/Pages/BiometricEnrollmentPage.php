@@ -5,6 +5,7 @@ namespace App\Modules\HR\Filament\Pages;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\HR\Services\BiometricEnrollmentService;
 use App\Modules\HR\Services\FutronicScanner;
 use App\Modules\Students\Models\Student;
@@ -142,6 +143,7 @@ class BiometricEnrollmentPage extends Page
                 Group::make([
                     $this->bypassTable('employee', 'Employees with bypass enabled', 'Employee ID', 'employee_no'),
                     $this->bypassTable('student', 'Student assistants with bypass enabled', 'Student ID', 'student_no'),
+                    $this->bypassTable('securityMaintenance', 'Guard / Maintenance with bypass enabled', 'Personnel ID', 'personnel_no'),
                 ])->visible(fn (): bool => $this->showBypassedPeople),
             ] : []),
         ]);
@@ -164,13 +166,13 @@ class BiometricEnrollmentPage extends Page
 
         return BiometricEnrollment::query()
             ->where('fingerprint_bypass', true)
-            ->whereNotNull($owner.'_id')
+            ->whereNotNull($owner === 'securityMaintenance' ? 'security_maintenance_id' : $owner.'_id')
             ->with("{$owner}:id,{$idField},first_name,middle_name,last_name,suffix")
-            ->get(['employee_id', 'student_id'])
-            ->map(fn (BiometricEnrollment $enrollment): Employee|Student|null => $enrollment->person())
+            ->get(['employee_id', 'student_id', 'security_maintenance_id'])
+            ->map(fn (BiometricEnrollment $enrollment): Employee|SecurityMaintenancePerson|Student|null => $enrollment->person())
             ->filter()
             ->sortBy([['last_name', 'asc'], ['first_name', 'asc']])
-            ->map(fn (Employee|Student $person): array => ['number' => $person->{$idField}, 'name' => $person->full_name])
+            ->map(fn (Employee|SecurityMaintenancePerson|Student $person): array => ['number' => $person->{$idField}, 'name' => $person->full_name])
             ->values()->all();
     }
 
@@ -179,13 +181,18 @@ class BiometricEnrollmentPage extends Page
         return $schema->statePath('data')->columns(['default' => 1, 'md' => 2])->components([
             Select::make('person_type')->label('Person type')->required()->options([
                 'employee' => 'Employee',
-                'student-assistant' => 'Student assistant',
+                'student-assistant' => 'Student',
+                'security-maintenance' => 'Guard / Maintenance',
             ])->live()->afterStateUpdated(function (Set $set): void {
                 $this->showCardNumber = false;
                 $set('person_id', null);
                 $set('card_code', null);
             }),
-            Select::make('person_id')->label(fn (Get $get): string => $get('person_type') === 'employee' ? 'Employee' : 'Student assistant')
+            Select::make('person_id')->label(fn (Get $get): string => match ($get('person_type')) {
+                'employee' => 'Employee',
+                'security-maintenance' => 'Guard / Maintenance',
+                default => 'Student assistant',
+            })
                 ->placeholder('Search by ID or name')->required()->searchable()->live()
                 ->getSearchResultsUsing(fn (string $search, Get $get): array => $this->personOptions($get('person_type'), $search))
                 ->getOptionLabelUsing(function (mixed $value, Get $get): ?string {
@@ -241,7 +248,7 @@ class BiometricEnrollmentPage extends Page
     }
 
     #[Computed]
-    public function person(): Employee|Student|null
+    public function person(): Employee|SecurityMaintenancePerson|Student|null
     {
         return $this->findPerson($this->data['person_type'] ?? null, $this->data['person_id'] ?? null);
     }
@@ -271,7 +278,7 @@ class BiometricEnrollmentPage extends Page
         $data = $this->form->getState();
         $person = $this->findPerson($data['person_type'], $data['person_id']);
         if ($person === null) {
-            throw ValidationException::withMessages(['data.person_id' => 'Select an active employee or student assistant.']);
+            throw ValidationException::withMessages(['data.person_id' => 'Select an active person.']);
         }
 
         $service = app(BiometricEnrollmentService::class);
@@ -330,7 +337,7 @@ class BiometricEnrollmentPage extends Page
 
         $person = $this->person;
         if ($person === null) {
-            throw ValidationException::withMessages(['data.person_id' => 'Select an active employee or student assistant.']);
+            throw ValidationException::withMessages(['data.person_id' => 'Select an active person.']);
         }
 
         try {
@@ -343,7 +350,7 @@ class BiometricEnrollmentPage extends Page
         Notification::make()->success()->title($enabled ? 'Fingerprint bypass enabled' : 'Fingerprint bypass removed')->send();
     }
 
-    private function findPerson(?string $type, mixed $id): Employee|Student|null
+    private function findPerson(?string $type, mixed $id): Employee|SecurityMaintenancePerson|Student|null
     {
         if ((! is_int($id) && ! is_string($id)) || ! ctype_digit((string) $id)) {
             return null;
@@ -360,13 +367,17 @@ class BiometricEnrollmentPage extends Page
             return [];
         }
 
-        $number = $type === 'employee' ? 'employee_no' : 'student_no';
+        $number = match ($type) {
+            'employee' => 'employee_no',
+            'security-maintenance' => 'personnel_no',
+            default => 'student_no',
+        };
         $like = '%'.trim($search).'%';
 
         return $query->where(fn (Builder $query) => $query->whereLike($number, $like)
             ->orWhereLike('first_name', $like)->orWhereLike('last_name', $like))
             ->orderBy('last_name')->orderBy('first_name')->limit(25)->get()
-            ->mapWithKeys(fn (Employee|Student $person): array => [$person->getKey() => $this->personLabel($person)])->all();
+            ->mapWithKeys(fn (Employee|SecurityMaintenancePerson|Student $person): array => [$person->getKey() => $this->personLabel($person)])->all();
     }
 
     private function people(?string $type): ?Builder
@@ -374,13 +385,18 @@ class BiometricEnrollmentPage extends Page
         return match ($type) {
             'employee' => Employee::query()->active(),
             'student-assistant' => Student::query()->active(),
+            'security-maintenance' => SecurityMaintenancePerson::query()->active(),
             default => null,
         };
     }
 
-    private function personLabel(Employee|Student $person): string
+    private function personLabel(Employee|SecurityMaintenancePerson|Student $person): string
     {
-        $number = $person instanceof Employee ? $person->employee_no : $person->student_no;
+        $number = match (true) {
+            $person instanceof Employee => $person->employee_no,
+            $person instanceof SecurityMaintenancePerson => $person->personnel_no,
+            default => $person->student_no,
+        };
 
         return "{$number} — {$person->full_name}";
     }

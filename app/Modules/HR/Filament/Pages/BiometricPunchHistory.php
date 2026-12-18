@@ -5,6 +5,7 @@ namespace App\Modules\HR\Filament\Pages;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Models\BiometricPunch;
 use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -31,6 +32,8 @@ class BiometricPunchHistory extends Page implements HasTable
 
     protected static ?string $navigationParentItem = 'Attendance';
 
+    protected static bool $securityMaintenanceOnly = false;
+
     public static function canAccess(): bool
     {
         return PageAccess::allows(static::class) && (bool) auth()->user()?->can('hr.attendance');
@@ -47,7 +50,11 @@ class BiometricPunchHistory extends Page implements HasTable
             ->query(function (): Builder {
                 abort_unless(static::canAccess(), 403);
 
-                return BiometricPunch::query()->with(['enrollment.employee', 'enrollment.student', 'zone']);
+                return BiometricPunch::query()
+                    ->whereHas('enrollment', fn (Builder $query): Builder => static::$securityMaintenanceOnly
+                        ? $query->whereNotNull('security_maintenance_id')
+                        : $query->whereNull('security_maintenance_id'))
+                    ->with(['enrollment.employee', 'enrollment.student', 'enrollment.securityMaintenance', 'zone']);
             })
             ->defaultSort('punched_at', 'desc')
             ->columns([
@@ -57,10 +64,18 @@ class BiometricPunchHistory extends Page implements HasTable
                     ->description(function (BiometricPunch $record): ?string {
                         $person = $record->enrollment->person();
 
-                        return $person instanceof Employee ? $person->employee_no : $person?->student_no;
+                        return match (true) {
+                            $person instanceof Employee => $person->employee_no,
+                            $person instanceof SecurityMaintenancePerson => $person->personnel_no,
+                            default => $person?->student_no,
+                        };
                     }),
                 TextColumn::make('person_type')->label('Type')
-                    ->state(fn (BiometricPunch $record): string => $record->enrollment->employee_id === null ? 'Student assistant' : 'Employee'),
+                    ->state(fn (BiometricPunch $record): string => match (true) {
+                        $record->enrollment->security_maintenance_id !== null => 'Guard / Maintenance',
+                        $record->enrollment->employee_id !== null => 'Employee',
+                        default => 'Student assistant',
+                    }),
                 TextColumn::make('direction')->label('Punch')->badge()
                     ->formatStateUsing(fn (BiometricPunch $record): string => $record->directionLabel()),
                 TextColumn::make('zone.name')->label('Zone')->placeholder('Unzoned'),
@@ -81,10 +96,15 @@ class BiometricPunchHistory extends Page implements HasTable
                     ->trueLabel('Assigned zone')->falseLabel('Outside assigned zone'),
                 SelectFilter::make('person_type')->label('Type')
                     ->options(['employee' => 'Employee', 'student-assistant' => 'Student assistant'])
+                    ->visible(! static::$securityMaintenanceOnly)
                     ->query(fn (Builder $query, array $data): Builder => $query
                         ->when($data['value'] ?? null, fn (Builder $query, string $type) => $query->whereHas(
                             'enrollment',
-                            fn (Builder $query): Builder => $query->whereNotNull($type === 'employee' ? 'employee_id' : 'student_id'),
+                            fn (Builder $query): Builder => $query->whereNotNull(match ($type) {
+                                'employee' => 'employee_id',
+                                'security-maintenance' => 'security_maintenance_id',
+                                default => 'student_id',
+                            }),
                         ))),
             ]);
     }
