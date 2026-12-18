@@ -94,6 +94,7 @@ class SecurityMaintenanceDtrController
                 'personnel_id' => $personnelId,
                 'month' => $filters['month'],
                 'cutoff' => $filters['cutoff'],
+                'approved_by' => $filters['approved_by'] ?? null,
             ] : [],
             'autoPrint' => $isCard && $request->boolean('auto_print'),
         ])->header('Cache-Control', 'private, no-store');

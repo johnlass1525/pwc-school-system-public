@@ -22,11 +22,8 @@
     <title>{{ $title }} | {{ $theme->name() }}</title>
     <style>
         body { margin: 16px auto; padding: 0 12px; max-width: 70rem; font: 12px/1.35 Arial, sans-serif; color: #161616; }
-        .print-controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-bottom: 12px; }
-        .print-controls label { display: grid; gap: .25rem; }
-        .print-controls input, .print-controls button { font: inherit; padding: .45rem .65rem; }
-        .print-controls input { width: min(15rem, 80vw); }
-        .print-controls button { color: #fff; background: {{ $theme->shade(800, '#711c32') }}; border: 0; border-radius: 4px; cursor: pointer; }
+        .print-controls { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 12px; }
+        .print-controls button { font: inherit; padding: .45rem .65rem; color: #fff; background: {{ $theme->shade(800, '#711c32') }}; border: 0; border-radius: 4px; cursor: pointer; }
         .dtr-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
         .dtr-page + .dtr-page { margin-top: 12px; }
         .dtr-card { border: 1px solid #242424; padding: 8px; min-width: 0; overflow-wrap: anywhere; }
@@ -71,9 +68,6 @@
         @endif
     @endforeach
     <input type="hidden" name="auto_print" value="1">
-    <label for="approved-by">Approved by
-        <input id="approved-by" name="approved_by" maxlength="160" value="{{ $approvedBy }}">
-    </label>
     <button name="cards_per_page" value="4">Print 4 Cards / Page</button>
     <button name="cards_per_page" value="2">Print 2 Cards / Page</button>
 </form>
@@ -130,7 +124,7 @@
                                 Date Signed
                             </div>
                         @endforeach
-                        <div><strong data-approver>{{ $approvedBy ?: '_______________' }}</strong><br>Approved by</div>
+                        <div><strong>{{ $approvedBy ?: '_______________' }}</strong><br>Approved by</div>
                     </footer>
                 @endif
             </article>
@@ -140,16 +134,10 @@
     <h1>{{ $heading }}</h1>
     <p>No attendance punches in this period.</p>
 @endforelse
-<script>
-    const approval = document.getElementById('approved-by');
-    approval.addEventListener('input', () => {
-        for (const signatory of document.querySelectorAll('[data-approver]')) {
-            signatory.textContent = approval.value.trim() || '_______________';
-        }
-    });
-    @if ($autoPrint)
+@if ($autoPrint)
+    <script>
         window.addEventListener('load', () => window.print(), { once: true });
-    @endif
-</script>
+    </script>
+@endif
 </body>
 </html>
