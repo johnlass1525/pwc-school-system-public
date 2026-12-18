@@ -69,7 +69,17 @@ return new class extends Migration
         if (! Schema::hasColumn(self::HISTORY, 'security_maintenance_id')) {
             Schema::table(self::HISTORY, function (Blueprint $table): void {
                 $table->unsignedBigInteger('employee_id')->nullable()->change();
-                $table->foreignId('security_maintenance_id')->nullable()->constrained(self::PERSONNEL)->restrictOnDelete();
+                $table->unsignedBigInteger('security_maintenance_id')->nullable();
+            });
+        }
+        if (! collect(Schema::getForeignKeys(self::HISTORY))->contains(fn (array $key): bool => $key['columns'] === ['security_maintenance_id'])) {
+            Schema::table(self::HISTORY, function (Blueprint $table): void {
+                $table->foreign('security_maintenance_id', 'security_maintenance_history_person_fk')
+                    ->references('id')->on(self::PERSONNEL)->restrictOnDelete();
+            });
+        }
+        if (! Schema::hasIndex(self::HISTORY, 'security_maintenance_history_person_time')) {
+            Schema::table(self::HISTORY, function (Blueprint $table): void {
                 $table->index(['security_maintenance_id', 'punched_at'], 'security_maintenance_history_person_time');
             });
         }
@@ -157,15 +167,19 @@ return new class extends Migration
         });
 
         Schema::table(self::HISTORY, function (Blueprint $table): void {
+            $table->dropForeign(DB::getDriverName() === 'sqlite' ? ['security_maintenance_id'] : 'security_maintenance_history_person_fk');
             $table->dropIndex('security_maintenance_history_person_time');
-            $table->dropConstrainedForeignId('security_maintenance_id');
+            $table->dropColumn('security_maintenance_id');
             $table->unsignedBigInteger('employee_id')->nullable(false)->change();
         });
+        if (DB::getDriverName() !== 'sqlite') {
+            Schema::table('biometric_enrollments', fn (Blueprint $table) => $table->dropForeign(['security_maintenance_id']));
+        }
         Schema::table('biometric_enrollments', fn (Blueprint $table) => $table->dropUnique(['security_maintenance_id']));
         if (DB::getDriverName() === 'sqlite') {
             DB::statement('ALTER TABLE biometric_enrollments DROP COLUMN security_maintenance_id');
         } else {
-            Schema::table('biometric_enrollments', fn (Blueprint $table) => $table->dropConstrainedForeignId('security_maintenance_id'));
+            Schema::table('biometric_enrollments', fn (Blueprint $table) => $table->dropColumn('security_maintenance_id'));
         }
         Schema::dropIfExists(self::PERSONNEL);
     }
