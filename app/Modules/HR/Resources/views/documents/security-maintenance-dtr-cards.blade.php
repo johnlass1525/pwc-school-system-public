@@ -29,7 +29,6 @@
         .print-controls input { width: min(15rem, 80vw); }
         .print-controls button { color: #fff; background: {{ $theme->shade(800, '#711c32') }}; border: 0; border-radius: 4px; cursor: pointer; }
         .dtr-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-        .dtr-page.landscape { grid-template-columns: minmax(0, 1fr); }
         .dtr-page + .dtr-page { margin-top: 12px; }
         .dtr-card { border: 1px solid #242424; padding: 8px; min-width: 0; overflow-wrap: anywhere; }
         .dtr-heading { text-align: center; }
