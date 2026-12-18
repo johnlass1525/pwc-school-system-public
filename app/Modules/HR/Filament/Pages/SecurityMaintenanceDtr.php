@@ -55,8 +55,6 @@ class SecurityMaintenanceDtr extends Page
 
     public string $orientation = 'portrait';
 
-    public int|string $cardsPerPage = 4;
-
     #[Locked]
     public ?string $dtrPreviewUrl = null;
 
@@ -137,8 +135,6 @@ class SecurityMaintenanceDtr extends Page
                 TextInput::make('approvedBy')->label('Approved by')->maxLength(160)->live()->visible(self::cardDesignation($this->report) !== null),
                 Select::make('orientation')->label('Print orientation')->options(['portrait' => 'Portrait', 'landscape' => 'Landscape'])
                     ->required()->live()->visible(! $isCard),
-                Select::make('cardsPerPage')->label('Cards per page')->options([4 => '4 cards', 2 => '2 cards'])
-                    ->required()->live()->visible($isCard),
                 Actions::make([
                     $isCard
                         ? Action::make('generate')->label('Generate DTR')->action(fn () => $this->generateDtr())
@@ -171,7 +167,6 @@ class SecurityMaintenanceDtr extends Page
             'month' => ['required', 'date_format:Y-m'],
             'cutoff' => ['required', 'integer', Rule::in([1, 2])],
             'approvedBy' => ['nullable', 'string', 'max:160'],
-            'cardsPerPage' => ['required', 'integer', Rule::in([2, 4])],
         ]);
 
         $this->dtrPreviewUrl = route('documents.security-maintenance-dtr', [
@@ -181,7 +176,6 @@ class SecurityMaintenanceDtr extends Page
             'cutoff' => $filters['cutoff'],
             'approved_by' => $filters['approvedBy'],
             'report' => $this->report,
-            'cards_per_page' => $filters['cardsPerPage'],
         ], absolute: false);
     }
 

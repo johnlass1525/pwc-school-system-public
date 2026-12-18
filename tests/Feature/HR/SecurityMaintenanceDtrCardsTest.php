@@ -28,18 +28,18 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
         foreach (['guard-dtr' => 'guard', 'maintenance-dtr' => 'maintenance'] as $report => $designation) {
             $generator = Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
                 ->assertSet('designation', $designation)->assertFormFieldIsHidden('designation', 'content')
-                ->assertFormFieldIsHidden('orientation', 'content')
-                ->set('month', '2026-12')->set('cutoff', 1)->set('cardsPerPage', 2)->set('approvedBy', 'Duty Approver')
+                ->assertFormFieldIsHidden('orientation', 'content')->assertDontSee('Cards per page')
+                ->set('month', '2026-12')->set('cutoff', 1)->set('approvedBy', 'Duty Approver')
                 ->assertDontSeeHtml('<iframe')
                 ->callAction(TestAction::make('generate')->schemaComponent('dtrReportActions', schema: 'content'))
                 ->assertHasNoActionErrors()->assertNoRedirect();
-            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'approved_by' => 'Duty Approver', 'report' => $report, 'cards_per_page' => 2], absolute: false);
+            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'approved_by' => 'Duty Approver', 'report' => $report], absolute: false);
             $document = HTMLDocument::createFromString($generator->html(), LIBXML_NOERROR);
             $frame = $document->querySelector('iframe[title="DTR print preview"]');
 
             $this->assertNotNull($frame);
             $this->assertSame($previewUrl, $frame->getAttribute('src'));
-            $preview = $this->get($previewUrl)->assertOk()->assertSee('Print 2 Cards / Page');
+            $preview = $this->get($previewUrl)->assertOk()->assertSee(['Print 2 Cards / Page', 'Print 4 Cards / Page']);
             $printDocument = HTMLDocument::createFromString($preview->getContent(), LIBXML_NOERROR);
             $approvalInput = $printDocument->querySelector('form.print-controls input[name="approved_by"]');
 
