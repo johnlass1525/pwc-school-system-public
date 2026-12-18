@@ -67,8 +67,9 @@ class UserAccountsTest extends TestCase
         $this->actingAs($this->admin);
 
         Livewire::test(CreateUser::class)
+            ->assertFormFieldIsHidden('name')
             ->fillForm([
-                'username' => 'mreyes', 'name' => 'Maria Reyes', 'email' => '',
+                'username' => 'mreyes', 'email' => '',
                 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1',
                 'roles' => ['registrar', 'teacher'], 'employee_id' => $employee->id,
             ])
@@ -81,6 +82,7 @@ class UserAccountsTest extends TestCase
         $this->assertNull($user->email);
         $this->assertTrue(Hash::check('secret-pass-1', $user->password));
         $this->assertSame($user->id, $employee->fresh()->user_id);
+        $this->assertSame($employee->full_name, $user->name);
         // Role assignment is in the audit log; the password hash never is.
         $this->assertTrue(Audit::query()->where('auditable_id', $user->id)->where('event', 'sync')->exists());
         $this->assertFalse(Audit::query()->where('auditable_id', $user->id)->get()->contains(fn (Audit $a) => array_key_exists('password', $a->new_values ?? [])
@@ -96,6 +98,41 @@ class UserAccountsTest extends TestCase
         $this->assertDatabaseHas('audits', ['user_id' => $user->id, 'event' => 'signed_in']);
     }
 
+    public function test_user_table_uses_the_current_employee_name_and_keeps_unlinked_accounts_visible(): void
+    {
+        $linked = $this->account('teacher', ['name' => 'Old account name']);
+        $employee = Employee::factory()->create([
+            'user_id' => $linked->id,
+            'first_name' => 'Mariana',
+            'last_name' => 'Valencia',
+        ]);
+        $this->actingAs($this->admin);
+
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'username' => 'standalone', 'password' => 'secret-pass-1',
+                'password_confirmation' => 'secret-pass-1', 'roles' => ['teacher'],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $unlinked = User::query()->where('username', 'standalone')->sole();
+        $this->assertSame('standalone', $unlinked->name);
+
+        $list = Livewire::test(ListUsers::class)
+            ->assertTableColumnStateSet('name', $employee->full_name, $linked)
+            ->assertTableColumnStateSet('name', 'standalone', $unlinked)
+            ->sortTable('name')
+            ->assertCanSeeTableRecords([$unlinked, $linked], inOrder: true)
+            ->searchTable('Mariana Valencia')
+            ->assertCanSeeTableRecords([$linked])
+            ->assertCanNotSeeTableRecords([$unlinked]);
+
+        $employee->update(['last_name' => 'Navarro']);
+        $list->searchTable('Navarro')->assertCanSeeTableRecords([$linked])
+            ->assertTableColumnStateSet('name', $employee->full_name, $linked);
+    }
+
     public function test_form_validates_username_password_and_roles(): void
     {
         $this->actingAs($this->admin);
@@ -103,7 +140,7 @@ class UserAccountsTest extends TestCase
 
         Livewire::test(CreateUser::class)
             ->fillForm([
-                'username' => 'taken', 'name' => 'X',
+                'username' => 'taken',
                 'password' => 'short', 'password_confirmation' => 'different',
                 'roles' => [],
             ])
@@ -112,7 +149,7 @@ class UserAccountsTest extends TestCase
 
         // Neither a role nor a page: the account could never sign in.
         Livewire::test(CreateUser::class)
-            ->fillForm(['username' => 'nobody', 'name' => 'X', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'roles' => []])
+            ->fillForm(['username' => 'nobody', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'roles' => []])
             ->call('create')
             ->assertHasFormErrors(['roles']);
     }

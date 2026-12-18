@@ -31,6 +31,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -94,14 +95,14 @@ class UserResource extends Resource
                         ->maxLength(50)
                         ->unique(ignoreRecord: true)
                         ->helperText('Used to sign in. Letters, numbers, dashes and underscores.'),
-                    TextInput::make('name')->label('Full name')->required()->maxLength(255),
+                    TextInput::make('name')->label('Full name')->required()->maxLength(255)->hiddenOn('create'),
                     TextInput::make('email')->email()->maxLength(255)->unique(ignoreRecord: true)->placeholder('Optional'),
                     Select::make('employee_id')
                         ->label('HR employee record')
                         ->placeholder('None')
                         ->searchable()
                         ->options(fn (?User $record) => self::employeeOptions($record))
-                        ->helperText('Links the account to the employee (filing own leave, class instructor).'),
+                        ->helperText('Uses the employee’s HR name and links their leave and class assignments.'),
                     Toggle::make('is_active')
                         ->label('Active (can sign in)')
                         ->default(true)
@@ -197,7 +198,26 @@ class UserResource extends Resource
             ->defaultSort('username')
             ->columns([
                 TextColumn::make('username')->searchable()->sortable()->weight('bold'),
-                TextColumn::make('name')->label('Full name')->searchable()->sortable(),
+                TextColumn::make('name')
+                    ->label('Full name')
+                    ->state(fn (User $record): string => $record->employee?->full_name ?? $record->name)
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $name = "%{$search}%";
+
+                        return $query->whereHas('employee', fn (Builder $employees): Builder => $employees
+                            ->whereLike('first_name', $name)
+                            ->orWhereLike('last_name', $name)
+                            ->orWhereLike('middle_name', $name))
+                            ->orWhere(fn (Builder $users): Builder => $users->whereDoesntHave('employee')->whereLike('name', $name));
+                    })
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $employee = Employee::query()->whereColumn('employees.user_id', 'users.id')->limit(1);
+                        $lastName = (clone $employee)->select('last_name')->toBase();
+                        $direction = $direction === 'desc' ? 'desc' : 'asc';
+
+                        return $query->orderByRaw("LOWER(COALESCE(({$lastName->toSql()}), users.name)) {$direction}", $lastName->getBindings())
+                            ->orderBy($employee->select('first_name'), $direction);
+                    }),
                 TextColumn::make('email')->searchable()->placeholder('-')->toggleable(),
                 TextColumn::make('roles.name')
                     ->label('Roles')

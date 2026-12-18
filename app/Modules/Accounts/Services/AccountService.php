@@ -49,7 +49,7 @@ class AccountService
     }
 
     /**
-     * @param  array{username: string, name: string, email?: ?string, password: string, is_active?: bool}  $data
+     * @param  array{username: string, name?: string, email?: ?string, password: string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
      */
     public function create(User $actor, array $data, array $roles, ?int $employeeId = null, array $pages = []): User
@@ -60,7 +60,9 @@ class AccountService
         return DB::transaction(function () use ($data, $roles, $employeeId, $pages) {
             $user = User::query()->create([
                 'username' => trim($data['username']),
-                'name' => $data['name'],
+                'name' => $employeeId === null
+                    ? ($data['name'] ?? trim($data['username']))
+                    : Employee::query()->lockForUpdate()->findOrFail($employeeId)->full_name,
                 'email' => ($data['email'] ?? null) ?: null,
                 'password' => $data['password'],
                 'is_active' => $data['is_active'] ?? true,
@@ -285,7 +287,7 @@ class AccountService
         }
 
         if ($employeeId) {
-            $employee = Employee::query()->findOrFail($employeeId);
+            $employee = Employee::query()->lockForUpdate()->findOrFail($employeeId);
             if ($employee->user_id && $employee->user_id !== $user->id) {
                 throw ValidationException::withMessages(['employee_id' => "{$employee->full_name} already has a login account."]);
             }
