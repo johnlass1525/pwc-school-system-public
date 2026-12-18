@@ -9,10 +9,12 @@ use App\Modules\Accounting\Services\AssessmentService;
 use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Filament\Pages\Concerns\PicksStudentEnrollment;
+use App\Support\Filament\SidebarSection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
+use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -45,18 +47,41 @@ class Assessment extends Page
 
     protected static ?string $slug = 'assessment';
 
+    /** Its User Accounts page under Fees & Assessment. */
+    public const PAGE = 'fees.assessment';
+
+    /** Its User Accounts page under Enrollment > Advising & Scheduling (user request 2026-12-18). */
+    public const ADVISING_PAGE = 'fees.advising_assessment';
+
     public static function canAccess(): bool
     {
         return PageAccess::allows(static::class) && (bool) auth()->user()?->can('fees.view');
     }
 
-    /** Also listed under Fees & Assessment > Payment as Re-print Student Assessment (Print assessment is on this page). */
+    /**
+     * Also listed under Fees & Assessment > Payment as Re-print Student Assessment (Print assessment is on this page).
+     * The Fees & Assessment items follow its own page; Enrollment > Advising & Scheduling links it with another page
+     * (ADVISING_PAGE, EnrollmentResource).
+     */
     public static function getNavigationItems(): array
     {
+        $visible = fn (): bool => PageAccess::allowsPage(self::PAGE) && (bool) auth()->user()?->can('fees.view');
+        $advisingVisible = fn (): bool => PageAccess::allowsPage(self::ADVISING_PAGE) && (bool) auth()->user()?->can('fees.view');
+
         return [
-            ...parent::getNavigationItems(),
-            PaymentMenu::parent(),
-            PaymentMenu::link('Re-print Student Assessment', 'reprint_assessment', static::getUrl(), fn (): bool => false),
+            ...array_map(fn ($item) => $item->visible($visible), parent::getNavigationItems()),
+            // Enrollment > Advising & Scheduling, right after Advise a student and Search Subject.
+            // Listed only for those who have it, so no empty dropdown shows (the sidebar keeps hidden dropdowns).
+            ...($advisingVisible() ? [
+                SidebarSection::forPage('Advising & Scheduling', 'Enrollment'),
+                NavigationItem::make('Assessment')->group('Enrollment')->parentItem('Advising & Scheduling')->sort(3)
+                    ->url(fn (): string => static::getUrl())
+                    ->activeWhen(fn (): bool => false), // the page itself is shown as Fees & Assessment > Assessment
+            ] : []),
+            ...($visible() ? [
+                PaymentMenu::parent(),
+                PaymentMenu::link('Re-print Student Assessment', 'reprint_assessment', static::getUrl(), fn (): bool => false),
+            ] : []),
         ];
     }
 
@@ -202,5 +227,10 @@ class Assessment extends Page
             ->title('Assessment saved')
             ->body(sprintf('%s: ₱%s', $enrollment->term->name, number_format((float) $saved->net, 2)))
             ->send();
+
+        // Then the student's payment, for whoever takes payments (user request 2026-12-18).
+        if (Payment::canAccess()) {
+            $this->redirect(Payment::getUrl(['student' => $enrollment->student_id, 'term' => $enrollment->term_id]));
+        }
     }
 }

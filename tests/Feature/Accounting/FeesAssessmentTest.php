@@ -182,8 +182,16 @@ class FeesAssessmentTest extends RegistrarTestCase
             ->assertSee('4,390.00')
             ->call('assess')
             ->assertHasNoFormErrors()
-            ->assertNotified('Assessment saved');
+            ->assertNotified('Assessment saved')
+            // Saving opens the student's Payment (user request 2026-12-18).
+            ->assertRedirect(PaymentPage::getUrl(['student' => $this->enrollment->student_id, 'term' => $this->enrollment->term_id]));
         $this->assertSame('4390.00', Assessment::query()->sole()->net);
+
+        // Staff who can't take payments stay on the Assessment page.
+        $this->actingAs($this->userWithRole('registrar'));
+        Livewire::withQueryParams(['enrollment' => $this->enrollment->id])->test(AssessmentPage::class)
+            ->call('assess')->assertHasNoFormErrors()->assertNotified('Assessment saved')->assertNoRedirect();
+        $this->actingAs($this->userWithRole('accountant'));
 
         Livewire::withQueryParams(['student' => $this->enrollment->student_id])->test(PaymentPage::class)
             ->assertSee('Total balance')

@@ -284,6 +284,8 @@ final class PageAccess
         'registrar.room_reservations' => ['Reserve Room (for Activity)', 'Enrollment - Rooms Monitoring', RoomReservationResource::class, ['registrar.view']],
 
         'registrar.search_subject' => ['Search Subject', 'Enrollment - Advising & Scheduling', SearchSubject::class, ['registrar.view']],
+        // The Assessment page linked after Advise a student (the same page as fees.assessment; user request 2026-12-18).
+        Assessment::ADVISING_PAGE => ['Assessment', 'Enrollment - Advising & Scheduling', Assessment::class, ['fees.view', 'fees.assess']],
 
         'registrar.change_schedule' => ['Change Schedule', 'Enrollment - Change of Subjects', ChangeSchedule::class, ['registrar.view', 'registrar.enroll']],
         'registrar.move_students' => ['Move Students', 'Enrollment - Change of Subjects', MoveStudents::class, ['registrar.view', 'registrar.enroll']],

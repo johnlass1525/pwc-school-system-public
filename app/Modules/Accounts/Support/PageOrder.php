@@ -21,7 +21,7 @@ final class PageOrder
         'registrar.subject_offering_per_department', 'registrar.classes_without_room', 'registrar.faculty_subjects',
         'registrar.faculty_loading', 'registrar.faculty_substitution', 'registrar.plotted_load',
         'registrar.teaching_load', 'registrar.faculty_load_summary', 'registrar.faculty_reports',
-        'registrar.enrollments', 'registrar.search_subject', 'registrar.drop_subjects', 'registrar.add_subjects',
+        'registrar.enrollments', 'registrar.search_subject', 'fees.advising_assessment', 'registrar.drop_subjects', 'registrar.add_subjects',
         'registrar.change_schedule', 'registrar.move_students', 'registrar.reassign_units', 'registrar.print_load',
         'registrar.enrollees', 'registrar.enrollment_comparison', 'registrar.subject_statistics',
         'registrar.subjects_schedule', 'registrar.room_statistics', 'registrar.students_not_enrolled',

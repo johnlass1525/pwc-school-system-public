@@ -2,7 +2,6 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Enrollments;
 
-use App\Modules\Accounting\Filament\Pages\Assessment as AssessmentPage;
 use App\Modules\Accounting\Services\EnrollmentClearanceService;
 use App\Modules\Accounts\Support\ChecksPageAccess;
 use App\Modules\Registrar\Enums\Department;
@@ -35,7 +34,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Forms\Components\ViewField;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Components\Text;
@@ -54,9 +52,7 @@ use UnitEnum;
 class EnrollmentResource extends Resource
 {
     use ChecksPageAccess;
-    use InSidebarSection {
-        getNavigationItems as sectionNavigationItems;
-    }
+    use InSidebarSection;
 
     protected static ?string $model = Enrollment::class;
 
@@ -69,21 +65,6 @@ class EnrollmentResource extends Resource
 
     /** The enrollments list, named as on the old system's menu. */
     protected static ?string $navigationLabel = 'Advise a student';
-
-    /** Advise a student, and the Assessment page (optional fees, print form) right after advising. */
-    public static function getNavigationItems(): array
-    {
-        return [
-            ...static::sectionNavigationItems(),
-            NavigationItem::make('Assessment (Optional fees / Print Form)')
-                ->group(static::getNavigationGroup())
-                ->parentItem(static::getNavigationParentItem())
-                ->sort(3)
-                ->url(fn (): string => AssessmentPage::getUrl())
-                ->visible(fn (): bool => AssessmentPage::canAccess())
-                ->activeWhen(fn (): bool => false), // the Assessment page is in Fees & Assessment
-        ];
-    }
 
     /** @return Collection<int, string> term id => "2026-2027 1st Semester", newest first */
     public static function termOptions(): Collection
