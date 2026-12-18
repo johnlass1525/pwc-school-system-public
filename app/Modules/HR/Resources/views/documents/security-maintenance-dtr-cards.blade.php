@@ -1,18 +1,7 @@
 @php
     $theme = app(\App\Support\SchoolTheme::class);
     $heading = $designation === \App\Modules\HR\Enums\SecurityMaintenanceType::Guard ? 'Guard DTR' : 'Maintenance DTR';
-    $rowsPerCard = $cardsPerPage === 2 ? 14 : 28;
-    $pages = $cards->flatMap(function (array $card) use ($rowsPerCard): array {
-        $parts = array_chunk($card['sessions'], $rowsPerCard) ?: [[]];
-
-        return array_map(fn (array $sessions, int $part): array => [
-            'person' => $card['person'],
-            'sessions' => $sessions,
-            'totalMinutes' => $card['totalMinutes'],
-            'part' => $part + 1,
-            'parts' => count($parts),
-        ], $parts, array_keys($parts));
-    })->chunk($cardsPerPage);
+    $pages = $cards->chunk($cardsPerPage);
 @endphp
 <!doctype html>
 <html lang="en">
@@ -84,9 +73,6 @@
                     <p><strong>Designation</strong> {{ strtoupper($designation->getLabel()) }}</p>
                     <p><strong>Cut-off</strong> {{ $from->format('M d, Y') }} – {{ $through->format('M d, Y') }}</p>
                 </div>
-                @if ($card['parts'] > 1)
-                    <p>Card {{ $card['part'] }} of {{ $card['parts'] }}</p>
-                @endif
                 @if ($holidays->isNotEmpty())
                     <p><strong>Holidays</strong>
                         @foreach ($holidays as $holiday)
@@ -113,20 +99,18 @@
                     @endforelse
                     </tbody>
                 </table>
-                @if ($card['part'] === $card['parts'])
-                    <p class="total"><strong>Total Hours</strong> {{ number_format($card['totalMinutes'] / 60, 2) }} hrs</p>
-                    <footer>
-                        @foreach (config('hr.security_dtr_verifiers', []) as $verifier)
-                            <div>
-                                <strong>{{ $verifier }}</strong><br>
-                                Checked/Verified By
-                                <span class="signature-line"></span>
-                                Date Signed
-                            </div>
-                        @endforeach
-                        <div><strong>{{ $approvedBy ?: '_______________' }}</strong><br>Approved by</div>
-                    </footer>
-                @endif
+                <p class="total"><strong>Total Hours</strong> {{ number_format($card['totalMinutes'] / 60, 2) }} hrs</p>
+                <footer>
+                    @foreach (config('hr.security_dtr_verifiers', []) as $verifier)
+                        <div>
+                            <strong>{{ $verifier }}</strong><br>
+                            Checked/Verified By
+                            <span class="signature-line"></span>
+                            Date Signed
+                        </div>
+                    @endforeach
+                    <div><strong>{{ $approvedBy ?: '_______________' }}</strong><br>Approved by</div>
+                </footer>
             </article>
         @endforeach
     </div>

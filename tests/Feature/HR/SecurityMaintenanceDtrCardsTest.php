@@ -76,6 +76,32 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
         }
     }
 
+    public function test_each_print_layout_keeps_a_persons_attendance_on_one_dtr_card(): void
+    {
+        $guard = $this->person(SecurityMaintenanceType::Guard, 1);
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $additionalPunches = [];
+        foreach (range(0, 29) as $shift) {
+            $date = sprintf('2026-12-%02d', intdiv($shift, 3) + 1);
+            $startHour = ($shift % 3) * 2;
+            $additionalPunches[] = ['legacy_id' => 1000 + $shift * 2, 'security_maintenance_id' => $guard->id, 'punched_at' => sprintf('%s %02d:00:00', $date, $startHour), 'direction' => 'in'];
+            $additionalPunches[] = ['legacy_id' => 1001 + $shift * 2, 'security_maintenance_id' => $guard->id, 'punched_at' => sprintf('%s %02d:00:00', $date, $startHour + 1), 'direction' => 'out'];
+        }
+        DB::table(SecurityMaintenanceImportService::PUNCH_TABLE)->insert($additionalPunches);
+
+        foreach ([2, 4] as $cardsPerPage) {
+            $response = $this->get(route('documents.security-maintenance-dtr', [
+                'report' => 'guard-dtr', 'personnel_id' => $guard->id, 'month' => '2026-12', 'cutoff' => 1,
+                'cards_per_page' => $cardsPerPage, 'auto_print' => 1,
+            ]))->assertOk();
+            $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+
+            $this->assertSame(1, $document->querySelectorAll('.dtr-card')->length);
+            $this->assertSame(31, $document->querySelectorAll('.dtr-card tbody tr')->length);
+            $this->assertSame('Total Hours 38.25 hrs', $document->querySelector('.dtr-card .total')->textContent);
+        }
+    }
+
     private function person(SecurityMaintenanceType $designation, int $index): SecurityMaintenancePerson
     {
         $person = SecurityMaintenancePerson::query()->create([
