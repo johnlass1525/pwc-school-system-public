@@ -7,6 +7,7 @@ use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
 use App\Modules\HR\Models\SecurityMaintenancePerson;
 use App\Modules\HR\Services\SecurityMaintenanceImportService;
 use Dom\HTMLDocument;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -28,15 +29,17 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
             $generator = Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
                 ->assertSet('designation', $designation)->assertFormFieldIsHidden('designation', 'content')
                 ->assertFormFieldIsHidden('orientation', 'content')
-                ->set('month', '2026-12')->set('cutoff', 1)->set('cardsPerPage', 2);
-            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'cards_per_page' => 2]);
+                ->set('month', '2026-12')->set('cutoff', 1)->set('cardsPerPage', 2)
+                ->assertDontSeeHtml('<iframe')
+                ->callAction(TestAction::make('generate')->schemaComponent('dtrReportActions', schema: 'content'))
+                ->assertHasNoActionErrors()->assertNoRedirect();
+            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'cards_per_page' => 2], absolute: false);
             $document = HTMLDocument::createFromString($generator->html(), LIBXML_NOERROR);
-            $link = $document->querySelector('a[href="'.$previewUrl.'"]');
+            $frame = $document->querySelector('iframe[title="DTR print preview"]');
 
-            $this->assertNotNull($link);
-            $this->assertSame('_blank', $link->getAttribute('target'));
-            $this->assertStringContainsString("window.open(this.href, '_blank', 'popup,width=960,height=700')", $link->getAttribute('onclick'));
-            $this->assertStringContainsString('event.preventDefault()', $link->getAttribute('onclick'));
+            $this->assertNotNull($frame);
+            $this->assertSame($previewUrl, $frame->getAttribute('src'));
+            $this->get($previewUrl)->assertOk()->assertSee('Print 2 Cards / Page');
         }
 
         $this->get(route('documents.security-maintenance-dtr', ['report' => 'maintenance-dtr', ...$cutoff]))

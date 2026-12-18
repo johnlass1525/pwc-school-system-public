@@ -11,9 +11,12 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 
 use function Filament\Support\original_request;
@@ -53,6 +56,9 @@ class SecurityMaintenanceDtr extends Page
     public string $orientation = 'portrait';
 
     public int|string $cardsPerPage = 4;
+
+    #[Locked]
+    public ?string $dtrPreviewUrl = null;
 
     public static function canAccess(): bool
     {
@@ -133,32 +139,50 @@ class SecurityMaintenanceDtr extends Page
                     ->required()->live()->visible(! $isCard),
                 Select::make('cardsPerPage')->label('Cards per page')->options([4 => '4 cards', 2 => '2 cards'])
                     ->required()->live()->visible($isCard),
-            ])->footerActions([
-                Action::make('generate')->label(self::cardDesignation($this->report) !== null ? 'Generate DTR' : 'View report')
-                    ->url(fn (): string => route('documents.security-maintenance-dtr', array_filter([
-                        'designation' => self::cardDesignation($this->report)?->value ?? $this->designation,
-                        'personnel_id' => $this->personnelId,
-                        'month' => $this->usesDates() ? null : $this->month,
-                        'cutoff' => $this->usesDates() ? null : $this->cutoff,
-                        'approved_by' => $this->approvedBy,
-                        'report' => $this->report,
-                        'from' => $this->usesDates() ? $this->from : null,
-                        'through' => $this->report === 'range' ? $this->through : null,
-                        'orientation' => $isCard ? null : $this->orientation,
-                        'cards_per_page' => $isCard ? $this->cardsPerPage : null,
-                    ])))->openUrlInNewTab()
-                    ->extraAttributes(self::cardDesignation($this->report) === null ? [] : [
-                        'onclick' => <<<'JS'
-                            const printWindow = window.open(this.href, '_blank', 'popup,width=960,height=700');
-                            if (printWindow) {
-                                event.preventDefault();
-                                printWindow.opener = null;
-                                printWindow.focus();
-                            }
-                            JS,
-                    ]),
+                Actions::make([
+                    $isCard
+                        ? Action::make('generate')->label('Generate DTR')->action(fn () => $this->generateDtr())
+                        : Action::make('generate')->label('View report')
+                            ->url(fn (): string => route('documents.security-maintenance-dtr', array_filter([
+                                'designation' => $this->designation,
+                                'personnel_id' => $this->personnelId,
+                                'month' => $this->usesDates() ? null : $this->month,
+                                'cutoff' => $this->usesDates() ? null : $this->cutoff,
+                                'approved_by' => $this->approvedBy,
+                                'report' => $this->report,
+                                'from' => $this->usesDates() ? $this->from : null,
+                                'through' => $this->report === 'range' ? $this->through : null,
+                                'orientation' => $this->orientation,
+                            ])))->openUrlInNewTab(),
+                ])->key('dtrReportActions')->columnSpanFull(),
             ]),
+            View::make('hr::documents.security-maintenance-dtr-preview')
+                ->viewData(fn (): array => ['previewUrl' => $this->dtrPreviewUrl])
+                ->visible(fn (): bool => $this->dtrPreviewUrl !== null),
         ]);
+    }
+
+    public function generateDtr(): void
+    {
+        $designation = self::cardDesignation($this->report);
+        abort_unless($designation !== null && self::canAccess(), 403);
+        $filters = $this->validate([
+            'personnelId' => ['nullable', 'integer', 'min:1'],
+            'month' => ['required', 'date_format:Y-m'],
+            'cutoff' => ['required', 'integer', Rule::in([1, 2])],
+            'approvedBy' => ['nullable', 'string', 'max:160'],
+            'cardsPerPage' => ['required', 'integer', Rule::in([2, 4])],
+        ]);
+
+        $this->dtrPreviewUrl = route('documents.security-maintenance-dtr', [
+            'designation' => $designation->value,
+            'personnel_id' => $filters['personnelId'],
+            'month' => $filters['month'],
+            'cutoff' => $filters['cutoff'],
+            'approved_by' => $filters['approvedBy'],
+            'report' => $this->report,
+            'cards_per_page' => $filters['cardsPerPage'],
+        ], absolute: false);
     }
 
     public static function cardDesignation(string $report): ?SecurityMaintenanceType
