@@ -3,6 +3,7 @@
 namespace App\Modules\Procurement\Filament\Pages;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Payroll\Models\WarehouseRequest;
 use App\Modules\Payroll\Models\WarehouseRequestLine;
 use App\Modules\Procurement\Enums\PurchaseApprovalStage;
@@ -32,11 +33,20 @@ class PurchaseApprovals extends Page implements HasTable
 
     protected static ?string $slug = 'procurement/purchase-approvals';
 
+    /** Page key on User accounts; the page also needs an approval permission (accounting or procurement). */
+    public const PERMISSION = 'procurement.purchase_approvals';
+
     public static function canAccess(): bool
     {
         $actor = auth()->user();
 
-        return $actor instanceof User && $actor->is_active !== false && app(PurchaseApprovalService::class)->hasApprovalAccess($actor);
+        if (! $actor instanceof User || $actor->is_active === false) {
+            return false;
+        }
+        $approvals = app(PurchaseApprovalService::class);
+
+        // Unit heads always see their team's requests; accounting / procurement approvers need the page ticked too.
+        return $approvals->isUnitHead($actor) || ($approvals->approvesByPermission($actor) && PageAccess::allowsPage(self::PERMISSION, $actor));
     }
 
     public function hydrate(): void

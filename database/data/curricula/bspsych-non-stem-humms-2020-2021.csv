@@ -1,0 +1,55 @@
+year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
+1,first_semester,GECC 001,Understanding the Self,54.0,0.0,3.0,0.0,
+1,first_semester,GECC 002,Purposive Communication,54.0,0.0,3.0,0.0,
+1,first_semester,PWC 001,Peace Education and Spirituality,54.0,0.0,3.0,0.0,
+1,first_semester,GEPE 001,Movement Enhancement,36.0,0.0,2.0,0.0,
+1,first_semester,NSTP 001,National Service Training Program 1,54.0,0.0,3.0,0.0,
+1,first_semester,PEPC 001,Introduction to Psychology,54.0,0.0,3.0,0.0,
+1,first_semester,PEPC 002,Psychological Statistics,54.0,36.0,3.0,2.0,PEPC 001
+1,second_semester,GECC 003,Readings in Philippine History,54.0,0.0,3.0,0.0,
+1,second_semester,GECC 004,Mathematics in the Modern World,54.0,0.0,3.0,0.0,
+1,second_semester,GECC 005,Ethics,54.0,0.0,3.0,0.0,
+1,second_semester,GEPE 002,Fitness Exercises,36.0,0.0,2.0,0.0,GEPE 001
+1,second_semester,NSTP 002,National Service Training Program 2,54.0,0.0,3.0,0.0,
+1,second_semester,PEPC 003,Developmental Psychology,54.0,0.0,3.0,0.0,"PEPC 001,PEPC 002"
+1,second_semester,PEEC 001,Research Writing in Psychology,54.0,0.0,3.0,0.0,"PEPC 002,PEPC 001"
+1,second_semester,PNSC 001,BioChemistry,54.0,18.0,3.0,1.0,
+1,summer,ESPE 002,General Chemistry,36.0,18.0,2.0,1.0,
+1,summer,ESPE 001A,General Biology,36.0,18.0,2.0,1.0,
+2,first_semester,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
+2,first_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
+2,first_semester,GECC 007,The Contemporary World,54.0,0.0,3.0,0.0,
+2,first_semester,GEPE 003,Dance Theatre,36.0,0.0,2.0,0.0,"GEPE 002,GEPE 001"
+2,first_semester,PNSC 002,Zoology,54.0,18.0,3.0,1.0,PNSC 001
+2,first_semester,PEPC 004,Theories of Personality,54.0,0.0,3.0,0.0,"PEPC 001,PEPC 002"
+2,first_semester,PEPC 005,Experimental Psychology,54.0,36.0,3.0,2.0,"PEEC 001,PEPC 002"
+2,second_semester,GECC 009,Life and Works of Rizal,54.0,0.0,3.0,0.0,
+2,second_semester,GEEL 001A,GE Elective 1,54.0,0.0,3.0,0.0,
+2,second_semester,GEPE 004,Sports Nutrition,36.0,0.0,2.0,0.0,"GEPE 001,GEPE 002"
+2,second_semester,PNSC 003,Human Anatomy,54.0,18.0,3.0,1.0,PNSC 001
+2,second_semester,PEPC 006,Cognitive Psychology,54.0,0.0,3.0,0.0,"PEPC 005,PEPC 002,PEPC 001"
+2,second_semester,PEPC 007,Filipino Psychology/ Sikolohiyang Pilipino,54.0,0.0,3.0,0.0,"PEPC 001,PEPC 004"
+2,summer,ESPE 003,Discipline and Ideas in Applied Social Science,54.0,0.0,3.0,0.0,
+2,summer,ESPE 004,Trends Network and Critical Thinking in 21st Century,54.0,0.0,3.0,0.0,
+3,first_semester,GECC 008,"Science, Technology and Society",54.0,0.0,3.0,0.0,
+3,first_semester,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
+3,first_semester,PEPC 008,Abnormal Psychology,54.0,0.0,3.0,0.0,"PEPC 006,PEPC 004"
+3,first_semester,PEPC 009,Biological/Physiological Psychology,54.0,0.0,3.0,0.0,"PNSC 003,PEPC 006"
+3,first_semester,PEPC 010,Social Psychology,54.0,0.0,3.0,0.0,"PEPC 007,PEEC 001,PEPC 005"
+3,first_semester,PEPC 011,Field Methods of Psychology,54.0,36.0,3.0,2.0,"PEPC 005,PEEC 001"
+3,first_semester,PNSC 004,Botany,54.0,18.0,3.0,1.0,PNSC 002
+3,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
+3,second_semester,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
+3,second_semester,PNSC 005,Organic Chemistry,54.0,18.0,3.0,1.0,PNSC 001
+3,second_semester,PEPC 012,Psychological Assessment,54.0,36.0,3.0,2.0,"PEPC 004,PEPC 008"
+3,second_semester,PEPC 013,Industrial/Organizational Psychology,54.0,0.0,3.0,0.0,"PEPC 008,PEPC 004"
+3,second_semester,PEPC 014,Research in Psychology I,54.0,0.0,3.0,0.0,"PEPC 011,PEPC 005"
+3,second_semester,PEEC 002,Community Health Psychology,54.0,0.0,3.0,0.0,"PEPC 001,PEPC 003"
+4,first_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
+4,first_semester,PEPC 015,Research in Psychology II,54.0,0.0,3.0,0.0,PEPC 014
+4,first_semester,PEEC 003,Human Resource Employees Staffing & Development,54.0,0.0,3.0,0.0,"PEPC 004,PEPC 010"
+4,first_semester,PEEC 004,Group Dynamics,54.0,0.0,3.0,0.0,"PEPC 010,PEPC 004,PEPC 013"
+4,first_semester,PEEC 005,Introduction to Counseling,54.0,0.0,3.0,0.0,"PEPC 004,PEPC 008,PEPC 012"
+4,first_semester,PEEC 006,Educational Psychology,54.0,0.0,3.0,0.0,"PEPC 012,PEPC 008,PEPC 004,PEPC 006"
+4,second_semester,PEEC 008,Internship in Psychology (Clinical Psych and Educational Psych),54.0,0.0,3.0,0.0,
+4,second_semester,PEEC 009,Psych Competency Skills (Clinical Psych and Educational Psych),54.0,0.0,3.0,0.0,"PEPC 008,PEPC 003"

@@ -27,6 +27,7 @@ use App\Modules\Students\Filament\Pages\Admission\TemporaryStudents;
 use App\Modules\Students\Filament\Pages\Admission\UploadPicture;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentRecruitment;
+use App\Modules\Students\Services\StudentService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -161,8 +162,9 @@ class AdmissionMenuTest extends RegistrarTestCase
         $this->assertSame('Ms. Reyes', StudentRecruitment::query()->where('student_id', $old->id)->value('recruited_by'));
         Livewire::test(RecruitmentListing::class)->assertSee('Ms. Reyes')->assertSee('Referral');
 
-        // Registered but never enrolled: a temporary student; once enrolled, not any more.
-        Livewire::test(TemporaryStudents::class)->assertCanSeeTableRecords([$old]);
+        // Registered on Registration: a temporary student until enrolled. Old students keep their old ID (not temporary).
+        $registered = app(StudentService::class)->register(['last_name' => 'Cruz', 'first_name' => 'Lia', 'birthdate' => '2010-03-04', 'sex' => 'female']);
+        Livewire::test(TemporaryStudents::class)->assertCanSeeTableRecords([$registered])->assertCanNotSeeTableRecords([$old]);
         $enrolled = Student::factory()->create();
         app(EnrollmentService::class)->enroll($enrolled, $this->fullYear, $this->level('G7'));
         Livewire::test(TemporaryStudents::class)->assertCanNotSeeTableRecords([$enrolled]);

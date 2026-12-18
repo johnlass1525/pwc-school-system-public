@@ -29,7 +29,7 @@ class ListPayrollRuns extends ListRecords
                 ->label('New payroll')
                 ->icon(Heroicon::OutlinedPlus)
                 ->visible(fn () => PayrollRunResource::canManage())
-                ->modalDescription('Computes every employee with a contract in the period from their rate, the DTR (late, undertime, AWOL), approved leave, overtime and pay items. It stays a draft until posted.')
+                ->modalDescription('Computes every employee with a contract in the period from their rate, the DTR (late, undertime, AWOL), approved leave, overtime and pay items. Consultants are paid in the consultant payroll. It stays a draft until posted.')
                 ->schema([
                     Grid::make(3)->schema([
                         Select::make('month')->required()->default(now()->month)
@@ -52,6 +52,34 @@ class ListPayrollRuns extends ListRecords
                         $action->halt();
                     }
                     Notification::make()->success()->title('Payroll computed')->body($run->lines()->count().' employees.')->send();
+                    $this->redirect(PayrollRunResource::getUrl('view', ['record' => $run]));
+                }),
+            Action::make('consultant_payroll')
+                ->label('Consultant payroll')
+                ->icon(Heroicon::OutlinedBriefcase)
+                ->color('gray')
+                ->visible(fn () => PayrollRunResource::canManage())
+                ->modalDescription('Pays everyone whose contract in the period has the status Consultant: half their monthly salary each cut-off (prorated for days under contract), with no DTR deductions and no SSS, PhilHealth, Pag-IBIG or PERAA. Withholding tax uses the tax table; their Pay Items (loans, allowances) and approved overtime apply. It stays a draft until posted.')
+                ->schema([
+                    Grid::make(3)->schema([
+                        Select::make('month')->required()->default(now()->month)
+                            ->options(collect(range(1, 12))->mapWithKeys(fn (int $m) => [$m => now()->startOfYear()->month($m)->format('F')])->all()),
+                        TextInput::make('year')->required()->numeric()->minValue(2000)->maxValue(2100)->default(now()->year),
+                        Select::make('cutoff')->label('Cut-off')->required()->default(now()->day > (int) config('payroll.first_cutoff_end', 15) ? 2 : 1)
+                            ->options([1 => '1st (1st-15th)', 2 => '2nd (16th-end)']),
+                    ]),
+                    Toggle::make('overtime_pay')->label('Pay overtime')->default(true)
+                        ->helperText('Pays the approved overtime in Payroll > Overtime, for consultants with overtime pay on in HR.'),
+                ])
+                ->action(function (array $data, Action $action) {
+                    try {
+                        $run = app(PayrollService::class)->generate((int) $data['year'], (int) $data['month'], (int) $data['cutoff'], auth()->user(),
+                            false, (bool) ($data['overtime_pay'] ?? true), 'consultants');
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title('Not created')->body(collect($e->errors())->flatten()->first())->send();
+                        $action->halt();
+                    }
+                    Notification::make()->success()->title('Consultant payroll computed')->body($run->lines()->count().' consultants.')->send();
                     $this->redirect(PayrollRunResource::getUrl('view', ['record' => $run]));
                 }),
             Action::make('thirteenth_month')

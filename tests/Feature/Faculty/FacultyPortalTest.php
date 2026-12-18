@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Faculty;
 
+use App\Filament\Auth\Login;
 use App\Models\User;
 use App\Modules\Faculty\Enums\FacultyPage;
-use App\Modules\Faculty\Filament\Auth\FacultyLogin;
 use App\Modules\Faculty\Filament\Pages\FacultyWorkspace;
 use App\Modules\Faculty\Models\FacultyRecord;
 use App\Modules\Faculty\Services\FacultyGradeSheet;
@@ -28,6 +28,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\Feature\Registrar\RegistrarTestCase;
 
 class FacultyPortalTest extends RegistrarTestCase
@@ -38,13 +39,15 @@ class FacultyPortalTest extends RegistrarTestCase
         $workspace = FacultyWorkspace::getUrl(panel: 'faculty');
         $teacher = $this->userWithRole('teacher');
         $this->get($workspace)->assertRedirect($login);
-        $this->get($login)->assertOk()->assertSee('Faculty Portal');
+        // No Faculty sign-in form of its own: the one sign-in page, which sends faculty to the Faculty Portal.
+        $this->get($login)->assertRedirect(route('filament.admin.auth.login'));
 
-        Filament::setCurrentPanel('faculty');
-        Livewire::test(FacultyLogin::class)->fillForm(['username' => $teacher->username, 'password' => 'password'])
-            ->call('authenticate')->assertHasNoFormErrors()->assertRedirect(route('filament.faculty.home'));
+        Filament::setCurrentPanel('admin');
+        Livewire::test(Login::class)->fillForm(['username' => $teacher->username, 'password' => 'password'])
+            ->call('authenticate')->assertHasNoFormErrors()->assertRedirect(Filament::getPanel('faculty')->getUrl());
+        $this->assertAuthenticatedAs($teacher, 'web');
+        $this->get($login)->assertRedirect();
         $this->assertAuthenticatedAs($teacher, 'faculty');
-        $this->assertGuest('web');
         $this->get(route('filament.faculty.home'))->assertRedirect($workspace);
 
         $this->get($workspace)->assertOk()->assertSee([
@@ -83,12 +86,35 @@ class FacultyPortalTest extends RegistrarTestCase
         $this->get($adminLogin)->assertOk()->assertSee('Welcome back');
         $this->assertGuest('web');
 
-        // A registrar (no teacher role) still gets the Faculty sign-in form.
+        // A registrar (no teacher role) is not signed in on Faculty: sent to the one sign-in page.
         auth()->guard('faculty')->logout();
         $registrar = $this->userWithRole('registrar');
         $this->actingAs($registrar, 'web');
-        $this->get($facultyLogin)->assertOk()->assertSee('Faculty Portal');
+        $this->get($facultyLogin)->assertRedirect($adminLogin);
         $this->assertGuest('faculty');
+    }
+
+    public function test_teachers_with_administration_pages_see_the_faculty_module_there(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+        $teacher->givePermissionTo(Permission::findOrCreate('page.registrar.enrollments'));
+        $gradeSheets = FacultyWorkspace::getUrl(['screen' => FacultyPage::Grades->value], panel: 'admin');
+
+        $this->actingAs($teacher, 'web')->get(url('/admin'))->assertOk()
+            ->assertSee(FacultyPage::MODULE)->assertSee(FacultyPage::Grades->label())
+            ->assertSee('href="'.$gradeSheets.'"', escape: false);
+
+        // The faculty page opens inside Administration: the other modules stay in the sidebar.
+        $this->get($gradeSheets)->assertOk()->assertSee(FacultyPage::Grades->label())->assertSee('Advise a student');
+        $this->assertGuest('faculty');
+        foreach (FacultyPage::cases() as $page) {
+            $this->get(FacultyWorkspace::getUrl(['screen' => $page->value], panel: 'admin'))->assertOk();
+        }
+
+        // Staff without the Teacher role do not see it, and cannot open it.
+        $this->actingAs($this->userWithRole('registrar'), 'web')->get(url('/admin'))->assertOk()
+            ->assertDontSee(FacultyPage::Grades->label());
+        $this->get($gradeSheets)->assertForbidden();
     }
 
     public function test_other_roles_and_inactive_teachers_cannot_open_the_faculty_workspace(): void

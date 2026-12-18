@@ -148,7 +148,7 @@ class EnrollmentTest extends RegistrarTestCase
         $this->get(EnrollmentResource::getUrl('index'))->assertOk();
         $this->get(EnrollmentResource::getUrl('view', ['record' => $enrollment]))->assertOk()->assertSee($enrollment->student->student_no);
 
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.enrollments'));
         $this->get(EnrollmentResource::getUrl('index'))->assertOk();
         $this->get(EnrollmentResource::getUrl('create'))->assertForbidden();
     }

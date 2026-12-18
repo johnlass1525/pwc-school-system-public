@@ -15,9 +15,9 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 1,second_semester,GECC 005,Ethics,54.0,0.0,3.0,0.0,
 1,second_semester,GEPE 002,Fitness Exercises,36.0,0.0,2.0,0.0,GEPE 001
 1,second_semester,NSTP 002,National Service Training Program 2,54.0,0.0,3.0,0.0,
-1,second_semester,AECC 012,Economic Development,54.0,0.0,3.0,0.0,AECC 011
-1,second_semester,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
-1,second_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
+1,summer,AECC 012,Economic Development,54.0,0.0,3.0,0.0,AECC 011
+1,summer,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
+1,summer,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
 2,first_semester,AECC 016,Intermediate Accounting 1A,54.0,0.0,3.0,0.0,"AECC 013,AECC 014"
 2,first_semester,AECC 017,Intermediate Accounting 1B,54.0,0.0,3.0,0.0,"AECC 014,AECC 013"
 2,first_semester,AECC 001,Law on Obligations and Contracts,54.0,0.0,3.0,0.0,
@@ -34,9 +34,9 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 2,second_semester,GECC 009,Life and Works of Rizal,54.0,0.0,3.0,0.0,
 2,second_semester,GEEL 001A,GE Elective 1,54.0,0.0,3.0,0.0,
 2,second_semester,GEPE 004,Sports Nutrition,36.0,0.0,2.0,0.0,"GEPE 001,GEPE 002"
-2,second_semester,ACEL 004,Updates in Financial Reporting,54.0,0.0,3.0,0.0,
-2,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
-2,second_semester,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
+2,summer,ACEL 004,Updates in Financial Reporting,54.0,0.0,3.0,0.0,
+2,summer,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
+2,summer,GEEL 003,The Entrepreneurial Mind,54.0,0.0,3.0,0.0,
 3,first_semester,AECC 020,Intermediate Accounting 3A,54.0,0.0,3.0,0.0,"AECC 019,AECC 018"
 3,first_semester,AECC 021,Intermediate Accounting 3B,54.0,0.0,3.0,0.0,"AECC 018,AECC 019"
 3,first_semester,AECC 010,"Governance, Business Ethics, Risk Management and Internal",54.0,0.0,3.0,0.0,
@@ -53,8 +53,8 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 3,second_semester,AECC 023,Financial Management,54.0,0.0,3.0,0.0,
 3,second_semester,ACEL 003,Law on Business Organizations,54.0,0.0,3.0,0.0,AECC 001
 3,second_semester,AECC 025,Accounting Information System,36.0,18.0,2.0,1.0,AECC 024
-3,second_semester,CBMC 002,Strategic Management,54.0,0.0,3.0,0.0,
-3,second_semester,AECC 005,International Business and Trade,54.0,0.0,3.0,0.0,
+3,summer,CBMC 002,Strategic Management,54.0,0.0,3.0,0.0,
+3,summer,AECC 005,International Business and Trade,54.0,0.0,3.0,0.0,
 4,first_semester,AEPC 002,Auditing and Assurance: Concepts and Applications 1,54.0,0.0,3.0,0.0,AEPC 001
 4,first_semester,AEPC 003,Auditing and Assurance: Concepts and Applications 2,54.0,0.0,3.0,0.0,AEPC 001
 4,first_semester,AEPC 004,Auditing and Assurance: Specialized Industries,54.0,0.0,3.0,0.0,AEPC 001

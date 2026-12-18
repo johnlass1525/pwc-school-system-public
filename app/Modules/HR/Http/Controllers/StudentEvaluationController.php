@@ -4,10 +4,12 @@ namespace App\Modules\HR\Http\Controllers;
 
 use App\Modules\HR\Models\FacultyEvaluation;
 use App\Modules\HR\Services\FacultyEvaluationService;
+use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 class StudentEvaluationController
@@ -50,7 +52,7 @@ class StudentEvaluationController
             ->withExists(['responses as submitted' => fn ($query) => $query->where('student_id', $student->getKey())])
             ->orderBy('closes_on')->orderBy('id')->get();
 
-        return view('hr::evaluation.index', compact('evaluations'));
+        return view('hr::evaluation.index', ['evaluations' => $evaluations, 'fromPortal' => $this->portalStudent() !== null]);
     }
 
     public function show(Request $request, FacultyEvaluation $evaluation): View|RedirectResponse
@@ -92,10 +94,18 @@ class StudentEvaluationController
         return redirect()->route('student-evaluation.login');
     }
 
+    /** The student of this evaluation sign-in, else the student signed in on the Student Portal (Faculty Evaluation). */
     private function student(Request $request): ?Student
     {
         $id = $request->session()->get(self::STUDENT_SESSION);
 
-        return $id ? Student::query()->active()->find($id) : null;
+        return ($id ? Student::query()->active()->find($id) : null) ?? $this->portalStudent();
+    }
+
+    private function portalStudent(): ?Student
+    {
+        $student = Auth::guard('student')->user();
+
+        return $student instanceof Student && $student->status === StudentStatus::Active && ! $student->portal_requires_setup ? $student : null;
     }
 }

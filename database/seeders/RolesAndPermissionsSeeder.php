@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Modules\Accounts\Support\PageAccess;
+use App\Modules\Procurement\Filament\Pages\PurchaseApprovals;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -49,6 +50,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'school_head' => ['students.view', 'registrar.view', 'hr.view', 'hr.approve_leave', 'hr.file_own_leave', 'fees.view', 'books.view', 'payroll.view', 'payroll.own_payslips'],
         'registrar' => ['students.*', 'registrar.*', 'hr.file_own_leave', 'fees.view', 'fees.assess', 'payroll.own_payslips'],
         'teacher' => ['students.view', 'registrar.view', 'registrar.grades', 'hr.file_own_leave', 'payroll.own_payslips'],
+        'employee' => ['hr.file_own_leave', 'payroll.own_payslips'],
         'cashier' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.view', 'fees.collect', 'fees.promissory', 'payroll.own_payslips'],
         'accountant' => ['students.view', 'registrar.view', 'hr.file_own_leave', 'fees.*', 'books.*', 'payroll.view', 'payroll.post', 'payroll.setup', 'payroll.own_payslips'],
         'hr_officer' => ['hr.*', 'payroll.own_payslips'],
@@ -65,11 +67,56 @@ class RolesAndPermissionsSeeder extends Seeder
         'school_head' => ['students.*', 'registrar.*', 'hr.*', 'fees.assessment', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.collections_by_fee_type', 'fees.discounts_report', 'fees.receivables_summary', 'fees.students_with_balances', 'fees.promissory_monitoring', 'books.*', 'payroll.runs', 'payroll.overtime', 'payroll.run_reports', 'payroll.remittances', 'payroll.loans', 'payroll.pay_history', 'payroll.thirteenth_month', 'payroll.inventory.*', 'payroll.setup', 'payroll.my_payslips'],
         'registrar' => ['students.*', 'registrar.*', 'accounts.student_password', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.ledger', 'payroll.my_payslips'],
         'teacher' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'payroll.my_payslips'],
+        'employee' => ['hr.leave_requests', 'hr.leave_summary', 'payroll.my_payslips'],
         'cashier' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.assessment', 'fees.payment', 'fees.installment_fees', 'fees.other_school_fees', 'fees.promissory_notes', 'fees.receipts', 'fees.ledger', 'fees.collection', 'fees.collection_summary', 'fees.or_register', 'fees.students_with_balances', 'fees.statements', 'fees.promissory_monitoring', 'payroll.my_payslips'],
         'accountant' => ['students.*', 'registrar.*', 'hr.leave_requests', 'hr.leave_summary', 'fees.*', 'books.*', 'payroll.*'],
         'hr_officer' => ['hr.*', 'accounts.personnel_profile', 'payroll.my_payslips'],
         'payroll_officer' => ['hr.*', 'payroll.*'],
     ];
+
+    /**
+     * Modules (menu groups and their sub-groups) a role's pages leave out, though its patterns match them. Faculty
+     * (teacher) accounts signing in to the administration panel don't see Admission, Enrollment, Registrar or
+     * Curriculum: they work in the faculty portal (user decision 2026-12-16). The Employee role gets the same
+     * self-service pages (own leave, My Payslips, My Supply Requests). Cashiers keep Fees & Assessment, their leave and
+     * supply requests, without Admission, Enrollment, Registrar, Curriculum or Payroll; accountants keep Fees, Accounting
+     * and Payroll without Admission, Enrollment, Registrar or Curriculum (user decision 2026-12-17).
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const ROLE_PAGES_EXCEPT = [
+        'teacher' => ['Admission', 'Enrollment', 'Registrar', 'Curriculum'],
+        'cashier' => ['Admission', 'Enrollment', 'Registrar', 'Curriculum', 'Payroll'],
+        'accountant' => ['Admission', 'Enrollment', 'Registrar', 'Curriculum'],
+    ];
+
+    /**
+     * Every role (but super admin, who opens everything) has the staff self-service pages: filing their own leave, the
+     * leave summary and My Payslips, with what they need (user decision 2026-12-17).
+     */
+    public const SELF_SERVICE_PAGES = ['hr.leave_requests', 'hr.leave_summary', 'payroll.my_payslips'];
+
+    public const SELF_SERVICE_PERMISSIONS = ['hr.file_own_leave', 'payroll.own_payslips'];
+
+    /** @return array<int, string> page keys a role opens */
+    public static function rolePages(string $roleName): array
+    {
+        $pages = PageAccess::withoutModules(PageAccess::expand(self::ROLE_PAGES[$roleName] ?? []), self::ROLE_PAGES_EXCEPT[$roleName] ?? []);
+
+        return array_values(array_unique([...$pages, ...self::SELF_SERVICE_PAGES]));
+    }
+
+    /** Gives every role but super admin the self-service pages and permissions. */
+    public static function giveSelfService(): void
+    {
+        $names = [...self::SELF_SERVICE_PERMISSIONS, ...array_map(PageAccess::permission(...), self::SELF_SERVICE_PAGES)];
+        foreach ($names as $name) {
+            Permission::findOrCreate($name, 'web');
+        }
+        Role::query()->where('guard_name', 'web')->where('name', '!=', 'super_admin')->get()
+            ->each(fn (Role $role) => $role->givePermissionTo($names));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
 
     public function run(): void
     {
@@ -101,12 +148,17 @@ class RolesAndPermissionsSeeder extends Seeder
         foreach (array_keys(PageAccess::pages()) as $key) {
             Permission::findOrCreate(PageAccess::permission($key), 'web');
         }
-        foreach (self::ROLE_PAGES as $roleName => $patterns) {
-            Role::findByName($roleName, 'web')->givePermissionTo(
-                array_map(PageAccess::permission(...), PageAccess::expand($patterns))
-            );
+        foreach (array_keys(self::ROLE_PAGES) as $roleName) {
+            Role::findByName($roleName, 'web')->givePermissionTo(array_map(PageAccess::permission(...), self::rolePages($roleName)));
         }
 
         $this->call([WarehousePermissionsSeeder::class, ProcurementPermissionsSeeder::class, SupplyReportPermissionsSeeder::class]);
+        self::giveSelfService();
+
+        // Purchase Approvals: the roles that approve purchases (accounting or procurement) get its page.
+        $approvals = Permission::findOrCreate(PageAccess::permission(PurchaseApprovals::PERMISSION), 'web');
+        Role::query()->where('guard_name', 'web')->whereHas('permissions', fn ($q) => $q->whereIn('name', ['procurement.approve_accounting', 'warehouse.approve_procurement']))
+            ->get()->each(fn (Role $role) => $role->givePermissionTo($approvals));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

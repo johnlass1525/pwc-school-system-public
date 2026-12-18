@@ -138,6 +138,7 @@ class PayrollRateService
                 'thirteenth_month_exempt' => $amount('thirteenth_month_exempt', 'tax-exempt 13th month pay and benefits'),
                 'overtime_rate' => (($v = $num('overtime_rate')) === null || $v < 1 || $v > 5)
                     ? ($errors['overtime_rate'] = 'The overtime rate must be between 100% and 500%.') : $v,
+                'consultant_thirteenth_month_tax' => $rate('consultant_thirteenth_month_tax', 'Consultants\' 13th month tax'),
             ],
             'loans' => ['enabled' => (bool) ($s['enabled'] ?? false), 'min_net_rate' => $rate('min_net_rate', 'Minimum net pay')],
         };
@@ -189,7 +190,8 @@ class PayrollRateService
             'tax' => ['brackets' => array_map(fn (array $r) => ['over' => $r[0], 'base' => $r[1], 'rate' => $r[2]], $config['tax_semi_monthly'])],
             'general' => ['contributions_on' => $config['contributions_on'], 'contributions_min_compensation' => $config['contributions_min_compensation'] ?? 0,
                 'working_days_per_year' => $config['working_days_per_year'], 'hours_per_day' => $config['hours_per_day'],
-                'thirteenth_month_exempt' => $config['thirteenth_month_exempt'], 'overtime_rate' => $config['overtime_rate'] ?? 1.25],
+                'thirteenth_month_exempt' => $config['thirteenth_month_exempt'], 'overtime_rate' => $config['overtime_rate'] ?? 1.25,
+                'consultant_thirteenth_month_tax' => $config['consultant_thirteenth_month_tax'] ?? 0.10],
             default => $config[$kind],
         };
     }

@@ -270,8 +270,9 @@ class FeesAssessmentTest extends RegistrarTestCase
             $this->get($url)->assertOk()->assertSee($text);
         }
 
-        // Sidebar: the two new groups.
-        $this->get(AssessmentPage::getUrl())->assertSeeInOrder(['Admission', 'Fees &amp; Assessment', 'Fee maintenance'], false);
+        // Sidebar: the two fees groups; accountants have no Admission, Enrollment or Registrar pages.
+        $this->get(AssessmentPage::getUrl())->assertSeeInOrder(['Fees &amp; Assessment', 'Fee maintenance'], false)
+            ->assertDontSee('Courses Offered');
     }
 
     public function test_teacher_sees_no_fees_pages(): void

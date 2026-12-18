@@ -21,14 +21,17 @@ class StudentPortalController
 
     public function __construct(private StudentPortalAccounts $accounts) {}
 
-    public function login(Request $request): View|RedirectResponse
+    public function login(Request $request): RedirectResponse
     {
         $account = $request->query('account') === 'parent' ? 'parent' : 'student';
         $student = Auth::guard('student')->user();
+        if ($account === 'student' && $student instanceof Student && $student->status === StudentStatus::Active && ! $student->portal_requires_setup) {
+            return redirect()->route('student-portal.home');
+        }
+        // Students and parents sign in on the one sign-in page (user request 2026-12-18); messages go along.
+        $request->session()->reflash();
 
-        return $account === 'student' && $student instanceof Student && $student->status === StudentStatus::Active && ! $student->portal_requires_setup
-            ? redirect()->route('student-portal.home')
-            : view('students::portal.login', ['account' => $account]);
+        return redirect()->route('filament.admin.auth.login');
     }
 
     public function authenticate(Request $request, ParentPortalController $parentPortal): RedirectResponse

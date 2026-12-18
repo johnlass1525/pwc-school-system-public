@@ -40,6 +40,7 @@ class User extends Authenticatable implements AuditableContract, FilamentUser
             'is_active' => 'boolean',
             'valid_from' => 'date',
             'valid_until' => 'date',
+            'excluded_pages' => 'array',
         ];
     }
 

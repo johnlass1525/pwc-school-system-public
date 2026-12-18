@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/admin');
 
 Route::get('faculty/documents/grade-sheet/{classSchedule}', GradeSheetController::class)->whereNumber('classSchedule')
-    ->middleware(['auth:faculty', 'cache.headers:private;no_store'])->name('faculty.documents.grade-sheet');
+    ->middleware(['auth:faculty,web', 'cache.headers:private;no_store'])->name('faculty.documents.grade-sheet');
 
 Route::prefix('biometric-kiosk')->name('biometric-kiosk.')
     ->middleware('cache.headers:private;no_store')->controller(BiometricKioskController::class)->group(function () {

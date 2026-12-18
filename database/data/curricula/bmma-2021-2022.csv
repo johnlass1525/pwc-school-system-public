@@ -43,8 +43,8 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 3,second_semester,MMACC 008,Research Methods,54.0,0.0,3.0,0.0,
 3,second_semester,MMAEC 002,Acting and Directing for Film (Elective 2),18.0,36.0,1.0,2.0,
 3,second_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
-3,second_semester,MMAPC 013,Thesis 1,0.0,54.0,0.0,3.0,MMAPC 008
-3,second_semester,MMAFC 002,Production Design (Free Elective 2),18.0,36.0,1.0,2.0,
+3,summer,MMAPC 013,Thesis 1,0.0,54.0,0.0,3.0,MMAPC 008
+3,summer,MMAFC 002,Production Design (Free Elective 2),18.0,36.0,1.0,2.0,
 4,first_semester,MMAPC 011,Business Ventures in Multimedia,54.0,0.0,3.0,0.0,
 4,first_semester,MMAPC 012,Multimedia Seminars,18.0,36.0,1.0,2.0,
 4,first_semester,MMAPC 014,Thesis 2,0.0,54.0,0.0,3.0,

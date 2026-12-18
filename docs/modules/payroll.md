@@ -18,7 +18,8 @@ Status: **built** (2026-12-14). Code in `app/Modules/Payroll/`, migrations in `d
   hours `decimal(5,2)`, reason, entered by. Audited, soft deletes. Locked once a posted payroll covers the date.
 - **payroll_runs**: type `regular` (one per month and cut-off) or `thirteenth_month` (one a year, cut-off 0, Jan 1 -
   Dec 31): period from / to, pay date, `dtr_deductions` (regular runs; off = no DTR deductions for anyone in the
-  cut-off), `overtime_pay` (regular runs; off = no overtime paid in the cut-off), status (draft / posted), posted by / at, journal entry. Audited, soft deletes (drafts only).
+  cut-off), `overtime_pay` (regular runs; off = no overtime paid in the cut-off), `payees` (added 2026-12-16; regular
+  runs: `employees` or `consultants`, one run of each per cut-off), status (draft / posted), posted by / at, journal entry. Audited, soft deletes (drafts only).
 - **payroll_lines**: one per employee in the run: pay basis and rate used, basic pay, absence deduction (late,
   undertime, AWOL, leave without pay), other earnings, gross, SSS (EE / ER / EC), PhilHealth (EE / ER), Pag-IBIG
   (EE / ER), PERAA (EE / ER), withholding tax, other deductions, net pay; `details` (DTR figures and each earning / deduction) and
@@ -117,8 +118,22 @@ Run `php artisan db:seed --class=InventoryProcurementSampleSeeder` to add the la
   (`ContributionService::on()`), else `config/payroll.php`. Saving makes a new version from a date (replacing one
   starting that same day), so earlier payroll keeps its rates; a date covered by posted payroll is refused, and so
   is removing a version posted payroll used. General settings (contributions on, minimum pay for contributions,
-  working days per year, hours per day, tax-exempt 13th month pay, overtime rate) are versioned the same way; a
+  working days per year, hours per day, tax-exempt 13th month pay, overtime rate, consultants' 13th month tax) are versioned the same way; a
   setting added later reads its `config/payroll.php` default on older versions.
+- **Consultant payroll** (user decision 2026-12-16): employees whose contract in the period has the status
+  **Consultant** (HR) are left out of the employees' payroll and paid in a separate regular run per cut-off
+  (Payroll Runs > **Consultant payroll**; label ends "consultants"). Pay: half the monthly salary each cut-off
+  (daily / hourly rates turned monthly with the General working days and hours), prorated by working days under
+  contract; **no DTR deductions** (late, undertime, absences and leave without pay are not deducted; no holiday pay)
+  and **no SSS, PhilHealth, Pag-IBIG or PERAA**. Withholding tax uses the same semi-monthly tax table. Their Pay
+  Items (allowances, loans; the loan cap applies) and approved overtime (overtime pay on in HR) apply as usual.
+  Posting debits **5040 Professional Fees** (`consultant_fees_expense`) instead of salaries. **13th month pay**
+  (user decision 2026-12-16): consultants are in the 13th month runs like employees (1/12 of the salary from the
+  consultant payroll, projected for cut-offs with no payroll), but with no exemption: a flat
+  `consultant_thirteenth_month_tax` (Payroll Setup > General, default 10%) of the whole amount is withheld (when the
+  latest contract in the half is a consultant's). Posted with the 13th month run to Employee Benefits. Skip / pay loan / overtime locks look at the
+  employee's own run of the cut-off (`PayrollRun::regularFor`). Contribution remittance lists leave consultants out
+  (no shares); the tax list includes them.
 - **13th month pay** (PD 851; added 2026-12-14; split in two halves 2026-12-15, the school's practice): two runs a
   year, run cut-off = half. **1st half** covers January to May (pay date default May 31); **2nd half** covers June to
   December (default December 24, the legal deadline). Each employee with a contract in the half gets 1/12 of the basic

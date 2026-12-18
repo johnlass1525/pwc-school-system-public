@@ -152,7 +152,7 @@ class StudentForm
                             ->label('Student no.')
                             ->disabled()
                             ->dehydrated(false)
-                            ->placeholder('Issued on save'),
+                            ->placeholder('Temporary ID issued on save; official number on enrollment'),
                         Select::make('status')
                             ->options(StudentStatus::class)
                             ->default(StudentStatus::Active)

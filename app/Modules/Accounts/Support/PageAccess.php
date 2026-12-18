@@ -45,6 +45,7 @@ use App\Modules\HR\Filament\Pages\EdtrZoning;
 use App\Modules\HR\Filament\Pages\HrReports;
 use App\Modules\HR\Filament\Pages\LeaveWorkflows;
 use App\Modules\HR\Filament\Pages\OfficialBusiness;
+use App\Modules\HR\Filament\Pages\Personnel;
 use App\Modules\HR\Filament\Pages\PersonnelBatchPrint;
 use App\Modules\HR\Filament\Pages\PersonnelMaintenance;
 use App\Modules\HR\Filament\Pages\PreviousEmploymentRecord;
@@ -77,6 +78,7 @@ use App\Modules\Payroll\Filament\Resources\PayItems\PayItemResource;
 use App\Modules\Payroll\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Modules\Procurement\Filament\Pages\Canvassing;
 use App\Modules\Procurement\Filament\Pages\Procurement;
+use App\Modules\Procurement\Filament\Pages\PurchaseApprovals;
 use App\Modules\Registrar\Filament\Pages\AddSubjects;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirements;
 use App\Modules\Registrar\Filament\Pages\Admission\AdmissionRequirementsReport;
@@ -173,11 +175,13 @@ use App\Modules\Registrar\Filament\Resources\Subjects\SubjectResource;
 use App\Modules\Students\Filament\Pages\Admission;
 use App\Modules\Students\Filament\Pages\ChangeCriticalInfo;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
+use Filament\Facades\Filament;
 
 /**
  * Page-by-page access. Every panel page needs its "page.<key>" permission (roles get the pages
  * of their modules from RolesAndPermissionsSeeder). Giving a page to one user directly also gives
- * the action permissions that page needs ("grants"), so the page is fully usable.
+ * the action permissions that page needs ("grants"), so the page is fully usable. A page a user's
+ * role opens can be left out for that user (users.excluded_pages).
  */
 final class PageAccess
 {
@@ -187,7 +191,7 @@ final class PageAccess
      * @var array<string, array{0: string, 1: string, 2: class-string, 3: array<int, string>}>
      */
     public const PAGES = [
-        'students.students' => ['Registration & student records', 'Admission', StudentResource::class, ['students.view', 'students.create', 'students.update', 'students.delete']],
+        'students.students' => ['Registration / View-Edit Information (student records)', 'Admission', StudentResource::class, ['students.view', 'students.create', 'students.update', 'students.delete']],
         'students.critical_info' => ["Change Student's Critical Information", 'Admission', ChangeCriticalInfo::class, ['students.view', 'students.critical']],
         'students.courses_offered' => ['Courses Offered', 'Admission', Admission\CoursesOffered::class, ['students.view']],
         'students.courses_curriculum' => ['Courses Curriculum', 'Admission', Admission\CoursesCurriculum::class, ['students.view']],
@@ -218,14 +222,14 @@ final class PageAccess
         'books.income_statement' => ['Income Statement', 'Accounting', Books\IncomeStatement::class, ['books.view']],
         'books.balance_sheet' => ['Balance Sheet', 'Accounting', Books\BalanceSheet::class, ['books.view']],
 
-        'registrar.enrollments' => ['Enrollments', 'Registrar', EnrollmentResource::class, ['registrar.view', 'registrar.enroll', 'students.view']],
-        'registrar.add_subjects' => ['Add subjects (also from other course)', 'Registrar', AddSubjects::class, ['registrar.view', 'registrar.enroll']],
-        'registrar.override_load' => ['Override student load', 'Registrar', OverrideStudentLoad::class, ['registrar.view', 'registrar.enroll']],
-        'registrar.drop_subjects' => ['Drop / withdraw subjects', 'Registrar', DropSubjects::class, ['registrar.view', 'registrar.enroll']],
-        'registrar.sections' => ['Sections & class lists', 'Registrar', SectionResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.class_programs' => ['Class programs', 'Registrar', ClassPrograms::class, ['registrar.view', 'registrar.setup']],
-        'registrar.faculty_subjects' => ['Subjects faculty can teach', 'Registrar', FacultySubjects::class, ['registrar.view', 'registrar.setup']],
-        'registrar.grading_system' => ['Grading System', 'Registrar - Grades', GradingSystem::class, ['registrar.view', 'registrar.setup']],
+        'registrar.enrollments' => ['Enrollments / Advise a student', 'Enrollment - Advising & Scheduling', EnrollmentResource::class, ['registrar.view', 'registrar.enroll', 'students.view']],
+        'registrar.add_subjects' => ['Add / Add Subject (Other Course) / Allow Pre-requisite Subject', 'Enrollment - Change of Subjects', AddSubjects::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.override_load' => ['Student Load (override student load)', 'Registrar', OverrideStudentLoad::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.drop_subjects' => ['Drop/Withdraw subjects', 'Enrollment - Change of Subjects', DropSubjects::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.sections' => ['Sections & class lists', 'Enrollment', SectionResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.class_programs' => ['New Class Program/Sections (class programs)', 'Enrollment - Class Programs', ClassPrograms::class, ['registrar.view', 'registrar.setup']],
+        'registrar.faculty_subjects' => ['Subjects To Handle (subjects faculty can teach)', 'Enrollment - Faculty', FacultySubjects::class, ['registrar.view', 'registrar.setup']],
+        'registrar.grading_system' => ['Grade Sheet Setting (grading system)', 'Registrar - Grades', GradingSystem::class, ['registrar.view', 'registrar.setup']],
         'registrar.encode_grades' => ['Grade Sheets', 'Registrar - Grades', EncodeGrades::class, ['registrar.view', 'registrar.grades']],
         'registrar.grade_sheets_final_report' => ['Grade Sheets Final Report', 'Registrar - Grades', GradeSheetsFinalReport::class, ['registrar.view', 'registrar.grades']],
         'registrar.grade_releasing' => ['Grade Releasing', 'Registrar - Grades', GradeReleasing::class, ['registrar.view', 'registrar.verify_grades']],
@@ -251,7 +255,7 @@ final class PageAccess
         'registrar.tesda_reports' => ['TESDA Reports', 'Registrar', TesdaReports::class, ['registrar.view']],
         'registrar.promotional_report' => ['Promotional Report', 'Registrar', PromotionalReport::class, ['registrar.view']],
         'registrar.candidates_records' => ['Records of Candidate for Graduation', 'Registrar', CandidatesRecords::class, ['registrar.view']],
-        'registrar.candidates_tor' => ['Official TOR of Candidate for Graduation', 'Registrar', CandidatesTranscripts::class, ['registrar.view']],
+        'registrar.candidates_tor' => ['Official Transcript of Records of Candidate for Graduation', 'Registrar', CandidatesTranscripts::class, ['registrar.view']],
         'registrar.official_tor' => ['Official Transcript of Records', 'Registrar', OfficialTranscripts::class, ['registrar.view']],
         'registrar.students_per_grade_status' => ['List of Students Per Grades Status', 'Registrar', StudentsPerGradeStatus::class, ['registrar.view']],
         'registrar.grade_encoding_status' => ['Grade Encoding Status', 'Registrar', GradeEncodingStatus::class, ['registrar.view']],
@@ -265,25 +269,25 @@ final class PageAccess
         'registrar.graduation_candidates' => ['Candidates for Graduation', 'Registrar - Graduates', CandidatesForGraduation::class, ['registrar.view', 'registrar.documents']],
         'registrar.graduate_records' => ['Search Records', 'Registrar - Graduates', SearchGraduateRecords::class, ['registrar.view']],
 
-        'registrar.school_years' => ['School years', 'Registrar setup', SchoolYearResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.grade_levels' => ['Grade/Year levels', 'Curriculum', GradeLevelResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.programs' => ['Courses & Strands', 'Curriculum', ProgramResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.curricula' => ['Courses Curriculum', 'Curriculum', CurriculumResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.subjects_without_credit_unit' => ['Subjects Without Credit Unit', 'Curriculum', SubjectsWithoutCreditUnit::class, ['registrar.view']],
-        'registrar.copy_delete_curriculum' => ['Copy/Delete Curriculum', 'Curriculum', CopyDeleteCurriculum::class, ['registrar.view', 'registrar.setup']],
-        'registrar.course_offering_subject' => ['List of Course Offering Subject', 'Curriculum', CourseOfferingSubjects::class, ['registrar.view']],
-        'registrar.subjects' => ['Subject Maintenance', 'Curriculum', SubjectResource::class, ['registrar.view', 'registrar.setup']],
-        'registrar.rooms' => ['Maintenance', 'Enrollment - Rooms Monitoring', RoomResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.school_years' => ['Set System Dates (school years)', 'Registrar - Registrar setup', SchoolYearResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.grade_levels' => ['Grade/Year levels', 'Registrar - Curriculum', GradeLevelResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.programs' => ['Courses & Strands', 'Registrar - Curriculum', ProgramResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.curricula' => ['Courses Curriculum', 'Registrar - Curriculum', CurriculumResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.subjects_without_credit_unit' => ['Subjects Without Credit Unit', 'Registrar - Curriculum', SubjectsWithoutCreditUnit::class, ['registrar.view']],
+        'registrar.copy_delete_curriculum' => ['Copy/Delete Curriculum', 'Registrar - Curriculum', CopyDeleteCurriculum::class, ['registrar.view', 'registrar.setup']],
+        'registrar.course_offering_subject' => ['List of Course Offering Subject', 'Registrar - Curriculum', CourseOfferingSubjects::class, ['registrar.view']],
+        'registrar.subjects' => ['Subject Maintenance', 'Registrar - Curriculum', SubjectResource::class, ['registrar.view', 'registrar.setup']],
+        'registrar.rooms' => ['Maintenance / Room Capacity', 'Enrollment - Rooms Monitoring', RoomResource::class, ['registrar.view', 'registrar.setup']],
         'registrar.room_assignments' => ['Assignments', 'Enrollment - Rooms Monitoring', RoomAssignments::class, ['registrar.view', 'registrar.setup']],
         'registrar.room_schedule' => ['View Room Schedule', 'Enrollment - Rooms Monitoring', RoomSchedule::class, ['registrar.view']],
         'registrar.room_listings' => ['Room Listings', 'Enrollment - Rooms Monitoring', RoomListings::class, ['registrar.view']],
         'registrar.room_reservations' => ['Reserve Room (for Activity)', 'Enrollment - Rooms Monitoring', RoomReservationResource::class, ['registrar.view']],
 
-        'registrar.search_subject' => ['Search Subject', 'Enrollment - Advising', SearchSubject::class, ['registrar.view']],
+        'registrar.search_subject' => ['Search Subject', 'Enrollment - Advising & Scheduling', SearchSubject::class, ['registrar.view']],
 
         'registrar.change_schedule' => ['Change Schedule', 'Enrollment - Change of Subjects', ChangeSchedule::class, ['registrar.view', 'registrar.enroll']],
         'registrar.move_students' => ['Move Students', 'Enrollment - Change of Subjects', MoveStudents::class, ['registrar.view', 'registrar.enroll']],
-        'registrar.reassign_units' => ['Re-assign Units', 'Enrollment - Change of Subjects', ReassignUnits::class, ['registrar.view', 'registrar.enroll']],
+        'registrar.reassign_units' => ['Re-assign units (Lec/Lab)', 'Enrollment - Change of Subjects', ReassignUnits::class, ['registrar.view', 'registrar.enroll']],
         'registrar.print_load' => ['Print New Student Load', 'Enrollment - Change of Subjects', PrintStudentLoad::class, ['registrar.view', 'registrar.enroll']],
 
         'registrar.copy_class_program' => ['Use Previous Class Program', 'Enrollment - Class Programs', CopyClassPrograms::class, ['registrar.view', 'registrar.setup']],
@@ -299,16 +303,16 @@ final class PageAccess
         'registrar.faculty_load_summary' => ['Summary of Faculty Load', 'Enrollment - Faculty', FacultyLoadSummary::class, ['registrar.view']],
         'registrar.faculty_reports' => ['Faculty Reports', 'Enrollment - Faculty', FacultyReports::class, ['registrar.view']],
 
-        'registrar.enrollment_summary' => ['Enrollment Summary', 'Enrollment - Reports', EnrollmentSummary::class, ['registrar.view']],
-        'registrar.previous_school_summary' => ['Summary of Students from Previous Schools', 'Enrollment - Reports', PreviousSchoolSummary::class, ['registrar.view']],
+        'registrar.enrollment_summary' => ['Enrollment Reports (enrollment summary)', 'Enrollment - Reports', EnrollmentSummary::class, ['registrar.view']],
+        'registrar.previous_school_summary' => ['Summary of Stud From Prev School', 'Enrollment - Reports', PreviousSchoolSummary::class, ['registrar.view']],
         'registrar.class_lists' => ['Class Lists', 'Enrollment - Reports', ClassLists::class, ['registrar.view']],
         'registrar.dropped_subjects_report' => ['Dropped Subject Student List', 'Enrollment - Reports', DroppedSubjects::class, ['registrar.view']],
         'registrar.enrollment_activity' => ['Enrollment Add/Drop/Advised by Information', 'Enrollment - Reports', EnrollmentActivity::class, ['registrar.view']],
-        'registrar.enrollment_lists' => ['Enrollment Lists', 'Enrollment - Reports', EnrollmentLists::class, ['registrar.view']],
+        'registrar.enrollment_lists' => ['Enrollment List', 'Enrollment - Reports', EnrollmentLists::class, ['registrar.view']],
         'registrar.search_student' => ['Search Student', 'Enrollment - Reports', SearchStudent::class, ['registrar.view']],
         'registrar.student_master_list' => ['Student Master List', 'Enrollment - Reports', StudentMasterList::class, ['registrar.view']],
-        'registrar.student_schedules' => ['Student Schedules', 'Enrollment - Reports', StudentSchedules::class, ['registrar.view']],
-        'registrar.students_not_enrolled' => ['List of Students Not Enrolled', 'Enrollment - Reports', StudentsNotEnrolled::class, ['registrar.view']],
+        'registrar.student_schedules' => ["Students' Schedules", 'Enrollment - Reports', StudentSchedules::class, ['registrar.view']],
+        'registrar.students_not_enrolled' => ['List of Student not Enrolled', 'Enrollment - Reports', StudentsNotEnrolled::class, ['registrar.view']],
 
         'registrar.enrollees' => ['Enrollees', 'Enrollment - Statistics', Enrollees::class, ['registrar.view']],
         'registrar.enrollment_comparison' => ['Enrollment Comparison', 'Enrollment - Statistics', EnrollmentComparison::class, ['registrar.view']],
@@ -316,7 +320,7 @@ final class PageAccess
         'registrar.subject_statistics' => ['Subjects', 'Enrollment - Statistics', SubjectStatistics::class, ['registrar.view']],
         'registrar.subjects_schedule' => ['Subjects Schedule', 'Enrollment - Statistics', SubjectsSchedule::class, ['registrar.view']],
 
-        'hr.employees' => ['Personal Data and 201 File (incl. personnel shortcuts, pay, and IDs)', 'HR - Personnel', EmployeeResource::class, ['hr.view', 'hr.manage']],
+        'hr.employees' => ['Personal Data / Profile (employee records)', 'HR - Personnel', EmployeeResource::class, ['hr.view', 'hr.manage']],
         'hr.previous_employment' => ['Previous Employment', 'HR - Personnel', PreviousEmploymentRecord::class, ['hr.view', 'hr.manage']],
         'hr.service_record' => ['Service Record', 'HR - Personnel', ServiceRecordAndEducation::class, ['hr.view', 'hr.manage']],
         'hr.education' => ['Education', 'HR - Personnel', ServiceRecordAndEducation::class, ['hr.view', 'hr.manage']],
@@ -332,7 +336,7 @@ final class PageAccess
         'hr.apply_leave_credit' => ['Apply Leave Credit', 'HR - Leave Application', LeaveWorkflows::class, ['hr.view', 'hr.manage']],
         'hr.start_leave_interval' => ['Start of Leave Interval', 'HR - Leave Application', LeaveWorkflows::class, ['hr.view', 'hr.manage']],
 
-        'hr.attendance' => ['Attendance / Adjust Time-in / Time-out', 'HR - Attendance', AttendanceLogResource::class, ['hr.view', 'hr.attendance']],
+        'hr.attendance' => ['Attendance / Adjust Time-in / Time-out', 'Edtr - DTR Operations', AttendanceLogResource::class, ['hr.view', 'hr.attendance']],
         'hr.biometric_punch_history' => ['Biometric Punch History', 'HR - Attendance', BiometricPunchHistory::class, ['hr.view', 'hr.attendance']],
         'hr.evaluations' => ['Evaluation', 'HR - Evaluation', FacultyEvaluationResource::class, ['hr.evaluate']],
         'hr.questionnaires' => ['Evaluation Questionnaires', 'HR - Evaluation', FacultyQuestionnaireResource::class, ['hr.evaluate']],
@@ -341,20 +345,20 @@ final class PageAccess
         'hr.security-maintenance.201-file' => ['201 File', SecurityMaintenanceResource::GROUP, SecurityMaintenanceFiles::class, ['hr.view', 'hr.manage']],
         'hr.security-maintenance.dtr' => ['DTR Generator', SecurityMaintenanceResource::GROUP, SecurityMaintenanceDtr::class, ['hr.view', 'hr.attendance']],
 
-        'fees.assessment' => ['Assessment', 'Fees & Assessment', Assessment::class, ['fees.view', 'fees.assess']],
-        'fees.payment' => ['Payment (cashier)', 'Fees & Assessment', Payment::class, ['fees.view', 'fees.collect']],
+        'fees.assessment' => ['Assessment (Optional fees / Print Form, Re-print Student Assessment)', 'Fees & Assessment', Assessment::class, ['fees.view', 'fees.assess']],
+        'fees.payment' => ['Assessed Fees (Enrollment) - cashier payment', 'Fees & Assessment', Payment::class, ['fees.view', 'fees.collect']],
         'fees.installment_fees' => ['Installment Fees', 'Fees & Assessment', InstallmentFees::class, ['fees.view', 'fees.collect']],
         'fees.other_school_fees' => ['Other School Fees', 'Fees & Assessment', OtherSchoolFees::class, ['fees.view', 'fees.collect']],
         'fees.promissory_notes' => ['Promissory notes', 'Fees & Assessment', PromissoryNoteResource::class, ['fees.view', 'fees.promissory']],
-        'fees.receipts' => ['Official receipts (re-print, cancel)', 'Fees & Assessment', PaymentResource::class, ['fees.view', 'fees.collect', 'fees.cancel']],
+        'fees.receipts' => ['Re-print OR / Cancel OR / Check Payment Mgmt / Credit Card/E-Pay Mgmt', 'Fees & Assessment', PaymentResource::class, ['fees.view', 'fees.collect', 'fees.cancel']],
         'fees.adjustments' => ['Fee adjustments', 'Fees & Assessment', FeeAdjustmentResource::class, ['fees.view', 'fees.adjust']],
         'fees.ledger' => ['Student ledger', 'Fees & Assessment', StudentLedger::class, ['fees.view']],
         'fees.collection' => ['Daily cash collection', 'Fees & Assessment', DailyCashCollection::class, ['fees.view']],
-        'fees.fees' => ['Fees (tuition, misc., other charges)', 'Fee maintenance', FeeResource::class, ['fees.view', 'fees.setup']],
-        'fees.excluded_subjects' => ['Excluded subjects', 'Fee maintenance', ExcludedSubjectResource::class, ['fees.view', 'fees.setup']],
-        'fees.payment_schemes' => ['Payment schemes', 'Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
-        'fees.educational_assistance' => ['Fee adjustment types', 'Fee maintenance', EducationalAssistanceResource::class, ['fees.view', 'fees.setup']],
-        'fees.payment_modification' => ['Payment modification', 'Fee maintenance', PaymentModification::class, ['fees.view', 'fees.modify']],
+        'fees.fees' => ['Fees: College / BED / SHS / Tuition list', 'Fees & Assessment - Fee maintenance', FeeResource::class, ['fees.view', 'fees.setup']],
+        'fees.excluded_subjects' => ['Excluded subjects', 'Fees & Assessment - Fee maintenance', ExcludedSubjectResource::class, ['fees.view', 'fees.setup']],
+        'fees.payment_schemes' => ['Payment schemes', 'Fees & Assessment - Fee maintenance', PaymentSchemeResource::class, ['fees.view', 'fees.setup']],
+        'fees.educational_assistance' => ['Fee adjustment types', 'Fees & Assessment - Fee maintenance', EducationalAssistanceResource::class, ['fees.view', 'fees.setup']],
+        'fees.payment_modification' => ['Modifications (payment modification)', 'Fees & Assessment - Payment', PaymentModification::class, ['fees.view', 'fees.modify']],
 
         'payroll.runs' => ['Payroll Runs (register, payslips, post)', 'Payroll', PayrollRunResource::class, ['payroll.view']],
         'payroll.pay_items' => ['Pay Items (allowances, deductions)', 'Payroll', PayItemResource::class, ['payroll.view']],
@@ -391,6 +395,10 @@ final class PageAccess
 
         foreach (ApplicationFixScreen::cases() as $screen) {
             $pages[$screen->permissionKey()] = [$screen->label(), SystemAdministrationMenu::GROUP.' - Application Fix', ApplicationFix::class, ['registrar.view']];
+        }
+
+        foreach (Personnel::SCREEN_PAGES as $screen) {
+            $pages[Personnel::permissionKey($screen)] = [Personnel::screenLabel($screen), 'HR - Personnel', Personnel::class, ['hr.view', 'hr.manage']];
         }
 
         foreach (PersonnelScreen::cases() as $screen) {
@@ -443,6 +451,7 @@ final class PageAccess
 
         $pages[MySupplyRequests::PERMISSION] = ['My Supply Requests', AssetInventory::GROUP.' - Warehousing', MySupplyRequests::class, ['warehouse.self_request']];
         $pages[Canvassing::PERMISSION] = ['Canvassing', Procurement::GROUP, Canvassing::class, ['procurement.view']];
+        $pages[PurchaseApprovals::PERMISSION] = ['Purchase Approvals (also needs an approval permission)', Procurement::GROUP, PurchaseApprovals::class, []];
         foreach (Procurement::SCREENS as $screen => $label) {
             $pages[Procurement::permissionKey($screen)] = [$label, Procurement::GROUP, Procurement::class, ['procurement.view']];
         }
@@ -461,9 +470,15 @@ final class PageAccess
         return array_keys(array_filter(self::pages(), fn (array $page) => $page[2] === $class));
     }
 
+    /** The user's permission for the page, unless the page was unticked for them (User accounts; not for super admins). */
     public static function allowsPage(string $key, ?User $user = null): bool
     {
-        return (bool) ($user ?? auth()->user())?->can(self::permission($key));
+        $user ??= auth()->user();
+        if (! $user instanceof User || ! $user->can(self::permission($key))) {
+            return false;
+        }
+
+        return ! in_array($key, $user->excluded_pages ?? [], true) || $user->hasRole('super_admin');
     }
 
     /** Whether the signed-in user (or $user) may open a registered page of the given class. */
@@ -494,11 +509,42 @@ final class PageAccess
             ->all();
     }
 
+    /**
+     * Page keys without those in the given modules: a module matches its menu group and its sub-groups
+     * ("Enrollment" matches "Enrollment - Faculty", "Registrar" matches "Registrar - Grades").
+     *
+     * @param  array<int, string>  $keys
+     * @param  array<int, string>  $modules
+     * @return array<int, string>
+     */
+    public static function withoutModules(array $keys, array $modules): array
+    {
+        $pages = self::pages();
+
+        return array_values(array_filter($keys, fn (string $key) => ! collect($modules)
+            ->contains(fn (string $module) => str_starts_with($pages[$key][1] ?? '', $module))));
+    }
+
     /** @return array<string, array<string, string>> group => [key => label] for the account form */
     public static function grouped(): array
     {
+        // Pages in sidebar order (PageOrder); one not listed follows the page defined before it.
+        $position = array_flip(PageOrder::KEYS);
+        $rank = [];
+        $previous = -1;
+        foreach (array_keys(self::pages()) as $index => $key) {
+            $previous = $position[$key] ?? $previous;
+            $rank[$key] = [$previous, $index];
+        }
+        // Modules in the sidebar's order of navigation groups, then each module's groups by their first page.
+        $modules = array_flip(array_map(fn ($group) => is_string($group) ? $group : (string) $group->getLabel(),
+            array_values(Filament::getPanel('admin')->getNavigationGroups())));
+        $moduleRank = fn (string $group) => $modules[explode(' - ', $group)[0]] ?? PHP_INT_MAX;
+
         return collect(self::pages())
+            ->sortBy(fn (array $page, string $key) => $rank[$key])
             ->groupBy(fn (array $page) => $page[1], preserveKeys: true)
+            ->sortBy(fn ($pages, string $group) => [$moduleRank($group), $rank[$pages->keys()->first()]])
             ->map(fn ($pages) => $pages->map(fn (array $page) => $page[0])->all())
             ->all();
     }

@@ -7,6 +7,7 @@ use App\Support\SchoolTheme;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Panel;
+use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
 
@@ -32,7 +33,13 @@ class StudentPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make(StudentPortalPage::ACCOUNT),
                 NavigationGroup::make(StudentPortalPage::PERFORMANCE),
             ])
-            ->navigationItems(array_map($this->navigationItem(...), StudentPortalPage::cases(), array_keys(StudentPortalPage::cases())))
+            ->navigationItems([
+                ...array_map($this->navigationItem(...), StudentPortalPage::cases(), array_keys(StudentPortalPage::cases())),
+                // Students evaluate their instructors here (no separate sign-in link on the sign-in page, 2026-12-18).
+                ...static::PORTAL === 'student' ? [NavigationItem::make('Faculty Evaluation')->group(StudentPortalPage::ACCOUNT)
+                    ->sort(count(StudentPortalPage::cases()))->icon(Heroicon::OutlinedClipboardDocumentCheck)
+                    ->url(fn (): string => route('student-evaluation.index'))] : [],
+            ])
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn (): View => view('students::portal.sign-out', ['portalRoute' => static::PORTAL.'-portal']))
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('students::portal.styles'));
     }

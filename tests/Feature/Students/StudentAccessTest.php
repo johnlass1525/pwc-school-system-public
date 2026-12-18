@@ -3,6 +3,7 @@
 namespace Tests\Feature\Students;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Students\Filament\Resources\Students\StudentResource;
 use App\Modules\Students\Models\Student;
 
@@ -21,7 +22,8 @@ class StudentAccessTest extends StudentTestCase
 
     public function test_cashier_can_view_but_not_create_or_edit(): void
     {
-        $this->actingAs($this->userWithRole('cashier'));
+        // A cashier given the student records page (cashiers have no Admission pages of their own).
+        $this->actingAs($this->userWithRole('cashier')->givePermissionTo(PageAccess::permission('students.students')));
         $student = Student::factory()->create();
 
         $this->get(StudentResource::getUrl('index'))->assertOk();

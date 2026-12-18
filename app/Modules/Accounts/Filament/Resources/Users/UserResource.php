@@ -24,6 +24,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -120,18 +122,21 @@ class UserResource extends Resource
                     TextInput::make('password_confirmation')->label('Confirm password')->password()->revealable()->required()->dehydrated(false),
                 ]),
             Section::make('Roles')
-                ->description('A role opens every page of its modules. Leave empty to give only the pages below.')
+                ->description('New accounts start with the Employee role (staff self-service). Ticking a role ticks its pages under Module access, so you see what it includes; untick any page this user doesn\'t need.')
                 ->columnSpanFull()
                 ->collapsible()
                 ->schema([
                     CheckboxList::make('roles')
                         ->hiddenLabel()
                         ->columns(2)
+                        ->default(fn () => Role::query()->where('name', 'employee')->exists() ? ['employee'] : [])
                         ->options(fn () => $service->assignableRoles(auth()->user()))
-                        ->descriptions(AccountService::ROLE_DESCRIPTIONS),
+                        ->descriptions(fn () => self::roleDescriptions($service))
+                        ->live()
+                        ->afterStateUpdated(fn (Get $get, Set $set, ?array $old, ?array $state) => self::tickRolePages($service, $get, $set, $old ?? [], $state ?? [])),
                 ]),
             Section::make('Module access')
-                ->description('Select the pages this user may open. Dashboard, My Account, and personal Login Activity are available to signed-in staff.')
+                ->description('Ticked pages are the pages this user may open: their roles\' pages (marked "From role") and any you add. Untick a role page to leave it out for this user only. Dashboard, My Account, and personal Login Activity are available to signed-in staff.')
                 ->columnSpanFull()
                 ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                 ->schema(fn () => self::pageCheckboxes($service)),
@@ -166,6 +171,43 @@ class UserResource extends Resource
             ->all();
     }
 
+    /** @return array<string, string> role => what it does and the modules its pages are in */
+    private static function roleDescriptions(AccountService $service): array
+    {
+        $pages = PageAccess::pages();
+
+        return collect($service->assignableRoles(auth()->user()))->mapWithKeys(function (string $label, string $role) use ($service, $pages) {
+            $keys = array_keys($service->rolePages([$role]));
+            $modules = collect($keys)->map(fn (string $key) => str($pages[$key][1])->before(' - ')->value())->countBy()
+                ->map(fn (int $count, string $module) => "{$module} ({$count})")->implode(', ');
+            $text = AccountService::ROLE_DESCRIPTIONS[$role] ?? '';
+            $text .= $role === 'super_admin' ? '' : ($modules !== '' ? ($text !== '' ? '. ' : '').'Pages: '.$modules : ($text !== '' ? '. ' : '').'No pages');
+
+            return [$role => $text];
+        })->all();
+    }
+
+    /**
+     * Roles ticked or unticked: tick the pages of the roles added, untick those only the removed roles opened.
+     *
+     * @param  array<int, string>  $old
+     * @param  array<int, string>  $new
+     */
+    private static function tickRolePages(AccountService $service, Get $get, Set $set, array $old, array $new): void
+    {
+        $added = array_keys($service->rolePages(array_values(array_diff($new, $old))));
+        $kept = array_keys($service->rolePages($new));
+        $removed = array_diff(array_keys($service->rolePages(array_values(array_diff($old, $new)))), $kept);
+        foreach (PageAccess::grouped() as $group => $options) {
+            $field = self::pageField($group);
+            $ticked = (array) ($get($field) ?? []);
+            $next = array_values(array_unique([...array_diff($ticked, $removed), ...array_intersect(array_keys($options), $added)]));
+            if ($next != $ticked) {
+                $set($field, $next);
+            }
+        }
+    }
+
     /** @return array<int, CheckboxList> one checkbox list per navigation group */
     private static function pageCheckboxes(AccountService $service): array
     {
@@ -178,11 +220,12 @@ class UserResource extends Resource
                 ->label($group)
                 ->options($options)
                 ->bulkToggleable()
-                ->descriptions(function (?User $record) use ($options, $service) {
-                    $fromRoles = $record ? $service->pagesFromRoles($record) : [];
+                ->default(fn () => array_values(array_intersect(array_keys($options), array_keys($service->rolePages(['employee'])))))
+                ->descriptions(function (Get $get) use ($options, $service) {
+                    $fromRoles = $service->rolePages((array) ($get('roles') ?? []));
 
                     return collect($options)
-                        ->mapWithKeys(fn ($label, string $key) => [$key => isset($fromRoles[$key]) ? 'Also opened by role: '.implode(', ', $fromRoles[$key]) : null])
+                        ->mapWithKeys(fn ($label, string $key) => [$key => isset($fromRoles[$key]) ? 'From role: '.implode(', ', $fromRoles[$key]) : null])
                         ->filter()
                         ->all();
                 }))

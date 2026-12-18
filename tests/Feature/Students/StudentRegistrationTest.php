@@ -39,7 +39,8 @@ class StudentRegistrationTest extends StudentTestCase
             ->assertHasNoFormErrors();
 
         $student = Student::query()->sole();
-        $this->assertMatchesRegularExpression('/^26-\d{4}-\d{3}$/', $student->student_no);
+        $this->assertMatchesRegularExpression('/^26\d{6}$/', $student->student_no); // temporary ID until enrolled
+        $this->assertTrue($student->is_temporary);
         $this->assertSame(StudentStatus::Active, $student->status);
         $this->assertSame('Dela Cruz, Juan S.', $student->full_name);
         $this->assertTrue($student->portal_requires_setup);

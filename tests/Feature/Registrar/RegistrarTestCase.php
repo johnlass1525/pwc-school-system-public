@@ -3,6 +3,7 @@
 namespace Tests\Feature\Registrar;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\Department;
@@ -47,6 +48,15 @@ abstract class RegistrarTestCase extends TestCase
     protected function userWithRole(string $role): User
     {
         return tap(User::factory()->create())->assignRole($role);
+    }
+
+    /**
+     * A teacher an administrator gave some Registrar pages (teachers have none of their own in Administration): the
+     * page permissions only, so what they may do there still comes from the teacher role.
+     */
+    protected function teacherWithPages(string ...$pages): User
+    {
+        return $this->userWithRole('teacher')->givePermissionTo(array_map(PageAccess::permission(...), $pages));
     }
 
     /** Make the user the instructor of the subject in the section this term (Class programs), as an active employee. */

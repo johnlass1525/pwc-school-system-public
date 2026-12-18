@@ -147,7 +147,7 @@ class BooksOfAccountsTest extends RegistrarTestCase
             $this->get($url)->assertOk();
         }
         $this->get('/admin')->assertSeeInOrder(['Fees &amp; Assessment', 'Accounting', 'Chart of Accounts', 'General Journal', 'General Ledger',
-            'Trial Balance', 'Income Statement', 'Balance Sheet', 'Enrollment'], false);
+            'Trial Balance', 'Income Statement', 'Balance Sheet'], false);
 
         $reports = app(FinancialReportService::class);
         $trial = $reports->trialBalance(today()->toDateString());

@@ -23,7 +23,7 @@ class CreateUser extends CreateRecord
                 $data,
                 array_values($data['roles'] ?? []),
                 ($data['employee_id'] ?? null) ? (int) $data['employee_id'] : null,
-                UserResource::pagesFromForm($data),
+                ...app(AccountService::class)->splitTickedPages(array_values($data['roles'] ?? []), UserResource::pagesFromForm($data)),
             );
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(

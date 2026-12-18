@@ -46,6 +46,10 @@
     .dark .pwc-login-brand__system { color: var(--school-primary-200); }
     .pwc-login-brand__rule { width: 3rem; height: 2px; background: var(--school-accent); border-radius: 2px; margin-top: 0.5rem; }
 
+    .pwc-login-status {
+        margin: 0.625rem 0 0; padding: .5rem .75rem; border-radius: .5rem; font-size: .8125rem;
+        background: var(--school-primary-50); color: var(--school-primary-800); border: 1px solid var(--school-primary-100);
+    }
     .pwc-login-options {
         display: grid;
         grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.65fr) minmax(0, 1.2fr);
@@ -122,14 +126,7 @@
     <div class="pwc-login-brand__rule"></div>
 </div>
 
-@php($portalOptions = [
-    'student' => ['Student/Parent', route('student-portal.login')],
-    'faculty' => ['Faculty', route('filament.faculty.auth.login')],
-    'admin' => ['Administration', route('filament.admin.auth.login')],
-])
-@php($activePortal = filament()->getId() === 'parent' ? 'student' : filament()->getId())
-<nav class="pwc-login-options" aria-label="Choose where to sign in">
-    @foreach ($portalOptions as $portal => [$label, $url])
-        <a href="{{ $url }}" aria-current="{{ $activePortal === $portal ? 'page' : 'false' }}">{{ $label }}</a>
-    @endforeach
-</nav>
+{{-- One sign-in page for students, parents, faculty and staff (no tabs, user request 2026-12-18). --}}
+@if (session('status'))
+    <p class="pwc-login-status" role="status">{{ session('status') }}</p>
+@endif

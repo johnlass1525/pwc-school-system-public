@@ -23,8 +23,8 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 2,second_semester,GECC 009,Life and Works of Rizal,54.0,0.0,3.0,0.0,
 2,second_semester,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
 2,second_semester,GEPE 002,Fitness Exercises,36.0,0.0,2.0,0.0,GEPE 001
-2,second_semester,MMAPC 002,Typography and Layout,36.0,18.0,2.0,1.0,"MMACC 005,MMACC 006"
-2,second_semester,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
+2,summer,MMAPC 002,Typography and Layout,36.0,18.0,2.0,1.0,"MMACC 005,MMACC 006"
+2,summer,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
 3,first_semester,MMAPC 004,Fundamentals in Film and Video Production,36.0,18.0,2.0,1.0,"MMACC 007,MMAPC 001"
 3,first_semester,MMAPC 005,Multimedia Publishing,36.0,18.0,2.0,1.0,"MMAPC 002,MMAPC 001"
 3,first_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
@@ -46,7 +46,7 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 4,second_semester,MMAEC 003,Documentary Film (Elective 3),18.0,36.0,1.0,2.0,
 4,second_semester,MMAFC 001,Cinematography (Free Elective 1),18.0,36.0,1.0,2.0,
 4,second_semester,MMAFC 002,Production Design (Free Elective 2),18.0,36.0,1.0,2.0,
-4,second_semester,MMAPC 013,Thesis 1,0.0,54.0,0.0,3.0,MMAPC 008
+4,summer,MMAPC 013,Thesis 1,0.0,54.0,0.0,3.0,MMAPC 008
 5,first_semester,MMAPC 014,Thesis 2,0.0,54.0,0.0,3.0,
 5,first_semester,MMAPC 015,Portfolio Preparation and Exhibit Design,18.0,36.0,1.0,2.0,
 5,second_semester,MMAPC 016,On-the-Job Training,0.0,54.0,0.0,3.0,

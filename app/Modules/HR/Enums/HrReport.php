@@ -69,7 +69,7 @@ enum HrReport: string
             self::EmployeeRelations => [...$employee, 'title' => 'Case', 'type' => 'Case type', 'recorded_on' => 'Date opened', 'status' => 'Case status', 'ended_on' => 'Resolution date'],
             self::GroupAffiliations => [...$employee, 'title' => 'Organization', 'role' => 'Membership role', 'recorded_on' => 'Date joined', 'ended_on' => 'Date ended'],
             self::Demographics => ['category' => 'Category', 'group' => 'Group', 'count' => 'Employees', 'share' => 'Share'],
-            self::Manpower => ['department' => 'Office / department', 'regular' => 'Regular', 'probationary' => 'Probationary', 'contractual' => 'Contractual', 'part_time' => 'Part-time', 'total' => 'Total'],
+            self::Manpower => ['department' => 'Office / department', 'regular' => 'Regular', 'probationary' => 'Probationary', 'contractual' => 'Contractual', 'part_time' => 'Part-time', 'consultant' => 'Consultant', 'total' => 'Total'],
         };
     }
 

@@ -186,7 +186,7 @@ class GradesTest extends RegistrarTestCase
 
     public function test_grades_pages(): void
     {
-        $teacher = $this->userWithRole('teacher');
+        $teacher = $this->teacherWithPages('registrar.encode_grades'); // Grade Sheets in Administration (faculty otherwise use the portal)
         $this->assignInstructor($teacher, $this->section, 'ENG7', $this->fullYear);
         [$abad, $cruz] = array_map(fn (Enrollment $e) => $e->subjects()->sole(), $this->enrollments);
 
@@ -332,7 +332,7 @@ class GradesTest extends RegistrarTestCase
         $other = $this->section($this->level('G7'), 'Mabini');
         $student = Student::factory()->create();
         app(EnrollmentService::class)->enroll($student, $this->fullYear, $this->level('G7'), null, $other);
-        $mine = $this->userWithRole('teacher');
+        $mine = $this->teacherWithPages('registrar.encode_grades', 'registrar.grade_sheets_final_report');
         $this->assignInstructor($mine, $this->section, 'ENG7', $this->fullYear);
         $line = $this->enrollments[0]->subjects()->sole();
         $sectionsOf = fn ($page) => (fn () => $this->sectionOptions((string) $this->data['term_id'], 'basic'))->call($page->instance())->keys()->all();
@@ -358,7 +358,7 @@ class GradesTest extends RegistrarTestCase
 
         // Another teacher, and the registrar, have no classes here: Section and Subject Handled list only one's own
         // classes (the registrar checks them on Grade Sheets Verification). Opened anyway, the class is view-only.
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.encode_grades'));
         $this->assertSame([], $sectionsOf(Livewire::test(EncodeGrades::class)->fillForm(['level' => 'basic'])));
 
         $this->actingAs($this->userWithRole('registrar'));
@@ -373,7 +373,9 @@ class GradesTest extends RegistrarTestCase
 
     public function test_teachers_encode_and_submit_but_do_not_verify(): void
     {
-        $this->actingAs($this->userWithRole('teacher'));
+        // Given the grade pages in Administration, a teacher still can't verify, release or modify (role permissions).
+        $this->actingAs($this->teacherWithPages('registrar.encode_grades', 'registrar.grade_sheets_final_report', 'registrar.grade_sheets_verification',
+            'registrar.grade_releasing', 'registrar.grade_modification', 'registrar.convert_inc'));
 
         $this->assertTrue(EncodeGrades::canAccess());
         $this->assertTrue(GradeSheetsFinalReport::canAccess());

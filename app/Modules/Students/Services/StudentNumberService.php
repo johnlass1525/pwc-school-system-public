@@ -34,6 +34,27 @@ class StudentNumberService
         throw new RuntimeException("Could not find a free student number for {$prefix}- after 50 tries.");
     }
 
+    /**
+     * Next temporary ID for a newly registered student: the two-digit school year then 6 random digits, e.g. 26483920
+     * (SY 2026-2027), never one already used as a student number, temporary ID or portal login (archived included).
+     *
+     * @param  int|null  $year  school-year start year; defaults to the current school year
+     */
+    public function nextTemporary(?int $year = null): string
+    {
+        $prefix = sprintf('%02d', ($year ?? $this->currentSchoolYearStart()) % 100);
+
+        for ($attempt = 0; $attempt < 50; $attempt++) {
+            $candidate = $prefix.($this->random ? ($this->random)() : sprintf('%06d', random_int(0, 999999)));
+            if (! Student::withTrashed()->where(fn ($q) => $q->where('student_no', $candidate)->orWhere('temporary_no', $candidate)
+                ->orWhere('portal_username', $candidate))->exists()) {
+                return $candidate;
+            }
+        }
+
+        throw new RuntimeException("Could not find a free temporary ID for {$prefix} after 50 tries.");
+    }
+
     /** Start year of the current school year (e.g. 2026 for 2026-2027), or this calendar year if none is set. */
     public function currentSchoolYearStart(): int
     {

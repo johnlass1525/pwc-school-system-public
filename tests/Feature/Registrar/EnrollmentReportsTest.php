@@ -3,6 +3,7 @@
 namespace Tests\Feature\Registrar;
 
 use App\Models\User;
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Pages\Reports\ClassLists;
@@ -243,7 +244,8 @@ class EnrollmentReportsTest extends RegistrarTestCase
 
     public function test_reports_need_registrar_view(): void
     {
-        $this->actingAs($this->userWithRole('cashier'));
+        // A cashier given the report page (cashiers have no Enrollment pages of their own).
+        $this->actingAs($this->userWithRole('cashier')->givePermissionTo(PageAccess::permission('registrar.enrollment_summary')));
         $this->get(EnrollmentSummary::getUrl())->assertOk();
 
         $this->actingAs(User::factory()->create());

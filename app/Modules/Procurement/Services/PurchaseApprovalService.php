@@ -25,10 +25,18 @@ class PurchaseApprovalService
 
     public function hasApprovalAccess(User $actor): bool
     {
-        if ($actor->canAny([self::ACCOUNTING_PERMISSION, self::PROCUREMENT_PERMISSION])) {
-            return true;
-        }
+        return $this->approvesByPermission($actor) || $this->isUnitHead($actor);
+    }
 
+    /** Approves at the accounting or procurement stage (role permissions). */
+    public function approvesByPermission(User $actor): bool
+    {
+        return $actor->canAny([self::ACCOUNTING_PERMISSION, self::PROCUREMENT_PERMISSION]);
+    }
+
+    /** Supervises active employees, so approves their purchase requests as unit head. */
+    public function isUnitHead(User $actor): bool
+    {
         $employeeId = $actor->employee()->active()->value('id');
 
         return $employeeId !== null && Employee::query()->active()->where('supervisor_id', $employeeId)->exists();

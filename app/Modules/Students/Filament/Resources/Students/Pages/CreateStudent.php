@@ -45,7 +45,7 @@ class CreateStudent extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return "Student registered as {$this->record->student_no}";
+        return "Student registered with temporary ID {$this->record->student_no}";
     }
 
     protected function getRedirectUrl(): string

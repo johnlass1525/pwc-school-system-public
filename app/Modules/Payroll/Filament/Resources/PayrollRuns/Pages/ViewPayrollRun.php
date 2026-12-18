@@ -37,7 +37,8 @@ class ViewPayrollRun extends ViewRecord
             ? 'Posted '.$run->posted_at?->format('M j, Y g:i A').' by '.($run->poster?->name ?? '-').($run->journalEntry ? " · {$run->journalEntry->entry_no}" : '')
             : 'Draft: recompute after DTR, leave or pay item changes; post when it is final.'.($run->remarks ? " ({$run->remarks})" : '');
 
-        return $status.(! $run->isThirteenthMonth() && ! $run->dtr_deductions ? ' No DTR deductions in this cut-off.' : '')
+        return $status.($run->isForConsultants() ? ' Consultants: salary without DTR deductions or contributions, less tax and Pay Items.'
+            : (! $run->isThirteenthMonth() && ! $run->dtr_deductions ? ' No DTR deductions in this cut-off.' : ''))
             .(! $run->isThirteenthMonth() && ! $run->overtime_pay ? ' No overtime pay in this cut-off.' : '');
     }
 
@@ -63,8 +64,8 @@ class ViewPayrollRun extends ViewRecord
                 ->visible(fn () => ! $this->run()->isPosted() && PayrollRunResource::canManage())
                 ->requiresConfirmation()->modalDescription('Computes every employee again from the current contracts, DTR, leave and pay items. One-off adjustments are kept.')
                 ->schema(fn () => $this->run()->isThirteenthMonth() ? [] : [
-                    Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')
-                        ->default(fn () => $this->run()->dtr_deductions),
+                    ...($this->run()->isForConsultants() ? [] : [Toggle::make('dtr_deductions')->label('Deduct late, undertime, absences and leave without pay')
+                        ->default(fn () => $this->run()->dtr_deductions)]),
                     Toggle::make('overtime_pay')->label('Pay overtime')->default(fn () => $this->run()->overtime_pay),
                 ])
                 ->action(function (array $data) use ($fail) {

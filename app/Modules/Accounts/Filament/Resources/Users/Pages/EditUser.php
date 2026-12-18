@@ -23,7 +23,7 @@ class EditUser extends EditRecord
             ...$data,
             'roles' => $user->roles()->pluck('name')->all(),
             'employee_id' => $user->employee?->id,
-            ...UserResource::pagesToForm(app(AccountService::class)->pagesOf($user)),
+            ...UserResource::pagesToForm(app(AccountService::class)->tickedPages($user)),
         ];
     }
 
@@ -37,7 +37,7 @@ class EditUser extends EditRecord
                 $data,
                 array_values($data['roles'] ?? []),
                 ($data['employee_id'] ?? null) ? (int) $data['employee_id'] : null,
-                UserResource::pagesFromForm($data),
+                ...app(AccountService::class)->splitTickedPages(array_values($data['roles'] ?? []), UserResource::pagesFromForm($data)),
             );
         } catch (ValidationException $e) {
             throw ValidationException::withMessages(

@@ -61,7 +61,7 @@ class StudentPortalTest extends RegistrarTestCase
         $home = route('student-portal.home');
 
         $this->get($home)->assertRedirect($login);
-        $this->get($login)->assertOk()->assertSee('Student/Parent sign in');
+        $this->get($login)->assertRedirect(route('filament.admin.auth.login')); // the one sign-in page
         $this->from($login)->post(route('student-portal.authenticate'), ['username' => $student->student_no])->assertSessionHasErrors('password');
         $this->post(route('student-portal.authenticate'), ['username' => $student->student_no, 'password' => 'incorrect'])->assertSessionHasErrors('username');
         $this->assertSame(1, $student->fresh()->portal_failed_attempts);
@@ -74,7 +74,7 @@ class StudentPortalTest extends RegistrarTestCase
         foreach (StudentPortalPage::cases() as $page) {
             $this->get($this->portalPage($page))->assertOk()->assertSee($page->label());
         }
-        $this->get(route('student-evaluation.login'))->assertOk();
+        $this->get(route('student-evaluation.login'))->assertRedirect(route('student-evaluation.index')); // signed in on the portal
 
         $student->update(['status' => StudentStatus::Inactive]);
         $this->app['auth']->forgetGuards();

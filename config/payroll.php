@@ -23,6 +23,9 @@ return [
     // 13th month pay and other benefits are tax-exempt up to this a year (TRAIN); the excess is taxable.
     'thirteenth_month_exempt' => 90000,
 
+    // Consultants' 13th month pay has no exemption: this flat rate of the whole amount is withheld (10%).
+    'consultant_thirteenth_month_tax' => 0.10,
+
     // Overtime (approved entries, for employees with overtime pay on): hours x hourly rate x this (125%).
     'overtime_rate' => 1.25,
 

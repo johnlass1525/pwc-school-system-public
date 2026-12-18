@@ -67,6 +67,7 @@ class Student extends Authenticatable implements AuditableContract
             'regularity' => Regularity::class,
             'admitted_on' => 'date',
             'public_school' => 'boolean',
+            'is_temporary' => 'boolean',
             'last_school_average' => 'decimal:2',
             'portal_password' => 'hashed',
             'portal_requires_setup' => 'boolean',

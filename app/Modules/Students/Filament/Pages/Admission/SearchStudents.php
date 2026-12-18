@@ -58,7 +58,8 @@ class SearchStudents extends AdmissionDropdownPage implements HasTable
             ->defaultSort('last_name')
             ->paginated([25, 50, 100])->defaultPaginationPageOption(25)
             ->columns([
-                TextColumn::make('student_no')->label('Student no.')->searchable()->sortable(),
+                TextColumn::make('student_no')->label('Student no.')->searchable(['student_no', 'temporary_no'])->sortable()
+                    ->description(fn (Student $record) => $record->is_temporary ? 'Temporary ID' : null),
                 TextColumn::make('full_name')->label('Name')->searchable(['last_name', 'first_name', 'middle_name'])
                     ->sortable(['last_name', 'first_name']),
                 TextColumn::make('program.code')->label('Course / strand')->placeholder('-'),

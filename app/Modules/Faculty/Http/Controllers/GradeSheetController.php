@@ -13,8 +13,9 @@ class GradeSheetController
 {
     public function __invoke(Request $request, int $classSchedule, FacultyClassroom $classroom, FacultyGradeSheet $sheets): Response
     {
-        $teacher = $request->user('faculty');
-        abort_unless($teacher instanceof User, 403);
+        // Printed from the Faculty Portal, or from the same page under Administration's Faculty module.
+        $teacher = $request->user('faculty') ?? $request->user('web');
+        abort_unless($teacher instanceof User && $teacher->canAccessFacultyPortal(), 403);
 
         $class = $classroom->classes($teacher)->with(['subject', 'section.gradeLevel', 'term.schoolYear', 'instructor'])->findOrFail($classSchedule);
         $filename = Str::slug("grade-sheet-{$class->subject->code}-{$class->section->name}-{$class->term->name}").'.pdf';

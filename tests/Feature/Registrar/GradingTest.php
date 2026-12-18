@@ -159,7 +159,7 @@ class GradingTest extends RegistrarTestCase
 
     public function test_teacher_encodes_a_whole_class_on_the_encode_page(): void
     {
-        $teacher = $this->userWithRole('teacher');
+        $teacher = $this->teacherWithPages('registrar.encode_grades');
         $this->actingAs($teacher);
 
         $g7 = $this->level('G7');
@@ -208,6 +208,9 @@ class GradingTest extends RegistrarTestCase
         $this->get(EncodeGrades::getUrl())->assertForbidden();
 
         $this->actingAs($this->userWithRole('teacher'));
+        $this->get(EncodeGrades::getUrl())->assertForbidden(); // faculty encode in the Faculty Portal
+
+        $this->actingAs($this->teacherWithPages('registrar.encode_grades'));
         $this->get(EncodeGrades::getUrl())->assertOk();
     }
 }

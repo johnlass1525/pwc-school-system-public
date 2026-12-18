@@ -20,6 +20,7 @@ use App\Modules\Registrar\Services\GradeSheetService;
 use App\Modules\Registrar\Services\GradingService;
 use App\Modules\Registrar\Services\TranscriptService;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -73,15 +74,32 @@ class FacultyWorkspace extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return (bool) auth('faculty')->user()?->canAccessFacultyPortal();
+        return (bool) static::signedInUser()?->canAccessFacultyPortal();
+    }
+
+    /**
+     * The teacher signed in on the panel this page is open in: the Faculty Portal, or Administration, where the same
+     * pages sit under the Faculty module so the other modules stay in the sidebar (user request 2026-12-18).
+     */
+    private static function signedInUser(): ?User
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User ? $user : null;
+    }
+
+    private static function isInAdministration(): bool
+    {
+        return Filament::getCurrentPanel()?->getId() === 'admin';
     }
 
     public static function getNavigationItems(): array
     {
         return array_map(
             fn (FacultyPage $page, int $index): NavigationItem => NavigationItem::make($page->label())
-                ->group($page->group())->sort($index)->icon($page->icon())
-                ->url(static::getUrl($page === FacultyPage::Syllabus ? [] : ['screen' => $page->value], panel: 'faculty'))
+                ->group(static::isInAdministration() ? FacultyPage::MODULE : $page->group())->sort($index)->icon($page->icon())
+                ->visible(fn (): bool => static::canAccess())
+                ->url(fn (): string => static::getUrl($page === FacultyPage::Syllabus ? [] : ['screen' => $page->value]))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteName())
                     && original_request()->query('screen', FacultyPage::Syllabus->value) === $page->value),
             FacultyPage::cases(), array_keys(FacultyPage::cases()),
@@ -811,7 +829,7 @@ class FacultyWorkspace extends Page implements HasTable
 
     private function teacher(): User
     {
-        $user = auth('faculty')->user();
+        $user = static::signedInUser();
         abort_unless($user instanceof User && $user->canAccessFacultyPortal(), 403);
 
         return $user;

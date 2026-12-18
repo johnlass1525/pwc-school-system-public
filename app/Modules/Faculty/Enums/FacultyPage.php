@@ -20,6 +20,9 @@ enum FacultyPage: string
     case EncodeReferral = 'encode-student-referral';
     case Referrals = 'list-of-student-referrals';
 
+    /** The Administration sidebar module that links the Faculty Portal pages for teachers. */
+    public const MODULE = 'Faculty';
+
     public const CLASS_MANAGEMENT = 'Class Management';
 
     public const STUDENT_PERFORMANCE = 'Student’s Performance';

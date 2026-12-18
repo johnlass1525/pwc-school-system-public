@@ -2,12 +2,13 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Models\User;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Pages\FacultySubjects;
-use App\Modules\Registrar\Models\ClassSchedule;
+use App\Modules\Registrar\Models\Section;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\ClassScheduleService;
 use App\Modules\Registrar\Services\FacultyLoadService;
@@ -21,9 +22,9 @@ class FacultySubjectsTest extends RegistrarTestCase
     /** @var array<string, int> */
     private array $subjects;
 
-    private \App\Modules\Registrar\Models\Section $sectionA;
+    private Section $sectionA;
 
-    private \App\Modules\Registrar\Models\Section $sectionB;
+    private Section $sectionB;
 
     protected function setUp(): void
     {
@@ -117,11 +118,11 @@ class FacultySubjectsTest extends RegistrarTestCase
 
     public function test_access(): void
     {
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.faculty_subjects'));
         $this->get(FacultySubjects::getUrl())->assertOk();          // view only
         $this->assertFalse(FacultySubjects::canEdit());
 
-        $this->actingAs(\App\Models\User::factory()->create()->assignRole('hr_officer'));
+        $this->actingAs(User::factory()->create()->assignRole('hr_officer'));
         $this->get(FacultySubjects::getUrl())->assertForbidden();
         $this->get(route('documents.faculty-load', ['employee' => $this->teacher->id]))->assertForbidden();
     }

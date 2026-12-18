@@ -139,7 +139,7 @@ class GraduatesTest extends RegistrarTestCase
 
     public function test_search_records_finds_graduates_of_any_year(): void
     {
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.graduate_records', 'registrar.graduates_management'));
         $old = Graduation::query()->create(['student_id' => Student::factory()->create(['last_name' => 'OLDGRAD'])->id, 'graduated_on' => '2015-04-01']);
         $recent = Graduation::query()->create(['student_id' => Student::factory()->create(['last_name' => 'NEWGRAD'])->id, 'graduated_on' => '2026-04-01', 'special_order_no' => 'SO-77']);
 

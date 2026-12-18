@@ -142,7 +142,8 @@ class PayItem extends Model implements AuditableContract
      */
     public function upcomingCutoffs(int $count = 12, bool $anyCutoff = false): array
     {
-        $posted = PayrollRun::query()->where('type', 'regular')->where('status', 'posted')->get(['period_year', 'period_month', 'cutoff'])
+        $payees = PayrollRun::payeesOf($this->employee?->currentContract);
+        $posted = PayrollRun::query()->where('type', 'regular')->where('payees', $payees)->where('status', 'posted')->get(['period_year', 'period_month', 'cutoff'])
             ->map(fn (PayrollRun $r) => "{$r->period_year}-{$r->period_month}-{$r->cutoff}")->all();
         $skipped = $this->skips()->get()->map(fn (PayItemSkip $s) => "{$s->period_year}-{$s->period_month}-{$s->cutoff}")->all();
         $month = today()->startOfMonth();

@@ -53,7 +53,7 @@ class PayrollSetup extends Page
         'philhealth' => ['rate'],
         'pagibig' => ['ee_rate', 'ee_rate_low', 'er_rate'],
         'peraa' => ['er_rate', 'ee_rate'],
-        'general' => ['overtime_rate'],
+        'general' => ['overtime_rate', 'consultant_thirteenth_month_tax'],
         'loans' => ['min_net_rate'],
     ];
 
@@ -148,8 +148,10 @@ class PayrollSetup extends Page
                         $money('thirteenth_month_exempt', 'Tax-exempt 13th month pay and benefits (a year)'),
                         TextInput::make('overtime_rate')->label('Overtime rate (of the hourly rate)')->numeric()->required()->suffix('%')
                             ->minValue(100)->maxValue(500)->helperText('Overtime pay = hours x hourly rate x this.'),
+                        $percent('consultant_thirteenth_month_tax', 'Consultants\' 13th month tax')
+                            ->helperText('Flat rate of a consultant\'s whole 13th month pay (no exemption).'),
                     ]),
-                ], 'How payroll applies the tables: when contributions are deducted, how daily and hourly rates are worked out from the monthly salary, the yearly tax exemption of the 13th month pay, and the overtime rate.'),
+                ], 'How payroll applies the tables: when contributions are deducted, how daily and hourly rates are worked out from the monthly salary, the yearly tax exemption of the 13th month pay, the overtime rate, and the flat tax on consultants\' 13th month pay.'),
                 $this->tab('loans', 'Loan cap', [
                     Grid::make(4)->schema([
                         Toggle::make('enabled')->label('Check loans against the cap')->inline(false),

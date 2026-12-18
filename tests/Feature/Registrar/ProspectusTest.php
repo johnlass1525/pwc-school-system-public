@@ -8,8 +8,8 @@ use App\Modules\Registrar\Filament\Resources\Curricula\CurriculumResource;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\CreateCurriculum;
 use App\Modules\Registrar\Filament\Resources\Curricula\Pages\EditCurriculum;
 use App\Modules\Registrar\Filament\Resources\Curricula\RelationManagers\CurriculumSubjectsRelationManager;
+use App\Modules\Registrar\Filament\Resources\Subjects\Pages\ManageSubjects;
 use App\Modules\Registrar\Models\Curriculum;
-use App\Modules\Registrar\Models\Program;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\ProspectusService;
 use Database\Seeders\BsitCurricula20202021Seeder;
@@ -51,13 +51,14 @@ class ProspectusTest extends RegistrarTestCase
 
         $this->assertSame(['First Year', 'Second Year', 'Third Year', 'Fourth Year'], array_column($p['years'], 'label'));
         $this->assertSame('COLLEGE REGULAR', $p['department_line']);
-        $this->assertSame(['First Semester', 'Second Semester'], array_column($p['years'][0]['terms'], 'label'));
+        $this->assertSame(['First Semester', 'Second Semester', 'SUMMER'], array_column($p['years'][0]['terms'], 'label'));
+        $this->assertSame(['PWC 002', 'GECC 006', 'ITBC 004'], array_column($p['years'][0]['terms'][2]['subjects'], 'code'));
 
-        // Every term total of BSIT.pdf: [lec hrs, lab hrs, lec units, lab units, units].
+        // Every term total of BSIT.pdf, Summer on its own: [lec hrs, lab hrs, lec units, lab units, units].
         $this->assertTermTotals([
-            [[360, 54, 20, 3, 23], [522, 54, 29, 3, 32]],
-            [[360, 54, 20, 3, 23], [468, 108, 26, 6, 32]],
-            [[324, 108, 18, 6, 24], [450, 144, 25, 8, 33]],
+            [[360, 54, 20, 3, 23], [378, 36, 21, 2, 23], [144, 18, 8, 1, 9]],
+            [[360, 54, 20, 3, 23], [342, 72, 19, 4, 23], [126, 36, 7, 2, 9]],
+            [[324, 108, 18, 6, 24], [306, 126, 17, 7, 24], [144, 18, 8, 1, 9]],
             [[144, 18, 8, 1, 9], [18, 90, 1, 5, 6]],
         ], $p);
 
@@ -96,12 +97,12 @@ class ProspectusTest extends RegistrarTestCase
         $this->assertSame('COLLEGE EVENING', $p['department_line']);
         $this->assertSame(['First Year', 'Second Year', 'Third Year', 'Fourth Year', 'Fifth Year'], array_column($p['years'], 'label'));
 
-        // Every term total of BSIT (EVENING).pdf.
+        // Every term total of BSIT (EVENING).pdf, Summer on its own.
         $this->assertTermTotals([
-            [[288, 18, 16, 1, 17], [414, 0, 23, 0, 23]],
-            [[270, 36, 15, 2, 17], [342, 72, 19, 4, 23]],
-            [[234, 90, 13, 5, 18], [306, 126, 17, 7, 24]],
-            [[252, 72, 14, 4, 18], [360, 72, 20, 4, 24]],
+            [[288, 18, 16, 1, 17], [306, 0, 17, 0, 17], [108, 0, 6, 0, 6]],
+            [[270, 36, 15, 2, 17], [252, 54, 14, 3, 17], [90, 18, 5, 1, 6]],
+            [[234, 90, 13, 5, 18], [234, 90, 13, 5, 18], [72, 36, 4, 2, 6]],
+            [[252, 72, 14, 4, 18], [252, 72, 14, 4, 18], [108, 0, 6, 0, 6]],
             [[162, 54, 9, 3, 12], [18, 90, 1, 5, 6]],
         ], $p);
 
@@ -111,7 +112,7 @@ class ProspectusTest extends RegistrarTestCase
 
         // Same subjects are shared with the Regular curriculum (one subject record per code).
         $this->assertSame(1, Subject::query()->where('code', 'ITCC 003')->count());
-        $itcc003 = collect($p['years'][1]['terms'][1]['subjects'])->firstWhere('code', 'ITCC 003');
+        $itcc003 = collect($p['years'][1]['terms'][2]['subjects'])->firstWhere('code', 'ITCC 003'); // 2nd year Summer
         $this->assertSame('ITCC 002', $itcc003['prerequisites']);
     }
 
@@ -119,14 +120,15 @@ class ProspectusTest extends RegistrarTestCase
     {
         $this->seed(BsitCurricula20202021Seeder::class);
         $curriculum = $this->bsitCurriculum();
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.curricula'));
 
         $this->get(CurriculumResource::getUrl('view', ['record' => $curriculum]))->assertOk()
             ->assertSee('BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY')
             ->assertSee('2020 - 2021')
             ->assertSee('Second Semester')
+            ->assertSee('SUMMER')
             ->assertSee('TOTAL ACADEMIC UNIT(S): 23.0')
-            ->assertSee('TOTAL ACADEMIC UNIT(S): 33.0');
+            ->assertSee('TOTAL ACADEMIC UNIT(S): 9.0');
 
         $pdf = $this->get(route('documents.prospectus', $curriculum))->assertOk();
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
@@ -188,14 +190,14 @@ class ProspectusTest extends RegistrarTestCase
         ])->assertHasNoTableActionErrors();
 
         $p = app(ProspectusService::class)->build($curriculum->fresh());
-        $this->assertSame(35.0, $p['years'][0]['terms'][1]['totals']['units']);
+        $this->assertSame(26.0, $p['years'][0]['terms'][1]['totals']['units']); // 23 printed + 3
     }
 
     public function test_subject_form_fills_hours_from_units(): void
     {
         $this->actingAs($this->userWithRole('registrar'));
 
-        Livewire::test(\App\Modules\Registrar\Filament\Resources\Subjects\Pages\ManageSubjects::class)
+        Livewire::test(ManageSubjects::class)
             ->mountAction('create')
             ->setActionData(['department' => 'college', 'lec_units' => 2, 'lab_units' => 1])
             ->assertActionDataSet(['lec_hours' => 36.0, 'lab_hours' => 18.0]);

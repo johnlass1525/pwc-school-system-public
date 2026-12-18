@@ -37,15 +37,24 @@ class Overtime extends Model implements AuditableContract
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /** A posted regular payroll covers the date: the entry can no longer change. */
-    public static function isLocked(string $date): bool
+    /**
+     * A posted regular payroll covers the date: the entry can no longer change. With an employee, only the payroll
+     * paying them counts (a posted consultants' payroll doesn't lock employees' overtime, nor the other way round).
+     */
+    public static function isLocked(string $date, ?int $employeeId = null): bool
     {
-        return PayrollRun::query()->where('type', 'regular')->where('status', 'posted')
-            ->whereDate('period_from', '<=', $date)->whereDate('period_to', '>=', $date)->exists();
+        $runs = PayrollRun::query()->where('type', 'regular')->where('status', 'posted')
+            ->whereDate('period_from', '<=', $date)->whereDate('period_to', '>=', $date)->get();
+        $employee = $employeeId ? Employee::query()->find($employeeId) : null;
+        if (! $employee) {
+            return $runs->isNotEmpty();
+        }
+
+        return $runs->contains(fn (PayrollRun $run) => PayrollRun::regularFor($employee, $run->period_year, $run->period_month, $run->cutoff)?->is($run));
     }
 
     public function locked(): bool
     {
-        return self::isLocked($this->work_date->toDateString());
+        return self::isLocked($this->work_date->toDateString(), $this->employee_id);
     }
 }

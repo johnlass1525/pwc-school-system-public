@@ -98,8 +98,8 @@ class OvertimeResource extends Resource
                 ->live()->helperText(fn (Get $get) => self::overtimePayHelp($get('employee_id'))),
             DatePicker::make('work_date')->label('Date')->required()
                 ->rules([
-                    fn (?Model $record): Closure => function (string $attribute, $value, Closure $fail): void {
-                        if ($value && Overtime::isLocked((string) $value)) {
+                    fn (Get $get, ?Model $record): Closure => function (string $attribute, $value, Closure $fail) use ($get): void {
+                        if ($value && Overtime::isLocked((string) $value, (int) $get('employee_id') ?: null)) {
                             $fail('A posted payroll covers that date; reopen it first.');
                         }
                     },

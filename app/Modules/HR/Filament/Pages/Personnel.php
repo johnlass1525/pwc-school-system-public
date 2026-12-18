@@ -2,6 +2,7 @@
 
 namespace App\Modules\HR\Filament\Pages;
 
+use App\Modules\Accounts\Support\PageAccess;
 use App\Modules\HR\Enums\PersonnelScreen;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\HR\Models\Employee;
@@ -59,6 +60,27 @@ class Personnel extends Page
 
     private const EDITOR_SCREENS = ['manage-team', 'separation', 'employee-picture', 'salary-benefits'];
 
+    /** Screens of this page, each ticked on its own on User accounts (page "hr.personnel.<screen>"). */
+    public const SCREEN_PAGES = ['201-file', 'contact-info', 'manage-team', 'separation', 'employee-picture', 'salary-benefits'];
+
+    public static function permissionKey(string $screen): string
+    {
+        return 'hr.personnel.'.$screen;
+    }
+
+    public static function screenLabel(string $screen): string
+    {
+        return self::MENU[$screen];
+    }
+
+    /** The user may open the screen: its page, the employee records and, for editing screens, sensitive data. */
+    public static function canAccessScreen(string $screen): bool
+    {
+        return in_array($screen, self::SCREEN_PAGES, true) && PageAccess::allowsPage(self::permissionKey($screen))
+            && EmployeeResource::canViewAny()
+            && (! in_array($screen, self::EDITOR_SCREENS, true) || EmployeeResource::canSeeSensitive());
+    }
+
     #[Locked]
     public string $screen = '201-file';
 
@@ -67,7 +89,8 @@ class Personnel extends Page
 
     public static function canAccess(): bool
     {
-        return EmployeeResource::canAccess() || PreviousEmploymentRecord::canAccess()
+        return EmployeeResource::canAccess() || array_any(self::SCREEN_PAGES, fn (string $screen): bool => self::canAccessScreen($screen))
+            || PreviousEmploymentRecord::canAccess()
             || ServiceRecordAndEducation::canAccess() || OfficialBusiness::canAccess()
             || PersonnelMaintenance::canAccess() || PersonnelBatchPrint::canAccess()
             || BiometricEnrollmentPage::canAccessScreen('rfid') || BiometricEnrollmentPage::canAccessScreen('fingerprint');
@@ -77,10 +100,11 @@ class Personnel extends Page
     {
         $children = [];
         $canManagePersonnel = EmployeeResource::canAccess() && EmployeeResource::canSeeSensitive();
+        // Screens not given are left out of the menu, even for those who manage personnel.
 
         foreach (self::MENU as $screen => $label) {
             $url = self::menuUrl($screen);
-            if ($url === null && ! $canManagePersonnel) {
+            if ($url === null && (! $canManagePersonnel || in_array($screen, self::SCREEN_PAGES, true))) {
                 continue;
             }
 
@@ -107,8 +131,7 @@ class Personnel extends Page
         }
 
         return match ($screen) {
-            '201-file', 'contact-info' => EmployeeResource::canAccess() ? self::getUrl(['screen' => $screen]) : null,
-            'manage-team', 'separation', 'employee-picture', 'salary-benefits' => EmployeeResource::canAccess() && EmployeeResource::canSeeSensitive()
+            '201-file', 'contact-info', 'manage-team', 'separation', 'employee-picture', 'salary-benefits' => self::canAccessScreen($screen)
                 ? self::getUrl(['screen' => $screen]) : null,
             'personal-data' => EmployeeResource::canAccess() ? EmployeeResource::getUrl() : null,
             'previous-employment' => PreviousEmploymentRecord::canAccess() ? PreviousEmploymentRecord::getUrl() : null,
@@ -156,8 +179,7 @@ class Personnel extends Page
 
     public function hydrate(): void
     {
-        abort_unless(EmployeeResource::canAccess(), 403);
-        abort_if(in_array($this->screen, self::EDITOR_SCREENS, true) && ! EmployeeResource::canSeeSensitive(), 403);
+        abort_unless(self::canAccessScreen($this->screen), 403);
     }
 
     public function getTitle(): string

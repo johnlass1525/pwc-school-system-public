@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Models\User;
 use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Models\Employee;
 use App\Modules\Registrar\Enums\Department;
@@ -184,11 +185,11 @@ class ClassScheduleTest extends RegistrarTestCase
         $this->get(ClassPrograms::getUrl())->assertOk();
         $this->get(RoomResource::getUrl('index'))->assertOk();
 
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.class_programs'));
         $this->get(ClassPrograms::getUrl())->assertOk();
         Livewire::test(ClassPrograms::class)->call('add')->assertForbidden(); // teachers can view, not add
 
-        $this->actingAs(\App\Models\User::factory()->create()->assignRole('hr_officer'));
+        $this->actingAs(User::factory()->create()->assignRole('hr_officer'));
         $this->get(ClassPrograms::getUrl())->assertForbidden();
     }
 }

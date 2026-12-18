@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Accounting;
 
+use App\Models\User;
 use App\Modules\Accounting\Enums\AdjustmentType;
 use App\Modules\Accounting\Enums\LineKind;
 use App\Modules\Accounting\Enums\PaymentMethod;
 use App\Modules\Accounting\Filament\Pages\Payment as PaymentPage;
 use App\Modules\Accounting\Filament\Pages\StudentLedger;
 use App\Modules\Accounting\Filament\Resources\PromissoryNotes\Pages\ManagePromissoryNotes;
+use App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource;
 use App\Modules\Accounting\Models\FeeAdjustment;
 use App\Modules\Accounting\Models\PaymentLine;
 use App\Modules\Accounting\Models\PaymentScheme;
@@ -17,12 +19,18 @@ use App\Modules\Accounting\Services\LedgerService;
 use App\Modules\Accounting\Services\PaymentService;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
+use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Enrollment;
 use App\Modules\Registrar\Models\Program;
+use App\Modules\Registrar\Models\Room;
 use App\Modules\Registrar\Models\Subject;
+use App\Modules\Registrar\Services\ChangeOfSubjectsService;
 use App\Modules\Registrar\Services\EnrollmentService;
+use App\Modules\Students\Filament\Pages\Admission\TemporaryStudents;
 use App\Modules\Students\Models\Student;
+use App\Modules\Students\Services\StudentNumberService;
+use App\Modules\Students\Services\StudentService;
 use Database\Seeders\FeeTable20262027Seeder;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -93,6 +101,58 @@ class EnrollmentFlowTest extends RegistrarTestCase
         $other = $this->student();
         PromissoryNote::query()->create(['pn_no' => 'PN-1', 'student_id' => $other->id, 'term_id' => $this->firstSem->id, 'amount' => 2500, 'promised_on' => today()->addWeek(), 'reason' => 'Payday', 'approved_by' => 'Finance']);
         $this->assertNotNull($this->enroll($other)->id);
+    }
+
+    public function test_registration_gives_a_temporary_id_and_enrollment_the_official_number(): void
+    {
+        $this->actingAs($this->userWithRole('registrar'));
+        $students = app(StudentService::class);
+        $data = ['curriculum_id' => $this->curriculum->id, 'last_name' => 'Santos', 'first_name' => 'Ana', 'birthdate' => '2008-01-02', 'sex' => 'female'];
+
+        // Registration: a temporary ID, the school year (26) then 6 random digits, not official yet.
+        $first = $students->register($data);
+        $second = $students->register([...$data, 'first_name' => 'Ben']);
+        $this->assertTrue($first->is_temporary);
+        $this->assertMatchesRegularExpression('/^26\d{6}$/', $first->student_no);
+        $this->assertNotSame($first->student_no, $second->student_no);
+
+        // A taken number is never issued again.
+        try {
+            (new StudentNumberService)->useRandom(fn () => substr($first->student_no, 2))->nextTemporary();
+            $this->fail('Issued a taken temporary ID.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Could not find a free temporary ID', $e->getMessage());
+        }
+
+        // Downpayment on the temporary ID, then enrollment issues the official YY-NNNN-NNN number.
+        $this->pay($first, '0070001', 2500, $this->firstSem->id);
+        $temporary = $first->student_no;
+        $this->enroll($first);
+        $first->refresh();
+        $this->assertFalse($first->is_temporary);
+        $this->assertMatchesRegularExpression('/^26-\d{4}-\d{3}$/', $first->student_no);
+        $this->assertSame($temporary, $first->temporary_no);
+        $this->assertNotContains($first->id, Student::query()->where('is_temporary', true)->pluck('id'));
+
+        // The other did not pursue: deleted from Temporary Students (archived), and the ID is never issued again.
+        $this->actingAs(tap(User::factory()->create())->assignRole('super_admin'));
+        Livewire::test(TemporaryStudents::class)
+            ->assertCanSeeTableRecords([$second])->assertCanNotSeeTableRecords([$first])
+            ->callTableAction('deleteTemporary', $second)->assertNotified();
+        $this->assertSoftDeleted($second);
+        $this->assertNotSame($second->student_no, $students->register([...$data, 'first_name' => 'Cris'])->student_no);
+
+        // Enrolled students, or temporary ones with a valid official receipt, can't be deleted this way.
+        $paid = $students->register([...$data, 'first_name' => 'Dina']);
+        $this->pay($paid, '0070002', 2500, $this->firstSem->id);
+        foreach ([$first, $paid] as $student) {
+            try {
+                $students->deleteTemporary($student->fresh());
+                $this->fail("Deleted {$student->first_name}.");
+            } catch (ValidationException) {
+                $this->assertNotSoftDeleted($student);
+            }
+        }
     }
 
     public function test_assessment_matches_the_old_certification_of_registration(): void
@@ -166,7 +226,7 @@ class EnrollmentFlowTest extends RegistrarTestCase
         $this->assertSame('PN-'.now()->format('Y').'-0001', $note->pn_no);
         $this->assertNotNull($this->enroll($student)->id);
 
-        $this->get(\App\Modules\Accounting\Filament\Resources\PromissoryNotes\PromissoryNoteResource::getUrl())->assertOk()->assertSee($note->pn_no);
+        $this->get(PromissoryNoteResource::getUrl())->assertOk()->assertSee($note->pn_no);
     }
 
     public function test_block_enrollment_needs_a_section_and_its_schedule_prints(): void
@@ -183,8 +243,8 @@ class EnrollmentFlowTest extends RegistrarTestCase
         }
 
         $section = $this->section($this->level('COL1'), 'BSIT 1-A', $this->bsit);
-        $room = \App\Modules\Registrar\Models\Room::query()->create(['building' => 'Main', 'code' => 'MG 401', 'name' => 'MG 401', 'type' => 'classroom', 'capacity_regular' => 40]);
-        \App\Modules\Registrar\Models\ClassSchedule::query()->create([
+        $room = Room::query()->create(['building' => 'Main', 'code' => 'MG 401', 'name' => 'MG 401', 'type' => 'classroom', 'capacity_regular' => 40]);
+        ClassSchedule::query()->create([
             'term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_id' => Subject::query()->where('code', 'ITCC 001')->value('id'),
             'curriculum_id' => $this->curriculum->id, 'component' => 'lec', 'days' => ['M', 'W'], 'time_from' => '13:00', 'time_to' => '16:00', 'room_id' => $room->id,
         ]);
@@ -207,10 +267,10 @@ class EnrollmentFlowTest extends RegistrarTestCase
         $this->actingAs($this->userWithRole('registrar'));
         config(['fees.require_downpayment' => false]);
         $student = $this->student();
-        $room = \App\Modules\Registrar\Models\Room::query()->create(['building' => 'Main', 'code' => 'MG 402', 'name' => 'MG 402', 'type' => 'classroom', 'capacity_regular' => 40]);
+        $room = Room::query()->create(['building' => 'Main', 'code' => 'MG 402', 'name' => 'MG 402', 'type' => 'classroom', 'capacity_regular' => 40]);
         $a = tap($this->section($this->level('COL1'), 'IRR-A', $this->bsit), fn ($s) => $s->update(['is_block' => false]));
         $b = tap($this->section($this->level('COL1'), 'IRR-B', $this->bsit), fn ($s) => $s->update(['is_block' => false]));
-        $meet = fn ($section, string $code, array $days) => \App\Modules\Registrar\Models\ClassSchedule::query()->create([
+        $meet = fn ($section, string $code, array $days) => ClassSchedule::query()->create([
             'term_id' => $this->firstSem->id, 'section_id' => $section->id, 'subject_id' => Subject::query()->where('code', $code)->value('id'),
             'curriculum_id' => $this->curriculum->id, 'component' => 'lec', 'days' => $days, 'time_from' => '08:00', 'time_to' => '10:00', 'room_id' => $room->id,
         ]);
@@ -228,7 +288,7 @@ class EnrollmentFlowTest extends RegistrarTestCase
 
         // Enrollments saved before the fix get their sections from the data migration (assignSections).
         $enrollment->subjects()->update(['section_id' => null]);
-        $this->assertSame(2, app(\App\Modules\Registrar\Services\ChangeOfSubjectsService::class)->assignSections($enrollment->fresh()));
+        $this->assertSame(2, app(ChangeOfSubjectsService::class)->assignSections($enrollment->fresh()));
         $this->assertSame(['IRR-B', 'IRR-B'], $enrollment->subjects()->with('section')->get()->pluck('section.name')->all());
     }
 

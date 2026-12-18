@@ -21,6 +21,7 @@ use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Models\Term;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Student;
+use App\Modules\Students\Services\StudentService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -138,6 +139,9 @@ class EnrollmentService
                     throw ValidationException::withMessages(['section_id' => "Section {$section->name} is full ({$section->capacity} students)."]);
                 }
             }
+
+            // First enrollment: a temporary student gets the official student number.
+            app(StudentService::class)->makeOfficial($student);
 
             $enrollment = Enrollment::query()->create([
                 'student_id' => $student->id,
@@ -338,6 +342,9 @@ class EnrollmentService
                     throw ValidationException::withMessages(['section_id' => "Section {$section->name} is full ({$section->capacity} students)."]);
                 }
             }
+
+            // First enrollment: a temporary student gets the official student number.
+            app(StudentService::class)->makeOfficial($student);
 
             $enrollment = Enrollment::query()->create([
                 'student_id' => $student->id,

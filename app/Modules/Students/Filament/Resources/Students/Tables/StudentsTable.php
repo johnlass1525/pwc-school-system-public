@@ -32,8 +32,9 @@ class StudentsTable
                     ->imageSize(32),
                 TextColumn::make('student_no')
                     ->label('Student no.')
-                    ->searchable()
-                    ->sortable(),
+                    ->searchable(['student_no', 'temporary_no'])
+                    ->sortable()
+                    ->description(fn ($record) => $record->is_temporary ? 'Temporary ID' : null),
                 TextColumn::make('last_name')
                     ->label('Name')
                     ->formatStateUsing(fn ($record) => $record->full_name)

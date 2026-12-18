@@ -7,7 +7,6 @@ use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
 use App\Modules\Registrar\Filament\Pages\Advising\SearchSubject;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
-use App\Modules\Registrar\Models\ClassSchedule;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\ClassScheduleService;
 use App\Modules\Registrar\Services\EnrollmentService;
@@ -45,7 +44,7 @@ class AdvisingMenuTest extends RegistrarTestCase
 
     public function test_assessment_entry_shows_only_to_those_who_may_assess(): void
     {
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('registrar.search_subject'));
         [$xpath, $menu] = $this->menu($this->get(SearchSubject::getUrl())->assertOk()->getContent());
         $labels = collect(iterator_to_array($xpath->query('./ul/li//*[contains(@class, "fi-sidebar-item-label")]', $menu)))->map(fn ($l) => trim($l->textContent))->all();
         $this->assertNotContains('Assessment (Optional fees / Print Form)', $labels);

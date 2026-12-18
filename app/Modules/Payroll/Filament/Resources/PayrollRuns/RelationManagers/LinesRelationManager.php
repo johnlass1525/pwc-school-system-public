@@ -117,6 +117,7 @@ class LinesRelationManager extends RelationManager
         $reason = match ($line->details['dtr_deductions_waived'] ?? null) {
             'employee' => 'DTR deductions are off for this employee (HR > Employees)',
             'run' => 'DTR deductions are off for this payroll (Recompute)',
+            'consultant' => 'Consultants have no DTR deductions',
             default => null,
         };
         $dtr = $line->details['dtr'] ?? [];

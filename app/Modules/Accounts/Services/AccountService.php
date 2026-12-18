@@ -19,12 +19,16 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class AccountService
 {
+    /** @var array<string, array<string, array<int, string>>> rolePages() per set of roles, for this instance */
+    private array $rolePagesCache = [];
+
     /** @var array<string, string> role => what it can do (shown on the account form) */
     public const ROLE_DESCRIPTIONS = [
         'super_admin' => 'Everything, including user accounts',
         'school_head' => 'View students, registrar and HR; approve leave',
         'registrar' => 'Students, enrollment, grades, curricula, class programs, documents',
-        'teacher' => 'Sign in to the Faculty Portal. Link an employee record to work with assigned classes.',
+        'teacher' => 'Sign in to the Faculty Portal. Link an employee record to work with assigned classes. In Administration: own leave, payslips and supply requests only.',
+        'employee' => 'Staff self-service in Administration: own leave, payslips and supply requests (same as a teacher there). Link an employee record.',
         'cashier' => 'View students and enrollments',
         'accountant' => 'View students and enrollments',
         'hr_officer' => 'Employee records, contracts, leave, and attendance',
@@ -51,13 +55,15 @@ class AccountService
     /**
      * @param  array{username: string, name?: string, email?: ?string, password: string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
+     * @param  array<int, string>  $pages  page keys given directly, besides the roles' pages
+     * @param  array<int, string>  $excluded  role pages left out for this user
      */
-    public function create(User $actor, array $data, array $roles, ?int $employeeId = null, array $pages = []): User
+    public function create(User $actor, array $data, array $roles, ?int $employeeId = null, array $pages = [], array $excluded = []): User
     {
         $this->checkRoles($actor, $roles, null, $pages);
         $this->checkPages($actor, $pages, null);
 
-        return DB::transaction(function () use ($data, $roles, $employeeId, $pages) {
+        return DB::transaction(function () use ($data, $roles, $employeeId, $pages, $excluded) {
             $user = User::query()->create([
                 'username' => trim($data['username']),
                 'name' => $employeeId === null
@@ -70,6 +76,7 @@ class AccountService
 
             $user->auditSync('roles', Role::query()->whereIn('name', $roles)->pluck('id')->all());
             $this->syncPages($user, $pages);
+            $this->syncExcluded($user, $roles, $excluded);
             $this->linkEmployee($user, $employeeId);
 
             return $user;
@@ -80,8 +87,9 @@ class AccountService
      * @param  array{username: string, name?: string, email?: ?string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
      * @param  array<int, string>|null  $pages  page keys given to this user directly; null = unchanged
+     * @param  array<int, string>|null  $excluded  role pages left out for this user; null = unchanged
      */
-    public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null, ?array $pages = null): User
+    public function update(User $actor, User $user, array $data, array $roles, ?int $employeeId = null, ?array $pages = null, ?array $excluded = null): User
     {
         $pages ??= $this->pagesOf($user);
         $this->checkRoles($actor, $roles, $user, $pages);
@@ -90,7 +98,7 @@ class AccountService
             $this->checkCanDeactivate($actor, $user, 'is_active');
         }
 
-        return DB::transaction(function () use ($user, $data, $roles, $employeeId, $pages) {
+        return DB::transaction(function () use ($user, $data, $roles, $employeeId, $pages, $excluded) {
             $user->fill([
                 'username' => trim($data['username']),
                 ...(array_key_exists('name', $data) ? ['name' => $data['name']] : []),
@@ -106,6 +114,7 @@ class AccountService
             }
 
             $this->syncPages($user, $pages);
+            $this->syncExcluded($user, $roles, $excluded ?? $user->excluded_pages ?? []);
             $this->linkEmployee($user, $employeeId);
 
             return $user->refresh();
@@ -179,6 +188,59 @@ class AccountService
             ->all();
     }
 
+    /**
+     * Pages the given roles open (super admin opens everything without page permissions, so none).
+     *
+     * @param  array<int, string>  $roles
+     * @return array<string, array<int, string>> page key => labels of the roles that open it
+     */
+    public function rolePages(array $roles): array
+    {
+        sort($roles);
+        $cacheKey = implode(',', $roles);
+        if (isset($this->rolePagesCache[$cacheKey])) {
+            return $this->rolePagesCache[$cacheKey];
+        }
+        $out = [];
+        $pageKeys = array_keys(PageAccess::pages());
+        foreach (Role::query()->whereIn('name', $roles)->with('permissions')->orderBy('id')->get() as $role) {
+            $names = $role->permissions->pluck('name')->flip();
+            foreach ($pageKeys as $key) {
+                if ($names->has(PageAccess::permission($key))) {
+                    $out[$key][] = self::roleLabel($role->name);
+                }
+            }
+        }
+
+        return $this->rolePagesCache[$cacheKey] = $out;
+    }
+
+    /**
+     * Pages ticked for the user on the account form: their roles' pages not left out, and the pages given directly.
+     *
+     * @return array<int, string>
+     */
+    public function tickedPages(User $user): array
+    {
+        $fromRoles = array_diff(array_keys($this->rolePages($user->roles()->pluck('name')->all())), $user->excluded_pages ?? []);
+
+        return array_values(array_unique([...$fromRoles, ...$this->pagesOf($user)]));
+    }
+
+    /**
+     * Splits the pages ticked on the form into the pages to give directly and the role pages to leave out.
+     *
+     * @param  array<int, string>  $roles
+     * @param  array<int, string>  $ticked
+     * @return array{pages: array<int, string>, excluded: array<int, string>}
+     */
+    public function splitTickedPages(array $roles, array $ticked): array
+    {
+        $fromRoles = array_keys($this->rolePages($roles));
+
+        return ['pages' => array_values(array_diff($ticked, $fromRoles)), 'excluded' => array_values(array_diff($fromRoles, $ticked))];
+    }
+
     /** @return array<string, array<int, string>> page key => names of the user's roles that already open it */
     public function pagesFromRoles(User $user): array
     {
@@ -214,6 +276,21 @@ class AccountService
             $user->auditSync('permissions', $ids);
             $user->unsetRelation('permissions');
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+        }
+    }
+
+    /**
+     * Keeps only role pages of the user's roles in the left-out list (audited with the user).
+     *
+     * @param  array<int, string>  $roles
+     * @param  array<int, string>  $excluded
+     */
+    private function syncExcluded(User $user, array $roles, array $excluded): void
+    {
+        $keep = array_values(array_intersect(array_keys($this->rolePages($roles)), $excluded));
+        sort($keep);
+        if ($keep !== ($user->excluded_pages ?? [])) {
+            $user->forceFill(['excluded_pages' => $keep === [] ? null : $keep])->save();
         }
     }
 

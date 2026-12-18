@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Models\User;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\TermType;
-use App\Modules\Registrar\Models\Curriculum;
 use App\Modules\Registrar\Models\Subject;
 use App\Modules\Registrar\Services\ChecklistService;
 use App\Modules\Registrar\Services\EnrollmentService;
@@ -78,7 +78,7 @@ class ChecklistTest extends RegistrarTestCase
         $student = Student::factory()->create(['curriculum_id' => $curriculum->id]);
         $basic = Student::factory()->create();
 
-        $this->actingAs($this->userWithRole('teacher'));
+        $this->actingAs($this->teacherWithPages('students.students'));
         $this->get(StudentResource::getUrl('checklist', ['record' => $student]))->assertOk()->assertSee('GE1')->assertSee('Not taken');
         $this->get(StudentResource::getUrl('checklist', ['record' => $basic]))->assertOk()->assertSee('No curriculum assigned');
 
@@ -86,7 +86,7 @@ class ChecklistTest extends RegistrarTestCase
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
         $this->get(route('documents.checklist', $basic))->assertNotFound();
 
-        $this->actingAs(\App\Models\User::factory()->create()->assignRole('hr_officer'));
+        $this->actingAs(User::factory()->create()->assignRole('hr_officer'));
         $this->get(route('documents.checklist', $student))->assertForbidden();
     }
 }

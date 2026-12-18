@@ -8,6 +8,8 @@ use App\Filament\Dashboard;
 use App\Modules\Accounts\Filament\Pages\LoginActivity;
 use App\Modules\Accounts\Filament\SystemAdministrationMenu;
 use App\Modules\Accounts\Http\Middleware\RecordPanelPageVisit;
+use App\Modules\Faculty\Enums\FacultyPage;
+use App\Modules\Faculty\Filament\Pages\FacultyWorkspace;
 use App\Modules\HR\Filament\Resources\Employees\SecurityMaintenanceResource;
 use App\Modules\HR\Filament\Resources\FacultyEvaluations\Pages\ManageFacultyEvaluations;
 use App\Modules\HR\Filament\Resources\FacultyQuestionnaires\Pages\CreateFacultyQuestionnaire;
@@ -47,6 +49,7 @@ class AdminPanelProvider extends SchoolPanelProvider
                     ->icon(Heroicon::OutlinedClock)->url(fn (): string => LoginActivity::getUrl()),
             ])
             ->navigationGroups([
+                NavigationGroup::make(FacultyPage::MODULE),
                 NavigationGroup::make('Admission'),
                 NavigationGroup::make('Enrollment'),
                 NavigationGroup::make('Fees & Assessment'),
@@ -60,6 +63,8 @@ class AdminPanelProvider extends SchoolPanelProvider
                 NavigationGroup::make(Procurement::GROUP),
                 NavigationGroup::make(SystemAdministrationMenu::GROUP)->collapsed(),
             ])
+            // Teachers see the Faculty Portal pages here too, under the Faculty module (user request 2026-12-18).
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('faculty::styles'), scopes: FacultyWorkspace::class)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('hr::evaluation.panel-style'), scopes: [
                 ManageFacultyEvaluations::class, ListFacultyQuestionnaires::class,
                 CreateFacultyQuestionnaire::class, EditFacultyQuestionnaire::class,
@@ -72,6 +77,7 @@ class AdminPanelProvider extends SchoolPanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
+                FacultyWorkspace::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->middleware([

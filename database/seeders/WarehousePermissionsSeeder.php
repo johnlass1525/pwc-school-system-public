@@ -28,7 +28,7 @@ class WarehousePermissionsSeeder extends Seeder
         Permission::findOrCreate($selfService, 'web');
         $departmentAccess = ['warehouse.view', 'warehouse.request', 'warehouse.self_request', $selfService, ...$this->pages('warehouse-stock', 'department-requests')];
         Role::query()->where('guard_name', 'web')->whereIn('name', [
-            'school_head', 'registrar', 'teacher', 'cashier', 'accountant', 'hr_officer', 'payroll_officer',
+            'school_head', 'registrar', 'teacher', 'employee', 'cashier', 'accountant', 'hr_officer', 'payroll_officer',
         ])->get()->each(fn (Role $role) => $role->givePermissionTo($departmentAccess));
 
         Role::findOrCreate('warehouse_custodian', 'web')->givePermissionTo([

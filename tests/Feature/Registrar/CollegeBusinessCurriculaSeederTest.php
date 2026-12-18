@@ -39,6 +39,24 @@ class CollegeBusinessCurriculaSeederTest extends RegistrarTestCase
         $this->assertCount(16, CollegeBusinessCurriculaSeeder::curricula());
     }
 
+    public function test_summer_subjects_are_in_summer_as_printed(): void
+    {
+        // Summer subjects per printed curriculum ("CURRICULUM TED" PDFs, 2026-12-18); BSBA and BS Entrep (ABM) have none.
+        $printed = [
+            'bmma-2021-2022.csv' => 2, 'bmma-ep-2021-2022.csv' => 3, 'bpe-2020-2021.csv' => 6, 'bpe-ep-2020-2021.csv' => 6,
+            'bsa-abm-2020-2021.csv' => 8, 'bsa-abm-ep-2020-2021.csv' => 6, 'bsa-non-abm-2020-2021.csv' => 9, 'bsa-non-abm-ep-2020-2021.csv' => 6,
+            'bsba-fm-2020-2021.csv' => 0, 'bsba-fm-ep-2020-2021.csv' => 0, 'bsba-fm-non-abm-2020-2021.csv' => 5, 'bsba-fm-non-abm-ep-2020-2021.csv' => 4,
+            'bsentrep-2020-2021.csv' => 0, 'bsentrep-ep-2020-2021.csv' => 0, 'bsentrep-non-abm-2020-2021.csv' => 5, 'bsentrep-non-abm-ep-2020-2021.csv' => 4,
+            'bsit-2020-2021.csv' => 9, 'bsit-ep-2020-2021.csv' => 8,
+        ];
+        foreach ($printed as $file => $count) {
+            $rows = collect(CurriculumImportService::readCsv(database_path("data/curricula/{$file}")));
+            $this->assertSame($count, $rows->where('term', 'summer')->count(), $file);
+        }
+        $bsa = collect(CurriculumImportService::readCsv(database_path('data/curricula/bsa-abm-2020-2021.csv')));
+        $this->assertSame(['AECC 012', 'PWC 002', 'GECC 006'], $bsa->where('year', '1')->where('term', 'summer')->pluck('code')->values()->all());
+    }
+
     public function test_loads_each_course_curriculum_with_prerequisites_and_electives(): void
     {
         $this->actingAs($this->userWithRole('registrar'));

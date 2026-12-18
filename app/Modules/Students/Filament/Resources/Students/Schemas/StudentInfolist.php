@@ -18,7 +18,9 @@ class StudentInfolist
                     ->columnSpan(2)
                     ->columns(3)
                     ->schema([
-                        TextEntry::make('student_no')->label('Student no.')->weight('bold')->copyable(),
+                        TextEntry::make('student_no')->label(fn ($record) => $record->is_temporary ? 'Temporary ID' : 'Student no.')->weight('bold')->copyable()
+                            ->helperText(fn ($record) => $record->is_temporary ? 'Not enrolled yet: the official student number is issued on enrollment.'
+                                : ($record->temporary_no ? "Temporary ID was {$record->temporary_no}" : null)),
                         TextEntry::make('lrn')->label('LRN')->placeholder('-'),
                         TextEntry::make('status')->badge(),
                         TextEntry::make('full_name')->label('Name')->columnSpan(2),

@@ -248,3 +248,31 @@ Registrar > **Grades** dropdown, like the old system's GRADES menu (`GradeSheetS
 - MAPEH as one learning area: its components are listed and averaged separately in the general average. Confirm with the school whether MAPEH counts once (the average of its components).
 - College Latin honors (cum laude etc.) and the dean's list: waiting for the school's rules.
 - Grade 12 curricula and the remaining college curricula: waiting for the PDFs.
+
+### College curricula: Summer subjects (2026-12-18)
+
+The college curricula loaded from the old system (BMMA, BPE, BSA, BSBA, BS Entrep and BSIT, regular and evening) had
+each Summer subject under the 2nd Semester of the same year. Checked against the printed curricula ("CURRICULUM TED"
+PDFs), the CSVs in `database/data/curricula` now put 81 subjects in Summer, and migration
+`2026_12_31_570900_move_college_curricula_summer_subjects` moved them in the loaded curricula. BSBA and BS Entrep (ABM),
+regular and evening, have no Summer. Courses Fees, the prospectus and enrollment read the curriculum, so they follow.
+Students already enrolled are not changed.
+
+### College curricula, second batch (2026-12-18)
+
+From the old system's printed curricula ("E:\CURRICULUM TED\2nd batch" PDFs), `CollegeCurricula2ndBatchSeeder` loads
+twelve 2020-2021 curricula on their existing courses, Regular and Evening: BS Psychology (STEM, HUMMS, Non-STEM/HUMMS),
+BSEd major in Mathematics and in Values Education, and BS Tourism Management (data files `bspsych-*`, `bsed-math-*`,
+`bsed-values-*`, `bstm-*` in `database/data/curricula`). Subjects, hours, units, prerequisites, Summer terms and the
+GE Elective 1 / 2 options are as printed; each term's totals and the course total were checked against the PDF. The
+subjects were already in the subject list (most without units), and took the printed hours and units. BSHM, also in the
+batch, already matched (BshmCurricula20202021Seeder). Fees are the courses' own fee lists: tuition per unit,
+miscellaneous and other charges, and subject fees by subject category, so Courses Fees and assessments use them as soon
+as the curriculum is there.
+Four subject fees had a subject category spelled differently from their subject's, so they were never charged; migration
+`2026_12_31_571100_link_course_subject_fees_to_curriculum_subjects` set them to the subject's category (names and
+amounts unchanged, audited): Applied Business Tools & Technology (TMPC 004) and Philippine Gastronomical Tourism w/Tour
+(TMEL 001) on BSTM and BSTM - EP, Micro Perspective of Tourism & Hospitality Management (w/ tour) (THMC 001) on BSTM - EP,
+and ESPE - General Chemistry (ESPE 002) on BS Psych (Non-STEM/HUMMS). Other subject fees of these courses that match no
+subject are for subjects outside the 2020-2021 curricula (e.g. Advance Computer, Field Study 3-6) and were left alone.
+

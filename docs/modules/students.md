@@ -12,6 +12,16 @@ Status: **built** (v1). Code in `app/Modules/Students/`, migrations in `database
 - **student_number_sequences**: no longer used (was for the old sequential numbers)
 
 ## Decisions
+- **Temporary ID, then official number** (user request 2026-12-18): Registration gives the student a **temporary ID**: the
+  two-digit school year then 6 random digits, e.g. `26483920` for SY 2026-2027 (`StudentNumberService::nextTemporary`,
+  never one already used by any student, archived ones included), and
+  `is_temporary`. The student is not official yet: the cashier takes the downpayment on the temporary ID, and the first
+  enrollment (Advise / enroll, block or irregular) issues the official `YY-NNNN-NNN` number (`StudentService::makeOfficial`,
+  audited); the temporary ID stays in `temporary_no` (searchable, shown on the profile). **Search > Temporary Students**
+  lists students still on a temporary ID, with **Delete** for those who did not pursue enrolling: it archives the record
+  (soft delete, so the ID is never reused) and is refused once enrolled or while an official receipt of theirs is valid
+  (cancel or refund the downpayment first). Students registered before this change keep their numbers. Old students
+  (Create Old Student Basic Information) keep the ID typed from the old records.
 - **Student number format:** `YY-NNNN-NNN` (e.g. `26-3464-372`): the two-digit start year of the current school year (SY 2026-2027 → 26; the calendar year if no school year is set), then 4 and 3 random digits. Each number is checked against all students, including archived ones, so it never repeats (plus a unique index). Issued by `StudentNumberService`; not editable in the UI. Students registered before this change keep their old `2026-00001`-style numbers.
 - **Status values:** active, inactive, graduated, dropped. New students start as active; status can be changed on the edit page.
 - **One primary guardian** per student (the default contact). Setting a new primary clears the old one (`StudentService::setPrimaryGuardian`).
@@ -60,8 +70,8 @@ students.update, Create Old Student students.create).
 
 ## Student Portal
 
-- Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields at `/student/login` and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
-- Choose **Student/Parent**, then select **Student** on the shared sign-in form. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages.
+- Admission sets up the Student Portal account automatically. Staff share a private setup link with the student, who uses their ID for both fields on the sign-in page and chooses a new username and password before the portal opens. Existing personal passwords continue to work.
+- **One sign-in page** (user request 2026-12-18, `App\Filament\Auth\Login`, at `/admin/login`): students, parents, faculty and staff all sign in on the same form, with no portal tabs. A staff username opens Administration (faculty with only the Teacher role: the Faculty Portal); otherwise the student, then the parent, account of that username is tried with the Student / Parent Portal rules (first-time setup, temporary passwords, failed-attempt counts). When a student and a parent share a username, the account the password is for opens. `/student/login`, `/parent/login` and `/faculty/login` forward to it. The Student Portal uses the system sidebar and header with its own enrollment, account, and academic pages. **Student Account → Faculty Evaluation** opens the student's open instructor evaluations (no separate sign-in; the sign-in page no longer links the evaluation sign-in).
 - Students may use any characters in an available username. Sign-in is case-insensitive and Student Password displays the username as chosen. Personal passwords require at least six characters and are stored as hashes.
 - Authorized staff use **System Administration → User Management → Student Password** to view the password status, reset the login ID, issue a six-digit temporary password, or clear the retry count. The temporary password is stored encrypted for staff to view after reloading the page. It stays valid until the student sets new credentials or staff reset it and locks after five failed attempts. Student sign-in is separate from staff sign-in.
 - For accounts that use the student ID for both credentials, staff can pause or resume setup with **Allow username and password setup**. The student uses the private setup link before choosing new credentials.
@@ -72,7 +82,7 @@ students.update, Create Old Student students.create).
 
 ## Parent Portal
 
-- Choose **Student/Parent**, then select **Parent or guardian** on the shared sign-in form. The previous `/parent/login` address still opens the shared form with that option selected. Staff register or reset a guardian’s account with a temporary username and password. After signing in with them, the guardian must choose a personal username and password before opening student records. The system stores password hashes and invalidates the temporary credentials after setup. For an account that was waiting on a setup link, staff can issue temporary credentials from **Parent Accounts**.
+- Parents sign in on the same page. Staff register or reset a guardian’s account with a temporary username and password. After signing in with them, the guardian must choose a personal username and password before opening student records. The system stores password hashes and invalidates the temporary credentials after setup. For an account that was waiting on a setup link, staff can issue temporary credentials from **Parent Accounts**.
 - Parents see the same read-only enrollment, account, attendance and academic records as the Student Portal and can switch between active students linked to their guardian record. Grade visibility follows the same Registrar verification and release rules. Removing a guardian link removes visibility of that student immediately.
 
 ## Services

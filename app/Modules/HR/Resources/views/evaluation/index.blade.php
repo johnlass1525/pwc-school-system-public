@@ -3,10 +3,14 @@
 @section('title', 'Your evaluations')
 
 @section('navigation')
-    <form method="post" action="{{ route('student-evaluation.logout') }}">
-        @csrf
-        <button type="submit" class="quiet">Sign out</button>
-    </form>
+    @if ($fromPortal ?? false)
+        <a class="button quiet" href="{{ route('student-portal.home') }}">Back to Student Portal</a>
+    @else
+        <form method="post" action="{{ route('student-evaluation.logout') }}">
+            @csrf
+            <button type="submit" class="quiet">Sign out</button>
+        </form>
+    @endif
 @endsection
 
 @section('content')

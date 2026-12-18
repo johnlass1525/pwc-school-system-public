@@ -4,6 +4,7 @@ namespace Tests\Feature\Payroll;
 
 use App\Modules\Accounting\Models\ChartAccount;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\LeaveStatus;
 use App\Modules\HR\Enums\PayBasis;
 use App\Modules\HR\Filament\Resources\Employees\EmployeeResource;
@@ -37,9 +38,9 @@ use App\Modules\Payroll\Models\PayrollRate;
 use App\Modules\Payroll\Models\PayrollRun;
 use App\Modules\Payroll\Services\BankFileService;
 use App\Modules\Payroll\Services\ContributionService;
+use App\Modules\Payroll\Services\LoanCapService;
 use App\Modules\Payroll\Services\LoanReportService;
 use App\Modules\Payroll\Services\PayHistoryService;
-use App\Modules\Payroll\Services\LoanCapService;
 use App\Modules\Payroll\Services\PayrollRateService;
 use App\Modules\Payroll\Services\PayrollService;
 use App\Modules\Payroll\Services\PayslipLayout;
@@ -389,6 +390,61 @@ class PayrollTest extends HrTestCase
         $this->assertNull($loanOf($service->generate(2027, 2, 1)));
         $this->get(PayItemResource::getUrl())->assertOk()->assertSee('Paid');
         $this->assertTrue(Audit::query()->where('auditable_type', (new PayItemSkip)->getMorphClass())->exists());
+    }
+
+    public function test_consultants_are_paid_in_their_own_payroll_without_contributions(): void
+    {
+        $this->travelTo('2026-12-20');
+        $this->actingAs($this->userWithRole('payroll_officer'));
+        $service = app(PayrollService::class);
+        $carlo = $this->hire(['last_name' => 'Cruz', 'first_name' => 'Carlo', 'date_hired' => '2026-01-05'],
+            ['employment_status' => EmploymentStatus::Consultant, 'rate' => 30000, 'starts_on' => '2026-01-05']);
+        $carlo->update(['sss_no' => '34-7654321-0', 'peraa_no' => 'P-1']);
+        app(AttendanceService::class)->record($carlo, '2026-12-01', '09:30', '12:00'); // late and undertime: not deducted
+        $loan = PayItem::query()->create(['employee_id' => $carlo->id, 'kind' => 'deduction', 'name' => 'Salary loan', 'loan_amount' => 6000, 'amount' => 1000, 'cutoff' => 'both']);
+
+        // The employees' payroll leaves consultants out; the consultant payroll pays only them.
+        $employees = $service->generate(2026, 12, 2);
+        $this->assertFalse($employees->lines()->where('employee_id', $carlo->id)->exists());
+        $this->assertTrue($employees->lines()->where('employee_id', $this->ana->id)->exists());
+        $first = $service->generate(2026, 12, 1, payees: 'consultants');
+        $second = $service->generate(2026, 12, 2, payees: 'consultants');
+        $this->assertSame(['December 2026, 2nd cut-off (Dec 16-31), consultants', [$carlo->id]], [$second->label, $second->lines()->pluck('employee_id')->all()]);
+        $this->expectValidation(fn () => $service->generate(2026, 12, 2, payees: 'consultants'), 'already a consultant payroll for that cut-off');
+
+        // Half the monthly salary, no DTR deductions, no SSS / PhilHealth / Pag-IBIG / PERAA even on the 2nd cut-off;
+        // tax from the table on 15,000: (15,000 - 10,417) x 15% = 687.45; the loan is deducted.
+        foreach ([$first, $second] as $run) {
+            $line = $run->lines()->sole();
+            $this->assertEquals([15000, 0, 15000, 0, 0, 0, 0, 0, 0, 0, 687.45, 1000, 13312.55],
+                [$line->basic, $line->absence_deduction, $line->gross, $line->sss_ee, $line->sss_er, $line->philhealth_ee, $line->philhealth_er,
+                    $line->pagibig_ee, $line->peraa_ee, $line->peraa_er, $line->withholding_tax, $line->other_deductions, $line->net]);
+            $this->assertSame('consultant', $line->details['dtr_deductions_waived']);
+        }
+
+        // Skipping the loan's cut-off recomputes the consultant payroll, not the employees'.
+        $service->toggleSkip($loan, 2026, 12, 2, 'Holiday');
+        $this->assertEquals(0, (float) $second->lines()->sole()->other_deductions);
+        $this->assertSame($second->id, PayrollRun::regularFor($carlo, 2026, 12, 2)->id);
+        $this->assertSame($employees->id, PayrollRun::regularFor($this->ana, 2026, 12, 2)->id);
+
+        // Posted to Professional Fees.
+        $service->post($first, $accountant = $this->userWithRole('accountant'));
+        $entry = JournalEntry::query()->with('lines')->where('source_type', 'payroll_run')->where('source_id', $first->id)->sole();
+        $this->assertEquals(15000, (float) $entry->lines->firstWhere('chart_account_id', ChartAccount::query()->where('system_key', 'consultant_fees_expense')->value('id'))->debit);
+
+        // 13th month pay, 2nd half: December's two consultant cut-offs (30,000) and June to November projected (180,000)
+        // = 210,000 / 12 = 17,500; no exemption, a flat 10% tax = 1,750.
+        $thirteenth = $service->generateThirteenthMonth(2026, 2);
+        $carlo13 = $thirteenth->lines()->where('employee_id', $carlo->id)->sole();
+        $this->assertEquals([17500, 0, 17500, 1750, 15750], [$carlo13->basic, $carlo13->details['thirteenth_month']['exempt'], $carlo13->details['taxable'], $carlo13->withholding_tax, $carlo13->net]);
+        $this->assertSame([210000.0, 30000.0, true], [(float) $carlo13->details['thirteenth_month']['basic_earned'], (float) $carlo13->details['thirteenth_month']['from_payroll'], $carlo13->details['thirteenth_month']['consultant']]);
+        Livewire::test(ThirteenthMonthReport::class)->assertSee(['Cruz, Carlo', '17,500.00']);
+
+        $this->get(PayrollRunResource::getUrl('view', ['record' => $second]))->assertOk()->assertSee('Consultants: salary without DTR deductions');
+        Livewire::test(ListPayrollRuns::class)->callAction('consultant_payroll', ['month' => 1, 'year' => 2027, 'cutoff' => 1, 'overtime_pay' => true])
+            ->assertNotified('Consultant payroll computed');
+        $this->assertSame('consultants', PayrollRun::query()->where(['period_year' => 2027, 'period_month' => 1])->sole()->payees);
     }
 
     public function test_loans_are_refused_when_net_pay_would_fall_under_the_cap(): void

@@ -15,9 +15,9 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 1,second_semester,ITCC 003,Computer Programming 2,36.0,18.0,2.0,1.0,ITCC 002
 1,second_semester,ITBC 002,Pre-Calculus,54.0,0.0,3.0,0.0,
 1,second_semester,ITBC 003,General Biology,36.0,18.0,2.0,1.0,
-1,second_semester,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
-1,second_semester,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
-1,second_semester,ITBC 004,General Chemistry,36.0,18.0,2.0,1.0,
+1,summer,PWC 002,Personality Development and Individual Responsibility,54.0,0.0,3.0,0.0,
+1,summer,GECC 006,Art Appreciation,54.0,0.0,3.0,0.0,
+1,summer,ITBC 004,General Chemistry,36.0,18.0,2.0,1.0,
 2,first_semester,GECC 007,The Contemporary World,54.0,0.0,3.0,0.0,
 2,first_semester,GECC 008,"Science, Technology and Society",54.0,0.0,3.0,0.0,
 2,first_semester,PWC 003,Philwomenian Identity,54.0,0.0,3.0,0.0,
@@ -34,9 +34,9 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 2,second_semester,ITPC 001,Networking 1,36.0,18.0,2.0,1.0,ITCC 004
 2,second_semester,ITPC 002,Social and Professional Issues,54.0,0.0,3.0,0.0,ITCC 001
 2,second_semester,ITEC 001,Elective 1: Mobile Development,36.0,18.0,2.0,1.0,
-2,second_semester,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
-2,second_semester,ITEC 002,Elective 2: Artificial Intelligence,36.0,18.0,2.0,1.0,
-2,second_semester,ITEC 003,Elective 3: Web Development with Database Programming,36.0,18.0,2.0,1.0,
+2,summer,GEEL 002A,GE Elective 2,54.0,0.0,3.0,0.0,
+2,summer,ITEC 002,Elective 2: Artificial Intelligence,36.0,18.0,2.0,1.0,
+2,summer,ITEC 003,Elective 3: Web Development with Database Programming,36.0,18.0,2.0,1.0,
 3,first_semester,ITPC 003,Integrative Programming and Technologies 1,36.0,18.0,2.0,1.0,ITDC 002
 3,first_semester,ITPC 004,Advanced Database Systems 1,36.0,18.0,2.0,1.0,ITCC 005
 3,first_semester,ITPC 005,Systems Integration and Architecture 1,36.0,18.0,2.0,1.0,ITPC 003
@@ -53,9 +53,9 @@ year,term,code,title,lec_hours,lab_hours,lec_units,lab_units,prerequisites
 3,second_semester,ITEC 004,Elective 4: Complex Systems,36.0,18.0,2.0,1.0,
 3,second_semester,ITPC 007,Information Assurance and Security 1,36.0,18.0,2.0,1.0,
 3,second_semester,PWC 004,Institutional Management Enterprise,54.0,0.0,3.0,0.0,GEEL 003
-3,second_semester,ITPC 008,Information Assurance and Security 2,36.0,18.0,2.0,1.0,ITPC 007
-3,second_semester,ITPC 011,Quantitative Methods,54.0,0.0,3.0,0.0,
-3,second_semester,ITPC 012,Capstone Project 1,54.0,0.0,3.0,0.0,
+3,summer,ITPC 008,Information Assurance and Security 2,36.0,18.0,2.0,1.0,ITPC 007
+3,summer,ITPC 011,Quantitative Methods,54.0,0.0,3.0,0.0,
+3,summer,ITPC 012,Capstone Project 1,54.0,0.0,3.0,0.0,
 4,first_semester,ITPC 015,Capstone Project 2,54.0,0.0,3.0,0.0,ITPC 012
 4,first_semester,ITPC 009,Discrete Mathematics,54.0,0.0,3.0,0.0,
 4,first_semester,ITPC 010,Systems Administration and Maintenance,36.0,18.0,2.0,1.0,ITPC 006

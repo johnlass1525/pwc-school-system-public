@@ -2,12 +2,15 @@
 
 namespace App\Modules\Students\Services;
 
+use App\Modules\Accounting\Enums\PaymentStatus;
+use App\Modules\Accounting\Models\Payment;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class StudentService
 {
@@ -40,7 +43,7 @@ class StudentService
     }
 
     /**
-     * Register a new student and issue a student number.
+     * Register a new student with a temporary ID (the official number comes at enrollment, see makeOfficial).
      *
      * @param  array<string, mixed>  $data  student attributes
      * @param  array<int, array<string, mixed>>  $guardians  each: guardian attributes + relationship, is_primary
@@ -49,7 +52,8 @@ class StudentService
     {
         return DB::transaction(function () use ($data, $guardians, $setupToken) {
             $student = new Student($data);
-            $student->student_no = $this->numbers->next();
+            $student->student_no = $this->numbers->nextTemporary();
+            $student->is_temporary = true;
             $student->status ??= StudentStatus::Active;
             $student->portal_requires_setup = true;
             $student->portal_setup_code_hash = $setupToken === null ? null : hash('sha256', $setupToken);
@@ -61,6 +65,39 @@ class StudentService
 
             return $student;
         });
+    }
+
+    /**
+     * First enrollment: a student with a temporary ID gets the official YY-NNNN-NNN number; the temporary ID is kept
+     * in temporary_no. Nothing happens for students who already have an official number.
+     */
+    public function makeOfficial(Student $student): Student
+    {
+        if (! $student->is_temporary) {
+            return $student;
+        }
+        $student->forceFill([
+            'temporary_no' => $student->student_no,
+            'student_no' => $this->numbers->next(),
+            'is_temporary' => false,
+        ])->save();
+
+        return $student;
+    }
+
+    /**
+     * Delete (archive) a temporary student who did not pursue enrollment. Refused once enrolled or while an official
+     * receipt of theirs is valid (cancel or refund the downpayment first). The temporary ID is never reused.
+     */
+    public function deleteTemporary(Student $student): void
+    {
+        if (! $student->is_temporary || $student->enrollments()->withTrashed()->exists()) {
+            throw ValidationException::withMessages(['student' => "{$student->full_name} is already enrolled; only temporary students can be deleted here."]);
+        }
+        if (Payment::query()->where('student_id', $student->id)->where('status', PaymentStatus::Valid)->exists()) {
+            throw ValidationException::withMessages(['student' => "{$student->full_name} has a valid official receipt. Cancel or refund it first."]);
+        }
+        $student->delete();
     }
 
     /**

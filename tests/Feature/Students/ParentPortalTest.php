@@ -131,8 +131,7 @@ class ParentPortalTest extends RegistrarTestCase
         $setup = route('parent-portal.setup');
         $this->get($home)->assertRedirect($login);
         $this->get($login)->assertRedirect($sharedLogin);
-        $this->get($sharedLogin)->assertOk()->assertSee('Student/Parent sign in')
-            ->assertSeeHtml('<option value="parent" selected>Parent or guardian</option>');
+        $this->get($sharedLogin)->assertRedirect(route('filament.admin.auth.login')); // the one sign-in page
         $this->get($setup)->assertRedirect($login);
 
         $this->actingAs($staff = $this->userWithRole('teacher'), 'web');
@@ -198,7 +197,7 @@ class ParentPortalTest extends RegistrarTestCase
         $this->assertAuthenticatedAs($student, 'student');
         $this->assertGuest('parent');
 
-        $this->get(route('student-portal.login', ['account' => 'parent']))->assertOk();
+        $this->get(route('student-portal.login', ['account' => 'parent']))->assertRedirect(route('filament.admin.auth.login'));
         $this->post($authenticate, ['account' => 'parent', ...$credentials])->assertRedirect(route('parent-portal.home'));
         $this->assertAuthenticatedAs($guardian, 'parent');
         $this->assertAuthenticatedAs($student, 'student');
