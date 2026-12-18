@@ -48,9 +48,14 @@
             <tbody>
                 @forelse ($card['sessions'] as $session)
                     <tr>
-                        <td>{{ $session['in'] ?? 'Missing Time In' }}</td>
-                        <td>{{ $session['out'] ?? 'Missing Time Out' }}</td>
-                        <td>{{ $session['minutes'] === null ? '—' : number_format($session['minutes'] / 60, 2) }}</td>
+                        @isset($session['unclassified'])
+                            <td colspan="2">Unclassified legacy punch · {{ $session['unclassified'] }}</td>
+                            <td>—</td>
+                        @else
+                            <td>{{ $session['in'] ?? 'Missing Time In' }}</td>
+                            <td>{{ $session['out'] ?? 'Missing Time Out' }}</td>
+                            <td>{{ $session['minutes'] === null ? '—' : number_format($session['minutes'] / 60, 2) }}</td>
+                        @endisset
                     </tr>
                 @empty
                     <tr><td colspan="3">No attendance punches in this period.</td></tr>

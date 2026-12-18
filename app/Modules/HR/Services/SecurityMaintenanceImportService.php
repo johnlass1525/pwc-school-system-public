@@ -19,11 +19,11 @@ class SecurityMaintenanceImportService
     /**
      * @param  array{gm_id: string, gm_name: string, gm_type: string, gm_gender: string, status: int|string, created_at: string}  $profile
      * @param  list<array{inout_id: int|string, inout_all: string, log_type: string}>  $punches
-     * @return array{created: int, matched: int, conflicts: int, photos: int, punches: int, skipped_punches: int}
+     * @return array{created: int, matched: int, conflicts: int, photos: int, punches: int, unclassified: int, skipped_punches: int}
      */
     public function import(array $profile, array $punches, string $photoDirectory, bool $dryRun): array
     {
-        $result = ['created' => 0, 'matched' => 0, 'conflicts' => 0, 'photos' => 0, 'punches' => 0, 'skipped_punches' => 0];
+        $result = ['created' => 0, 'matched' => 0, 'conflicts' => 0, 'photos' => 0, 'punches' => 0, 'unclassified' => 0, 'skipped_punches' => 0];
         $id = trim($profile['gm_id']);
         $name = array_map('trim', explode(',', $profile['gm_name'], 2));
         $type = SecurityMaintenanceType::tryFrom(strtolower(trim($profile['gm_type'])));
@@ -35,11 +35,16 @@ class SecurityMaintenanceImportService
 
         $events = [];
         foreach ($punches as $punch) {
-            $direction = strtolower(trim($punch['log_type']));
-            if (! in_array($direction, ['in', 'out'], true) || blank($punch['inout_all'])) {
+            $direction = strtolower(trim((string) $punch['log_type']));
+            if (blank($punch['inout_all'])) {
                 $result['skipped_punches']++;
 
                 continue;
+            }
+
+            if (! in_array($direction, ['in', 'out'], true)) {
+                $direction = 'unk';
+                $result['unclassified']++;
             }
 
             $events[] = [
@@ -131,6 +136,7 @@ class SecurityMaintenanceImportService
             $format = match ($image[2] ?? null) {
                 IMAGETYPE_JPEG => 'jpg',
                 IMAGETYPE_PNG => 'png',
+                IMAGETYPE_BMP => 'bmp',
                 default => null,
             };
             if ($format !== null) {

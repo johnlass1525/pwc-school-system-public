@@ -40,7 +40,7 @@ class ImportSecurityMaintenance extends Command
             WHERE all_id = ? OR ((all_id IS NULL OR all_id = '') AND rfid = ? AND ? <> '')
             ORDER BY inout_all, inout_id");
 
-        $totals = ['created' => 0, 'matched' => 0, 'conflicts' => 0, 'photos' => 0, 'punches' => 0, 'skipped_punches' => 0];
+        $totals = ['created' => 0, 'matched' => 0, 'conflicts' => 0, 'photos' => 0, 'punches' => 0, 'unclassified' => 0, 'skipped_punches' => 0];
         foreach ($profiles as $profile) {
             $card = (string) $profile['rfid'];
             $fallback = ($cardCounts[$card] ?? 0) === 1 ? $card : '';

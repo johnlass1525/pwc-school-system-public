@@ -32,6 +32,17 @@ class SecurityMaintenanceDtrService
             $start = null;
             foreach ($punches as $punch) {
                 $time = CarbonImmutable::parse($punch->punched_at);
+                if ($punch->direction === 'unk') {
+                    if ($time->betweenIncluded($from, $through)) {
+                        $sessions[] = [
+                            'in' => null, 'out' => null, 'minutes' => null,
+                            'unclassified' => $time->format('M j, Y g:i A'),
+                        ];
+                    }
+
+                    continue;
+                }
+
                 if ($punch->direction === 'in') {
                     if ($start !== null && $start->betweenIncluded($from, $through)) {
                         $sessions[] = $this->session($start, null);
