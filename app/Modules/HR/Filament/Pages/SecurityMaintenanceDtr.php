@@ -138,7 +138,17 @@ class SecurityMaintenanceDtr extends Page
                         'from' => $this->usesDates() ? $this->from : null,
                         'through' => $this->report === 'range' ? $this->through : null,
                         'orientation' => $this->orientation,
-                    ])))->openUrlInNewTab(),
+                    ])))->openUrlInNewTab()
+                    ->extraAttributes(self::cardDesignation($this->report) === null ? [] : [
+                        'onclick' => <<<'JS'
+                            const printWindow = window.open(this.href, '_blank', 'popup,width=960,height=700');
+                            if (printWindow) {
+                                event.preventDefault();
+                                printWindow.opener = null;
+                                printWindow.focus();
+                            }
+                            JS,
+                    ]),
             ]),
         ]);
     }

@@ -25,10 +25,17 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
         $this->get($maintenanceUrl)->assertOk()->assertSee('Maintenance DTR Generator');
         $cutoff = ['month' => '2026-12', 'cutoff' => 1];
         foreach (['guard-dtr' => 'guard', 'maintenance-dtr' => 'maintenance'] as $report => $designation) {
-            Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
+            $generator = Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
                 ->assertSet('designation', $designation)->assertFormFieldIsHidden('designation', 'content')
-                ->set('month', '2026-12')->set('cutoff', 1)
-                ->assertSee(route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'orientation' => 'portrait']));
+                ->set('month', '2026-12')->set('cutoff', 1);
+            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'orientation' => 'portrait']);
+            $document = HTMLDocument::createFromString($generator->html(), LIBXML_NOERROR);
+            $link = $document->querySelector('a[href="'.$previewUrl.'"]');
+
+            $this->assertNotNull($link);
+            $this->assertSame('_blank', $link->getAttribute('target'));
+            $this->assertStringContainsString("window.open(this.href, '_blank', 'popup,width=960,height=700')", $link->getAttribute('onclick'));
+            $this->assertStringContainsString('event.preventDefault()', $link->getAttribute('onclick'));
         }
 
         $this->get(route('documents.security-maintenance-dtr', ['report' => 'maintenance-dtr', ...$cutoff]))
