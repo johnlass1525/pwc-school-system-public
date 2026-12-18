@@ -6,6 +6,7 @@ use App\Modules\HR\Enums\EmploymentStatus;
 use App\Modules\HR\Enums\SecurityMaintenanceType;
 use App\Modules\HR\Filament\Pages\BiometricEnrollmentPage;
 use App\Modules\HR\Filament\Pages\BiometricPunchHistory;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceBiometricEnrollment;
 use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
 use App\Modules\HR\Filament\Pages\SecurityMaintenanceFiles;
 use App\Modules\HR\Filament\Pages\SecurityMaintenancePunchHistory;
@@ -465,6 +466,25 @@ class BiometricAttendanceTest extends HrTestCase
         $service->removeCard($maintenance);
         $this->assertSame('conflicts', $service->importSecurityMaintenanceCard('M-001', '00005678', dryRun: false));
         $this->assertNull($service->findByCard('00005678'));
+    }
+
+    public function test_security_maintenance_enrollment_links_default_to_guard_and_maintenance(): void
+    {
+        $rfid = SecurityMaintenanceBiometricEnrollment::getUrl(['screen' => 'rfid']);
+        $fingerprint = SecurityMaintenanceBiometricEnrollment::getUrl(['screen' => 'fingerprint']);
+        $this->actingAs($this->userWithRole('teacher'))->get($rfid)->assertForbidden();
+        $this->get($fingerprint)->assertForbidden();
+
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $this->get(SecurityMaintenanceDtr::getUrl())->assertOk()
+            ->assertSee('Security & Maintenance Management')->assertSee($rfid)->assertSee($fingerprint);
+
+        foreach (['rfid', 'fingerprint'] as $screen) {
+            Livewire::withQueryParams(['screen' => $screen])->test(SecurityMaintenanceBiometricEnrollment::class)
+                ->assertSet('data.person_type', 'security-maintenance');
+            Livewire::withQueryParams(['screen' => $screen])->test(BiometricEnrollmentPage::class)
+                ->assertSet('data.person_type', 'employee');
+        }
     }
 
     private function securityPersonnel(SecurityMaintenanceType $designation, string $name): SecurityMaintenancePerson

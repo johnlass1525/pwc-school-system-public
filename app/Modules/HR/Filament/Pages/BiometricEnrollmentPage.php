@@ -40,6 +40,8 @@ class BiometricEnrollmentPage extends Page
 
     protected static bool $shouldRegisterNavigation = false;
 
+    protected static string $defaultPersonType = 'employee';
+
     private const SCREEN_PERMISSIONS = [
         'rfid' => 'hr.assign_rfid',
         'fingerprint' => 'hr.fingerprint_enrollment',
@@ -74,7 +76,7 @@ class BiometricEnrollmentPage extends Page
         abort_unless(is_string($screen) && isset(self::SCREEN_PERMISSIONS[$screen]), 404);
         $this->screen = $screen;
         $this->hydrate();
-        $this->form->fill(['person_type' => 'employee']);
+        $this->form->fill(['person_type' => static::$defaultPersonType]);
     }
 
     public function hydrate(): void
