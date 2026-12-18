@@ -15,6 +15,11 @@ return [
         'workdays' => [1, 2, 3, 4, 5],
     ],
 
+    'security_dtr_verifiers' => [
+        env('HR_SECURITY_DTR_VERIFIER_1', 'James John S. Agudelo'),
+        env('HR_SECURITY_DTR_VERIFIER_2', 'Amelita D. Jumaon'),
+    ],
+
     'leave_approver_positions' => ['HRD Clerk', 'HRD Administrative Assistant', 'HRD Director'],
 
     // Starter leave types (seeded once; edit them under HR → Leave → Leave Setting).

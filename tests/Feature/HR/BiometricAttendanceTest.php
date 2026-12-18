@@ -400,10 +400,11 @@ class BiometricAttendanceTest extends HrTestCase
             ->fillForm(['person_type' => 'security-maintenance', 'person_id' => $guard->id])
             ->callAction('enrollFingerprint')->assertHasNoActionErrors();
         $this->assertDatabaseHas('biometric_enrollments', ['employee_id' => null, 'student_id' => null, 'security_maintenance_id' => $guard->id]);
-        Livewire::test(SecurityMaintenanceDtr::class)
-            ->set('designation', 'maintenance')->set('cutoff', 1)->set('personnelId', $maintenance->id)
+        Livewire::withQueryParams(['report' => 'maintenance-dtr'])->test(SecurityMaintenanceDtr::class)
+            ->set('cutoff', 1)->set('personnelId', $maintenance->id)
             ->assertSee(route('documents.security-maintenance-dtr', [
                 'designation' => 'maintenance', 'personnel_id' => $maintenance->id, 'month' => '2026-12', 'cutoff' => 1,
+                'report' => 'maintenance-dtr', 'orientation' => 'portrait',
             ]));
         EdtrHoliday::query()->create(['holiday_date' => '2026-12-15', 'name' => 'Fixture Holiday']);
         $this->get(route('documents.security-maintenance-201', $guard))->assertOk()->assertHeader('Content-Type', 'application/pdf');

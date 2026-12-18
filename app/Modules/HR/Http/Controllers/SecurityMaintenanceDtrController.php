@@ -21,13 +21,15 @@ class SecurityMaintenanceDtrController
     {
         abort_unless(SecurityMaintenanceDtr::canAccess(), 403);
         $report = $request->query('report', 'dtr');
-        abort_unless(is_string($report) && isset(SecurityMaintenanceDtr::REPORTS[$report]), 404);
+        abort_unless(is_string($report) && ($report === 'dtr' || isset(SecurityMaintenanceDtr::REPORTS[$report])), 404);
+        $fixedDesignation = SecurityMaintenanceDtr::cardDesignation($report);
+        $isCard = $report === 'dtr' || $fixedDesignation !== null;
         $computation = in_array($report, ['computation', 'totals'], true);
         $usesDates = in_array($report, ['daily', 'range'], true);
         abort_unless(! $computation || SecurityMaintenanceDtr::canViewComputation(), 403);
 
         $filters = $request->validate([
-            'designation' => [$computation ? 'nullable' : 'required', Rule::enum(SecurityMaintenanceType::class)],
+            'designation' => [$computation || $fixedDesignation !== null ? 'nullable' : 'required', Rule::enum(SecurityMaintenanceType::class)],
             'personnel_id' => ['nullable', 'integer', 'min:1'],
             'orientation' => ['nullable', Rule::in(['portrait', 'landscape'])],
             ...($usesDates ? [
@@ -37,10 +39,11 @@ class SecurityMaintenanceDtrController
                 'month' => ['required', 'date_format:Y-m'],
                 'cutoff' => ['required', 'integer', Rule::in([1, 2])],
                 'approved_by' => ['nullable', 'string', 'max:160'],
+                'auto_print' => ['nullable', 'boolean'],
             ]),
         ]);
 
-        $designation = $computation ? SecurityMaintenanceType::Guard : SecurityMaintenanceType::from($filters['designation']);
+        $designation = $fixedDesignation ?? ($computation ? SecurityMaintenanceType::Guard : SecurityMaintenanceType::from($filters['designation']));
         $personnelId = isset($filters['personnel_id']) ? (int) $filters['personnel_id'] : null;
         if ($personnelId !== null) {
             abort_unless(SecurityMaintenancePerson::withTrashed()->where('designation', $designation)->whereKey($personnelId)->exists(), 404);
@@ -54,7 +57,7 @@ class SecurityMaintenanceDtrController
             ->sortBy('start');
 
         $cards = collect($dtr->cards($designation, $personnelId, $from, $through));
-        if ($usesDates && $personnelId === null) {
+        if (($usesDates || $isCard) && $personnelId === null) {
             $cards = $cards->filter(fn (array $card): bool => $card['sessions'] !== []);
         }
         if ($computation) {
@@ -65,7 +68,13 @@ class SecurityMaintenanceDtrController
             });
         }
 
-        return response()->view($computation ? 'hr::documents.security-duty-computation' : 'hr::documents.security-maintenance-dtr', [
+        $view = match (true) {
+            $isCard => 'hr::documents.security-maintenance-dtr-cards',
+            $computation => 'hr::documents.security-duty-computation',
+            default => 'hr::documents.security-maintenance-dtr',
+        };
+
+        return response()->view($view, [
             'title' => $computation ? SecurityMaintenanceDtr::REPORTS[$report] : $designation->getLabel().($usesDates ? ' Attendance' : ' DTR'),
             'from' => $from,
             'through' => $through,
@@ -76,6 +85,15 @@ class SecurityMaintenanceDtrController
             'totalsOnly' => $report === 'totals',
             'grandTotals' => $report === 'totals' ? $duty->combineTotals($cards->pluck('totals')) : [],
             'orientation' => $filters['orientation'] ?? ($computation ? 'landscape' : 'portrait'),
+            'designation' => $designation,
+            'printFilters' => $isCard ? [
+                'report' => $report,
+                'designation' => $designation->value,
+                'personnel_id' => $personnelId,
+                'month' => $filters['month'],
+                'cutoff' => $filters['cutoff'],
+            ] : [],
+            'autoPrint' => $isCard && $request->boolean('auto_print'),
         ])->header('Cache-Control', 'private, no-store');
     }
 

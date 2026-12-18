@@ -25,7 +25,8 @@ class SecurityMaintenanceDtr extends Page
     protected static ?string $title = 'DTR Generator';
 
     public const REPORTS = [
-        'dtr' => 'DTR Generator',
+        'guard-dtr' => 'Guard DTR Generator',
+        'maintenance-dtr' => 'Maintenance DTR Generator',
         'daily' => 'Daily Attendance',
         'range' => 'Attendance by Date Range',
         'computation' => 'Guard Cutoff Computation',
@@ -33,7 +34,7 @@ class SecurityMaintenanceDtr extends Page
     ];
 
     #[Locked]
-    public string $report = 'dtr';
+    public string $report = 'guard-dtr';
 
     public string $designation = 'guard';
 
@@ -70,9 +71,9 @@ class SecurityMaintenanceDtr extends Page
                 continue;
             }
             $items[] = NavigationItem::make($title)->group(SecurityMaintenanceResource::GROUP)->sort(30 + count($items))
-                ->url(static::getUrl($key === 'dtr' ? [] : ['report' => $key]))
+                ->url(static::getUrl(['report' => $key]))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteName())
-                    && original_request()->query('report', 'dtr') === $key);
+                    && original_request()->query('report', 'guard-dtr') === $key);
         }
 
         return $items;
@@ -80,9 +81,13 @@ class SecurityMaintenanceDtr extends Page
 
     public function mount(): void
     {
-        $report = request()->query('report', 'dtr');
+        $report = request()->query('report', 'guard-dtr');
+        if ($report === 'dtr') {
+            $report = 'guard-dtr';
+        }
         abort_unless(is_string($report) && isset(self::REPORTS[$report]), 404);
         $this->report = $report;
+        $this->designation = (self::cardDesignation($report) ?? SecurityMaintenanceType::Guard)->value;
         $this->hydrate();
         $this->month = today()->format('Y-m');
         $this->cutoff = today()->day <= 15 ? 1 : 2;
@@ -106,32 +111,45 @@ class SecurityMaintenanceDtr extends Page
         return $schema->components([
             Section::make('Report filters')->columns(2)->schema([
                 Select::make('designation')->options(SecurityMaintenanceType::class)->required()->live()
-                    ->visible(fn (): bool => ! in_array($this->report, ['computation', 'totals'], true))
+                    ->visible($this->usesDates())
                     ->afterStateUpdated(fn (Set $set) => $set('personnelId', null)),
-                SecurityMaintenanceResource::personnelPicker('personnelId', fn ($query) => $query->where('designation', $this->designation))
-                    ->label('Guard / Maintenance')->placeholder('Everyone in this designation'),
+                SecurityMaintenanceResource::personnelPicker('personnelId', fn ($query) => $query->where('designation', self::cardDesignation($this->report)?->value ?? $this->designation))
+                    ->label(match (self::cardDesignation($this->report)) {
+                        SecurityMaintenanceType::Guard => 'Security Guard',
+                        SecurityMaintenanceType::Maintenance => 'Maintenance',
+                        default => 'Guard / Maintenance',
+                    })->placeholder('Everyone in this designation'),
                 DatePicker::make('from')->label($this->report === 'daily' ? 'Date' : 'From')->required()->live()->visible($this->usesDates()),
                 DatePicker::make('through')->label('To')->required()->live()->minDate(fn (): ?string => $this->from)->visible($this->report === 'range'),
                 TextInput::make('month')->type('month')->required()->live()->visible(! $this->usesDates()),
                 Select::make('cutoff')->label('Cut-off')->options([1 => '1st to 15th', 2 => '16th to end of month'])
                     ->required()->live()->visible(! $this->usesDates()),
-                TextInput::make('approvedBy')->label('Approved by')->maxLength(160)->live()->visible($this->report === 'dtr'),
+                TextInput::make('approvedBy')->label('Approved by')->maxLength(160)->live()->visible(self::cardDesignation($this->report) !== null),
                 Select::make('orientation')->label('Print orientation')->options(['portrait' => 'Portrait', 'landscape' => 'Landscape'])->required()->live(),
             ])->footerActions([
-                Action::make('generate')->label($this->report === 'dtr' ? 'Generate DTR' : 'View report')
+                Action::make('generate')->label(self::cardDesignation($this->report) !== null ? 'Generate DTR' : 'View report')
                     ->url(fn (): string => route('documents.security-maintenance-dtr', array_filter([
-                        'designation' => $this->designation,
+                        'designation' => self::cardDesignation($this->report)?->value ?? $this->designation,
                         'personnel_id' => $this->personnelId,
                         'month' => $this->usesDates() ? null : $this->month,
                         'cutoff' => $this->usesDates() ? null : $this->cutoff,
                         'approved_by' => $this->approvedBy,
-                        'report' => $this->report === 'dtr' ? null : $this->report,
+                        'report' => $this->report,
                         'from' => $this->usesDates() ? $this->from : null,
                         'through' => $this->report === 'range' ? $this->through : null,
-                        'orientation' => $this->report === 'dtr' && $this->orientation === 'portrait' ? null : $this->orientation,
+                        'orientation' => $this->orientation,
                     ])))->openUrlInNewTab(),
             ]),
         ]);
+    }
+
+    public static function cardDesignation(string $report): ?SecurityMaintenanceType
+    {
+        return match ($report) {
+            'guard-dtr' => SecurityMaintenanceType::Guard,
+            'maintenance-dtr' => SecurityMaintenanceType::Maintenance,
+            default => null,
+        };
     }
 
     private function usesDates(): bool

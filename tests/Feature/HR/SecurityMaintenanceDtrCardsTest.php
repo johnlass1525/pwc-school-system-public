@@ -1,0 +1,78 @@
+<?php
+
+namespace Tests\Feature\HR;
+
+use App\Modules\HR\Enums\SecurityMaintenanceType;
+use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
+use App\Modules\HR\Models\SecurityMaintenancePerson;
+use App\Modules\HR\Services\SecurityMaintenanceImportService;
+use Dom\HTMLDocument;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+
+class SecurityMaintenanceDtrCardsTest extends HrTestCase
+{
+    public function test_guard_and_maintenance_generators_have_separate_pages_and_scoped_cards(): void
+    {
+        $guard = $this->person(SecurityMaintenanceType::Guard, 1);
+        $maintenance = $this->person(SecurityMaintenanceType::Maintenance, 2);
+        $this->actingAs($this->userWithRole('hr_officer'));
+        $guardUrl = SecurityMaintenanceDtr::getUrl(['report' => 'guard-dtr']);
+        $maintenanceUrl = SecurityMaintenanceDtr::getUrl(['report' => 'maintenance-dtr']);
+        $this->get($guardUrl)->assertOk()
+            ->assertSee(['Guard DTR Generator', 'Maintenance DTR Generator', $guardUrl, $maintenanceUrl])
+            ->assertSeeHtml('[data-group-label="Security & Maintenance Management"]) .fi-sidebar-item-btn > .fi-sidebar-item-grouped-border');
+        $this->get($maintenanceUrl)->assertOk()->assertSee('Maintenance DTR Generator');
+        $cutoff = ['month' => '2026-12', 'cutoff' => 1];
+        foreach (['guard-dtr' => 'guard', 'maintenance-dtr' => 'maintenance'] as $report => $designation) {
+            Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
+                ->assertSet('designation', $designation)->assertFormFieldIsHidden('designation', 'content')
+                ->set('month', '2026-12')->set('cutoff', 1)
+                ->assertSee(route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'orientation' => 'portrait']));
+        }
+
+        $this->get(route('documents.security-maintenance-dtr', ['report' => 'maintenance-dtr', ...$cutoff]))
+            ->assertOk()->assertSee(['Maintenance DTR', $maintenance->full_name, 'Duration', '0d 8h 15m', '8.25 hrs', 'Checked/Verified By', 'Date Signed'])
+            ->assertDontSee($guard->full_name);
+        $this->get(route('documents.security-maintenance-dtr', [
+            'report' => 'maintenance-dtr', 'designation' => 'guard', 'personnel_id' => $guard->id, ...$cutoff,
+        ]))->assertNotFound();
+    }
+
+    public function test_duty_cards_group_in_legal_portrait_and_landscape_and_keep_approval(): void
+    {
+        foreach (range(1, 5) as $index) {
+            $this->person(SecurityMaintenanceType::Guard, $index);
+        }
+        $this->actingAs($this->userWithRole('hr_officer'));
+
+        foreach (['portrait' => [4, 1], 'landscape' => [2, 2, 1]] as $orientation => $sizes) {
+            $response = $this->get(route('documents.security-maintenance-dtr', [
+                'report' => 'guard-dtr', 'month' => '2026-12', 'cutoff' => 1,
+                'approved_by' => 'Duty Approver', 'orientation' => $orientation, 'auto_print' => 1,
+            ]))->assertOk()->assertSee(['Guard DTR', 'legal '.$orientation, 'Duty Approver', 'Print 4 Cards / Page', 'Print 2 Cards / Page'])
+                ->assertSeeHtml("window.addEventListener('load', () => window.print()");
+            $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+            $pages = iterator_to_array($document->querySelectorAll('.dtr-page'));
+            $this->assertSame($sizes, array_map(fn ($page): int => $page->querySelectorAll('.dtr-card')->length, $pages));
+        }
+    }
+
+    private function person(SecurityMaintenanceType $designation, int $index): SecurityMaintenancePerson
+    {
+        $person = SecurityMaintenancePerson::query()->create([
+            'personnel_no' => 'DTR-'.$index,
+            'first_name' => 'Fixture',
+            'last_name' => 'Person '.$index,
+            'designation' => $designation,
+            'sex' => 'female',
+            'date_hired' => '2024-01-01',
+        ]);
+        DB::table(SecurityMaintenanceImportService::PUNCH_TABLE)->insert([
+            ['legacy_id' => $index * 10, 'security_maintenance_id' => $person->id, 'punched_at' => '2026-12-10 08:00:00', 'direction' => 'in'],
+            ['legacy_id' => $index * 10 + 1, 'security_maintenance_id' => $person->id, 'punched_at' => '2026-12-10 16:15:00', 'direction' => 'out'],
+        ]);
+
+        return $person;
+    }
+}
