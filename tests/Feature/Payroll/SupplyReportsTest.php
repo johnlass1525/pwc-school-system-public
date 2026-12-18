@@ -485,6 +485,16 @@ class SupplyReportsTest extends HrTestCase
             ->assertUnprocessable();
         $longPeriod = ['from' => '2025-12-31', 'through' => '2026-12-31'];
         $print = $this->get(route('documents.supply-report', ['report' => $report->value, ...$longPeriod]))->assertOk();
+        $document = HTMLDocument::createFromString($print->getContent(), LIBXML_NOERROR);
+        $printTables = $document->querySelectorAll('.table-container > .pwc-wide-supply-report');
+        $this->assertCount(2, $printTables);
+        $this->assertSame(['--month-count: 12', '--month-count: 1'], array_map(
+            fn ($table): string => $table->getAttribute('style'),
+            iterator_to_array($printTables),
+        ));
+        foreach ($printTables as $table) {
+            $this->assertSame('Range Total', trim($table->querySelector('thead th:last-child')->textContent));
+        }
         $tables = $this->monthColumnHtmlTable($print->getContent());
         $this->assertContains(['Acquisition cost', 'PHP', '120.00', ...array_fill(0, 11, '0.00'), '22,920.00'], $tables);
         $this->assertContains(['Metric', 'Unit', 'Dec 2026', 'Range Total'], $tables);

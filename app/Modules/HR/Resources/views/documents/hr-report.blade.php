@@ -91,6 +91,18 @@
                 }
             }
         @endif
+        @if (isset($reportColumnGroups))
+            @media print {
+                .pwc-wide-supply-report {
+                    width: min(100%, calc(72mm + var(--month-count) * 16mm));
+                    font-size: 6pt;
+                }
+                .pwc-wide-supply-report th:first-child { width: 38mm; }
+                .pwc-wide-supply-report th:nth-child(2) { width: 12mm; }
+                .pwc-wide-supply-report th:last-child { width: 22mm; }
+                .pwc-wide-supply-report :is(th, td) { padding: .25mm .35mm; }
+            }
+        @endif
     </style>
 </head>
 <body>
@@ -111,7 +123,10 @@
     </header>
     @foreach ($reportColumnGroups ?? [$columns] as $tableColumns)
         <div class="table-container">
-            <table @class(['pwc-wide-supply-report' => $wideReportTable ?? false])>
+            <table
+                @class(['pwc-wide-supply-report' => $wideReportTable ?? false])
+                @if (isset($reportColumnGroups)) style="--month-count: {{ count($tableColumns) - 3 }}" @endif
+            >
                 <thead>
                     <tr>
                         @foreach ($tableColumns as $label)
