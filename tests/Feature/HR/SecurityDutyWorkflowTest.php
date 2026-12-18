@@ -66,6 +66,12 @@ class SecurityDutyWorkflowTest extends HrTestCase
         $filters = ['designation' => 'guard', 'month' => '2026-11', 'cutoff' => 1, 'personnel_id' => $person->id];
         $this->get(route('documents.security-maintenance-dtr', ['report' => 'computation', ...$filters]))
             ->assertOk()->assertSee(['Regular duty', 'Approved OT pay 200.00', 'Total pay 975.00']);
+        Livewire::withQueryParams(['report' => 'computation'])->test(SecurityMaintenanceDtr::class)
+            ->set('month', '2026-11')->set('cutoff', 1)->set('orientation', 'portrait')
+            ->assertSee(route('documents.security-maintenance-dtr', [
+                'designation' => 'guard', 'month' => '2026-11', 'cutoff' => 1,
+                'report' => 'computation', 'orientation' => 'portrait',
+            ]));
         $this->get(route('documents.security-maintenance-dtr', ['report' => 'totals', ...$filters]))
             ->assertOk()->assertSee(['Guard Cutoff Totals', '975.00']);
         $this->get(route('documents.security-maintenance-approved-overtime', ['from' => '2026-11-01', 'through' => '2026-11-15']))

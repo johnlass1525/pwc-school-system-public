@@ -128,7 +128,7 @@ class SecurityMaintenanceDtr extends Page
                         'report' => $this->report === 'dtr' ? null : $this->report,
                         'from' => $this->usesDates() ? $this->from : null,
                         'through' => $this->report === 'range' ? $this->through : null,
-                        'orientation' => $this->orientation === 'portrait' ? null : $this->orientation,
+                        'orientation' => $this->report === 'dtr' && $this->orientation === 'portrait' ? null : $this->orientation,
                     ])))->openUrlInNewTab(),
             ]),
         ]);
