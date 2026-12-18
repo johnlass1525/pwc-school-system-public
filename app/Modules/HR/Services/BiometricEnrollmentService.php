@@ -21,16 +21,59 @@ class BiometricEnrollmentService
 
     public function assignCard(Employee|Student $person, #[SensitiveParameter] string $cardCode): void
     {
-        $card = self::normalizeCard($cardCode);
+        $attributes = $this->cardAttributes($cardCode);
 
         try {
-            $this->saveCredential($person, [
-                'card_hash' => $this->cardHash($card),
-                'card_suffix' => substr($card, -4),
-                'card_number' => $card,
-            ]);
+            $this->saveCredential($person, $attributes);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['card_code' => 'This card is already assigned. Use another card or remove its previous assignment first.']);
+        }
+    }
+
+    /** @return 'assigned'|'unchanged'|'conflicts'|'inactive'|'missing_profile'|'invalid_card' */
+    public function importSecurityMaintenanceCard(string $legacyId, #[SensitiveParameter] string $cardCode, bool $dryRun): string
+    {
+        try {
+            $attributes = $this->cardAttributes($cardCode);
+        } catch (ValidationException) {
+            return 'invalid_card';
+        }
+
+        try {
+            return DB::transaction(function () use ($legacyId, $attributes, $dryRun): string {
+                $employee = Employee::withTrashed()->where('legacy_guard_id', $legacyId)
+                    ->whereNotNull('security_maintenance_type')->lockForUpdate()->first();
+
+                if ($employee === null) {
+                    return 'missing_profile';
+                }
+                if ($employee->trashed() || ! $employee->employment_status->isActive()) {
+                    return 'inactive';
+                }
+
+                $enrollment = BiometricEnrollment::query()->where('employee_id', $employee->id)->lockForUpdate()->first();
+                if ($enrollment?->revoked_at !== null
+                    || ($enrollment?->hasCard() && $enrollment->card_hash !== $attributes['card_hash'])) {
+                    return 'conflicts';
+                }
+                if ($enrollment?->card_hash === $attributes['card_hash']
+                    && $enrollment->getRawOriginal('card_number') !== null) {
+                    return 'unchanged';
+                }
+                if (BiometricEnrollment::query()->where('card_hash', $attributes['card_hash'])
+                    ->when($enrollment !== null, fn ($query) => $query->whereKeyNot($enrollment->getKey()))->exists()) {
+                    return 'conflicts';
+                }
+
+                if (! $dryRun) {
+                    ($enrollment ?? new BiometricEnrollment(['employee_id' => $employee->id]))
+                        ->fill($attributes)->save();
+                }
+
+                return 'assigned';
+            }, attempts: 3);
+        } catch (UniqueConstraintViolationException) {
+            return 'conflicts';
         }
     }
 
@@ -99,6 +142,18 @@ class BiometricEnrollmentService
 
             $enrollment->save();
         }, attempts: 3);
+    }
+
+    /** @return array{card_hash: string, card_suffix: string, card_number: string} */
+    private function cardAttributes(#[SensitiveParameter] string $cardCode): array
+    {
+        $card = self::normalizeCard($cardCode);
+
+        return [
+            'card_hash' => $this->cardHash($card),
+            'card_suffix' => substr($card, -4),
+            'card_number' => $card,
+        ];
     }
 
     private static function normalizeCard(#[SensitiveParameter] string $cardCode): string

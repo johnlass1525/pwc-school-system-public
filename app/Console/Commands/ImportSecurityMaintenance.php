@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Modules\HR\Services\BiometricEnrollmentService;
 use App\Modules\HR\Services\SecurityMaintenanceImportService;
 use Illuminate\Console\Command;
 use mysqli;
@@ -10,11 +11,12 @@ class ImportSecurityMaintenance extends Command
 {
     protected $signature = 'pwc:import-security-maintenance
         {legacy-root : Root folder of the legacy RFID application}
-        {--apply : Save the imported profiles and history}';
+        {--apply : Save the import}
+        {--rfid-only : Import card assignments for previously imported personnel}';
 
     protected $description = 'Preview or import security and maintenance personnel and DTR history from the legacy RFID database';
 
-    public function handle(SecurityMaintenanceImportService $importer): int
+    public function handle(SecurityMaintenanceImportService $importer, BiometricEnrollmentService $enrollments): int
     {
         $root = realpath((string) $this->argument('legacy-root'));
         if ($root === false || ! is_file($root.'/include/connect.php')) {
@@ -35,6 +37,13 @@ class ImportSecurityMaintenance extends Command
         $profiles = $conn->query(
             'SELECT gm_id, gm_name, gm_type, gm_gender, status, created_at, rfid FROM guard_maintenance ORDER BY gm_id'
         )->fetch_all(MYSQLI_ASSOC);
+        if ($this->option('rfid-only')) {
+            $result = $this->importCards($profiles, $enrollments);
+            $conn->rollback();
+
+            return $result;
+        }
+
         $cardCounts = array_count_values(array_filter(array_map('strval', array_column($profiles, 'rfid'))));
         $statement = $conn->prepare("SELECT inout_id, inout_all, log_type FROM timeinout
             WHERE all_id = ? OR ((all_id IS NULL OR all_id = '') AND rfid = ? AND ? <> '')
@@ -57,6 +66,35 @@ class ImportSecurityMaintenance extends Command
         $this->table(array_keys($totals), [array_values($totals)]);
 
         return $totals['conflicts'] === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** @param list<array{gm_id: string, rfid: ?string, status: int|string}> $profiles */
+    private function importCards(#[\SensitiveParameter] array $profiles, BiometricEnrollmentService $enrollments): int
+    {
+        $dryRun = ! $this->option('apply');
+        $totals = [
+            'assigned' => 0, 'unchanged' => 0, 'conflicts' => 0, 'inactive' => 0,
+            'missing_profile' => 0, 'missing_card' => 0, 'invalid_card' => 0,
+        ];
+        $cards = array_map(fn (array $profile): string => strtoupper(trim((string) $profile['rfid'])), $profiles);
+        $counts = array_count_values($cards);
+
+        foreach ($profiles as $index => $profile) {
+            $card = $cards[$index];
+            $status = match (true) {
+                (int) $profile['status'] !== 1 => 'inactive',
+                $card === '' => 'missing_card',
+                $counts[$card] > 1 => 'conflicts',
+                default => $enrollments->importSecurityMaintenanceCard(trim($profile['gm_id']), $card, $dryRun),
+            };
+            $totals[$status]++;
+        }
+
+        $this->info($dryRun ? 'Preview only. Add --apply to assign the cards.' : 'RFID import complete.');
+        $this->table(array_keys($totals), [array_values($totals)]);
+
+        return $totals['conflicts'] + $totals['missing_profile'] + $totals['invalid_card'] === 0
+            ? self::SUCCESS : self::FAILURE;
     }
 
     private function connect(string $root): ?mysqli

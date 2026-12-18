@@ -417,6 +417,44 @@ class BiometricAttendanceTest extends HrTestCase
         $form->assertRedirect(SecurityMaintenanceResource::getUrl('view', ['record' => $employee]));
     }
 
+    public function test_legacy_security_maintenance_cards_need_fingerprints_and_preserve_existing_assignments(): void
+    {
+        $this->fakeScanner();
+        $guard = $this->hire(['security_maintenance_type' => SecurityMaintenanceType::Guard]);
+        $guard->forceFill(['legacy_guard_id' => 'G-001'])->save();
+        $maintenance = $this->hire(['security_maintenance_type' => SecurityMaintenanceType::Maintenance]);
+        $maintenance->forceFill(['legacy_guard_id' => 'M-001'])->save();
+        $service = app(BiometricEnrollmentService::class);
+
+        $this->assertSame('assigned', $service->importSecurityMaintenanceCard('G-001', '00001234', dryRun: true));
+        $this->assertNull($service->enrollmentFor($guard));
+        $this->assertSame('assigned', $service->importSecurityMaintenanceCard('G-001', '00001234', dryRun: false));
+        $this->assertSame('conflicts', $service->importSecurityMaintenanceCard('M-001', '00001234', dryRun: false));
+        $this->assertSame('assigned', $service->importSecurityMaintenanceCard('M-001', '00005678', dryRun: false));
+        $this->assertSame('conflicts', $service->importSecurityMaintenanceCard('G-001', '00009000', dryRun: false));
+
+        $card = $service->findByCard('00001234');
+        $this->assertSame($guard->id, $card->employee_id);
+        $this->assertSame('00001234', $card->card_number);
+        $this->assertNotSame('00001234', DB::table('biometric_enrollments')->where('id', $card->id)->value('card_number'));
+        $this->assertFalse($card->canRecordAttendance());
+        $this->assertFalse($card->hasFingerprint());
+        $this->assertFalse($card->fingerprint_bypass);
+        $this->postJson(route('biometric-kiosk.punch'), ['card_code' => '00001234'])
+            ->assertUnprocessable()->assertJsonValidationErrors('card_code');
+        $this->assertDatabaseCount('biometric_punches', 0);
+        Http::assertNothingSent();
+
+        $service->enrollFingerprint($guard);
+        $this->assertSame('unchanged', $service->importSecurityMaintenanceCard('G-001', '00001234', dryRun: false));
+        $this->postJson(route('biometric-kiosk.punch'), ['card_code' => '00001234'])
+            ->assertOk()->assertJsonPath('direction', 'Time In');
+
+        $service->removeCard($maintenance);
+        $this->assertSame('conflicts', $service->importSecurityMaintenanceCard('M-001', '00005678', dryRun: false));
+        $this->assertNull($service->findByCard('00005678'));
+    }
+
     private function fakeScanner(int $score = 60): string
     {
         $fingerprint = base64_encode(str_repeat('F', 320 * 480));
