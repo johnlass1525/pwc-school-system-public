@@ -32,6 +32,7 @@ class SecurityMaintenanceDtrController
             'designation' => [$computation || $fixedDesignation !== null ? 'nullable' : 'required', Rule::enum(SecurityMaintenanceType::class)],
             'personnel_id' => ['nullable', 'integer', 'min:1'],
             'orientation' => ['nullable', Rule::in(['portrait', 'landscape'])],
+            'cards_per_page' => ['nullable', 'integer', Rule::in([2, 4])],
             ...($usesDates ? [
                 'from' => ['required', 'date_format:Y-m-d'],
                 'through' => [$report === 'range' ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
@@ -85,6 +86,7 @@ class SecurityMaintenanceDtrController
             'totalsOnly' => $report === 'totals',
             'grandTotals' => $report === 'totals' ? $duty->combineTotals($cards->pluck('totals')) : [],
             'orientation' => $filters['orientation'] ?? ($computation ? 'landscape' : 'portrait'),
+            'cardsPerPage' => (int) ($filters['cards_per_page'] ?? (($filters['orientation'] ?? null) === 'landscape' ? 2 : 4)),
             'designation' => $designation,
             'printFilters' => $isCard ? [
                 'report' => $report,

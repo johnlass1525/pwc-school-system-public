@@ -404,7 +404,7 @@ class BiometricAttendanceTest extends HrTestCase
             ->set('cutoff', 1)->set('personnelId', $maintenance->id)
             ->assertSee(route('documents.security-maintenance-dtr', [
                 'designation' => 'maintenance', 'personnel_id' => $maintenance->id, 'month' => '2026-12', 'cutoff' => 1,
-                'report' => 'maintenance-dtr', 'orientation' => 'portrait',
+                'report' => 'maintenance-dtr', 'cards_per_page' => 4,
             ]));
         EdtrHoliday::query()->create(['holiday_date' => '2026-12-15', 'name' => 'Fixture Holiday']);
         $this->get(route('documents.security-maintenance-201', $guard))->assertOk()->assertHeader('Content-Type', 'application/pdf');

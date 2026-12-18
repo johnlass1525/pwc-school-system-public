@@ -52,6 +52,8 @@ class SecurityMaintenanceDtr extends Page
 
     public string $orientation = 'portrait';
 
+    public int|string $cardsPerPage = 4;
+
     public static function canAccess(): bool
     {
         return PageAccess::allows(static::class) && SecurityMaintenanceResource::canViewAny()
@@ -108,6 +110,8 @@ class SecurityMaintenanceDtr extends Page
 
     public function content(Schema $schema): Schema
     {
+        $isCard = self::cardDesignation($this->report) !== null;
+
         return $schema->components([
             Section::make('Report filters')->columns(2)->schema([
                 Select::make('designation')->options(SecurityMaintenanceType::class)->required()->live()
@@ -125,7 +129,10 @@ class SecurityMaintenanceDtr extends Page
                 Select::make('cutoff')->label('Cut-off')->options([1 => '1st to 15th', 2 => '16th to end of month'])
                     ->required()->live()->visible(! $this->usesDates()),
                 TextInput::make('approvedBy')->label('Approved by')->maxLength(160)->live()->visible(self::cardDesignation($this->report) !== null),
-                Select::make('orientation')->label('Print orientation')->options(['portrait' => 'Portrait', 'landscape' => 'Landscape'])->required()->live(),
+                Select::make('orientation')->label('Print orientation')->options(['portrait' => 'Portrait', 'landscape' => 'Landscape'])
+                    ->required()->live()->visible(! $isCard),
+                Select::make('cardsPerPage')->label('Cards per page')->options([4 => '4 cards', 2 => '2 cards'])
+                    ->required()->live()->visible($isCard),
             ])->footerActions([
                 Action::make('generate')->label(self::cardDesignation($this->report) !== null ? 'Generate DTR' : 'View report')
                     ->url(fn (): string => route('documents.security-maintenance-dtr', array_filter([
@@ -137,7 +144,8 @@ class SecurityMaintenanceDtr extends Page
                         'report' => $this->report,
                         'from' => $this->usesDates() ? $this->from : null,
                         'through' => $this->report === 'range' ? $this->through : null,
-                        'orientation' => $this->orientation,
+                        'orientation' => $isCard ? null : $this->orientation,
+                        'cards_per_page' => $isCard ? $this->cardsPerPage : null,
                     ])))->openUrlInNewTab()
                     ->extraAttributes(self::cardDesignation($this->report) === null ? [] : [
                         'onclick' => <<<'JS'

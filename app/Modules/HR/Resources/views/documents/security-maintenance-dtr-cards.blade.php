@@ -1,8 +1,7 @@
 @php
     $theme = app(\App\Support\SchoolTheme::class);
     $heading = $designation === \App\Modules\HR\Enums\SecurityMaintenanceType::Guard ? 'Guard DTR' : 'Maintenance DTR';
-    $pageSize = $orientation === 'landscape' ? 2 : 4;
-    $rowsPerCard = $orientation === 'landscape' ? 14 : 28;
+    $rowsPerCard = $cardsPerPage === 2 ? 14 : 28;
     $pages = $cards->flatMap(function (array $card) use ($rowsPerCard): array {
         $parts = array_chunk($card['sessions'], $rowsPerCard) ?: [[]];
 
@@ -13,7 +12,7 @@
             'part' => $part + 1,
             'parts' => count($parts),
         ], $parts, array_keys($parts));
-    })->chunk($pageSize);
+    })->chunk($cardsPerPage);
 @endphp
 <!doctype html>
 <html lang="en">
@@ -45,7 +44,7 @@
         @media screen and (max-width: 600px) {
             .dtr-page { grid-template-columns: minmax(0, 1fr); }
         }
-        @page { size: legal {{ $orientation }}; margin: 8mm; }
+        @page { size: legal portrait; margin: 8mm; }
         @media print {
             body { margin: 0; padding: 0; max-width: none; font-size: 8pt; line-height: 1.15; }
             .print-controls { display: none; }
@@ -54,7 +53,6 @@
             .dtr-card { padding: 1.5mm; break-inside: avoid; }
             .dtr-heading img { width: 7mm; height: 7mm; }
             .dtr-card p { margin: .35mm 0; }
-            .landscape .dtr-person { display: flex; flex-wrap: wrap; gap: 0 5mm; }
             .dtr-heading h2 { margin: 0 0 1mm; font-size: 10pt; }
             .dtr-card table { font-size: 7.5pt; margin-top: 1mm; }
             .dtr-card th, .dtr-card td { padding: .12mm .6mm; }
@@ -76,11 +74,11 @@
     <label for="approved-by">Approved by
         <input id="approved-by" name="approved_by" maxlength="160" value="{{ $approvedBy }}">
     </label>
-    <button name="orientation" value="portrait">Print 4 Cards / Page</button>
-    <button name="orientation" value="landscape">Print 2 Cards / Page</button>
+    <button name="cards_per_page" value="4">Print 4 Cards / Page</button>
+    <button name="cards_per_page" value="2">Print 2 Cards / Page</button>
 </form>
 @forelse ($pages as $page)
-    <div @class(['dtr-page', 'landscape' => $orientation === 'landscape'])>
+    <div class="dtr-page">
         @foreach ($page as $card)
             <article class="dtr-card">
                 <header class="dtr-heading">

@@ -27,8 +27,9 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
         foreach (['guard-dtr' => 'guard', 'maintenance-dtr' => 'maintenance'] as $report => $designation) {
             $generator = Livewire::withQueryParams(['report' => $report])->test(SecurityMaintenanceDtr::class)
                 ->assertSet('designation', $designation)->assertFormFieldIsHidden('designation', 'content')
-                ->set('month', '2026-12')->set('cutoff', 1);
-            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'orientation' => 'portrait']);
+                ->assertFormFieldIsHidden('orientation', 'content')
+                ->set('month', '2026-12')->set('cutoff', 1)->set('cardsPerPage', 2);
+            $previewUrl = route('documents.security-maintenance-dtr', ['designation' => $designation, ...$cutoff, 'report' => $report, 'cards_per_page' => 2]);
             $document = HTMLDocument::createFromString($generator->html(), LIBXML_NOERROR);
             $link = $document->querySelector('a[href="'.$previewUrl.'"]');
 
@@ -46,18 +47,18 @@ class SecurityMaintenanceDtrCardsTest extends HrTestCase
         ]))->assertNotFound();
     }
 
-    public function test_duty_cards_group_in_legal_portrait_and_landscape_and_keep_approval(): void
+    public function test_duty_cards_group_in_legal_portrait_in_both_layouts_and_keep_approval(): void
     {
         foreach (range(1, 5) as $index) {
             $this->person(SecurityMaintenanceType::Guard, $index);
         }
         $this->actingAs($this->userWithRole('hr_officer'));
 
-        foreach (['portrait' => [4, 1], 'landscape' => [2, 2, 1]] as $orientation => $sizes) {
+        foreach ([4 => [4, 1], 2 => [2, 2, 1]] as $cardsPerPage => $sizes) {
             $response = $this->get(route('documents.security-maintenance-dtr', [
                 'report' => 'guard-dtr', 'month' => '2026-12', 'cutoff' => 1,
-                'approved_by' => 'Duty Approver', 'orientation' => $orientation, 'auto_print' => 1,
-            ]))->assertOk()->assertSee(['Guard DTR', 'legal '.$orientation, 'Duty Approver', 'Print 4 Cards / Page', 'Print 2 Cards / Page'])
+                'approved_by' => 'Duty Approver', 'cards_per_page' => $cardsPerPage, 'auto_print' => 1,
+            ]))->assertOk()->assertSee(['Guard DTR', 'legal portrait', 'Duty Approver', 'Print 4 Cards / Page', 'Print 2 Cards / Page'])
                 ->assertSeeHtml("window.addEventListener('load', () => window.print()");
             $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
             $pages = iterator_to_array($document->querySelectorAll('.dtr-page'));
