@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Modules\HR\Services\BiometricEnrollmentService;
+use App\Modules\HR\Services\SecurityDutyImportService;
 use App\Modules\HR\Services\SecurityMaintenanceImportService;
 use Illuminate\Console\Command;
 use mysqli;
@@ -12,12 +13,19 @@ class ImportSecurityMaintenance extends Command
     protected $signature = 'pwc:import-security-maintenance
         {legacy-root : Root folder of the legacy RFID application}
         {--apply : Save the import}
-        {--rfid-only : Import card assignments for previously imported personnel}';
+        {--rfid-only : Import card assignments for previously imported personnel}
+        {--duties-only : Import legacy schedules, holidays and overtime approvals}';
 
     protected $description = 'Preview or import security and maintenance personnel and DTR history from the legacy RFID database';
 
-    public function handle(SecurityMaintenanceImportService $importer, BiometricEnrollmentService $enrollments): int
+    public function handle(SecurityMaintenanceImportService $importer, BiometricEnrollmentService $enrollments, SecurityDutyImportService $duties): int
     {
+        if ($this->option('rfid-only') && $this->option('duties-only')) {
+            $this->error('Choose only one import mode.');
+
+            return self::FAILURE;
+        }
+
         $root = realpath((string) $this->argument('legacy-root'));
         if ($root === false || ! is_file($root.'/include/connect.php')) {
             $this->error('The legacy RFID database connector was not found.');
@@ -34,6 +42,15 @@ class ImportSecurityMaintenance extends Command
 
         $conn->query("SET SESSION time_zone = '+08:00'");
         $conn->query('START TRANSACTION READ ONLY');
+        if ($this->option('duties-only')) {
+            $totals = $duties->import($conn, dryRun: ! $this->option('apply'));
+            $conn->rollback();
+            $this->info($this->option('apply') ? 'Duty import checked.' : 'Preview only. Add --apply to import.');
+            $this->table(array_keys($totals), [array_values($totals)]);
+
+            return $totals['unmatched'] === 0 ? self::SUCCESS : self::FAILURE;
+        }
+
         $profiles = $conn->query(
             'SELECT gm_id, gm_name, gm_type, gm_gender, status, created_at, rfid FROM guard_maintenance ORDER BY gm_id'
         )->fetch_all(MYSQLI_ASSOC);

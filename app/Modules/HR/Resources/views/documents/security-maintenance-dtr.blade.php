@@ -16,6 +16,7 @@
         td:last-child, th:last-child { text-align: right; }
         footer { margin-top: 1.75rem; display: flex; justify-content: space-between; gap: 1rem; }
         article + article { margin-top: 2rem; }
+        @page { size: {{ $orientation ?? 'portrait' }}; margin: 11mm; }
         @media print {
             body { max-width: none; margin: 0; padding: 0; }
             button { display: none; }
@@ -25,7 +26,10 @@
     </style>
 </head>
 <body>
-<button type="button" onclick="window.print()">Print DTR</button>
+<button type="button" onclick="window.print()">{{ $attendance ? 'Print attendance' : 'Print DTR' }}</button>
+@if ($attendance)
+    <p>Personnel shown {{ $cards->count() }}</p>
+@endif
 @forelse ($cards as $card)
     <article>
         <header>
@@ -39,7 +43,7 @@
             <p>Holidays</p>
             <ul>
                 @foreach ($holidays as $holiday)
-                    <li>{{ $holiday->holiday_date->format('M j') }} · {{ $holiday->name }}</li>
+                    <li>{{ $holiday['start']->format('M j') }}@if (! $holiday['start']->isSameDay($holiday['end'])) – {{ $holiday['end']->format('M j') }}@endif · {{ $holiday['name'] }}</li>
                 @endforeach
             </ul>
         @endif
@@ -53,8 +57,8 @@
                             <td>—</td>
                         @else
                             <td>{{ $session['in'] ?? 'Missing Time In' }}</td>
-                            <td>{{ $session['out'] ?? 'Missing Time Out' }}</td>
-                            <td>{{ $session['minutes'] === null ? '—' : number_format($session['minutes'] / 60, 2) }}</td>
+                            <td>{{ $session['out'] ?? ($attendance ? 'Pending' : 'Missing Time Out') }}</td>
+                            <td>{{ $session['minutes'] === null ? '—' : ($attendance ? intdiv($session['minutes'], 60).'h '.($session['minutes'] % 60).'m' : number_format($session['minutes'] / 60, 2)) }}</td>
                         @endisset
                     </tr>
                 @empty
