@@ -18,11 +18,12 @@ class SecurityMaintenanceBiometricEnrollment extends BiometricEnrollmentPage
     private const MENU = [
         'rfid' => 'Assign RFID Card',
         'fingerprint' => 'Fingerprint Enrollment',
+        'bypass' => 'Fingerprint Bypass',
     ];
 
     public static function canAccess(): bool
     {
-        return static::canAccessScreen('rfid') || static::canAccessScreen('fingerprint');
+        return array_any(array_keys(self::MENU), fn (string $screen): bool => static::canAccessScreen($screen));
     }
 
     public static function canAccessScreen(string $screen): bool

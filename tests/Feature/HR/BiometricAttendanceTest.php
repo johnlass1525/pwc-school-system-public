@@ -472,14 +472,17 @@ class BiometricAttendanceTest extends HrTestCase
     {
         $rfid = SecurityMaintenanceBiometricEnrollment::getUrl(['screen' => 'rfid']);
         $fingerprint = SecurityMaintenanceBiometricEnrollment::getUrl(['screen' => 'fingerprint']);
+        $bypass = SecurityMaintenanceBiometricEnrollment::getUrl(['screen' => 'bypass']);
         $this->actingAs($this->userWithRole('teacher'))->get($rfid)->assertForbidden();
         $this->get($fingerprint)->assertForbidden();
+        $this->get($bypass)->assertForbidden();
 
         $this->actingAs($this->userWithRole('hr_officer'));
         $this->get(SecurityMaintenanceDtr::getUrl())->assertOk()
-            ->assertSee('Security & Maintenance Management')->assertSee($rfid)->assertSee($fingerprint);
+            ->assertSee('Security & Maintenance Management')->assertSee($rfid)->assertSee($fingerprint)->assertSee($bypass);
+        $this->get($bypass)->assertOk()->assertSee('Fingerprint Bypass');
 
-        foreach (['rfid', 'fingerprint'] as $screen) {
+        foreach (['rfid', 'fingerprint', 'bypass'] as $screen) {
             Livewire::withQueryParams(['screen' => $screen])->test(SecurityMaintenanceBiometricEnrollment::class)
                 ->assertSet('data.person_type', 'security-maintenance');
             Livewire::withQueryParams(['screen' => $screen])->test(BiometricEnrollmentPage::class)
