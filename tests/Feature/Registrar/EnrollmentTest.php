@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Registrar;
 
+use App\Modules\Accounting\Filament\Pages\Assessment;
 use App\Modules\Registrar\Enums\Department;
 use App\Modules\Registrar\Enums\EnrollmentStatus;
 use App\Modules\Registrar\Enums\SubjectRemark;
@@ -133,11 +134,26 @@ class EnrollmentTest extends RegistrarTestCase
         Livewire::test(CreateEnrollment::class)
             ->fillForm(['student_id' => $student->id, 'term_id' => $this->fullYear->id, 'grade_level_id' => $g8->id])
             ->call('create')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(Assessment::getUrl(['enrollment' => Enrollment::query()->sole()->id]));
 
         $enrollment = Enrollment::query()->sole();
         $this->assertTrue($enrollment->student->is($student));
         $this->assertCount(1, $enrollment->subjects);
+
+        // The Assessment page opens on that enrollment, ready to save.
+        $this->get(Assessment::getUrl(['enrollment' => $enrollment->id]))->assertOk()
+            ->assertSee($student->student_no)->assertSee('Save assessment');
+
+        // Staff who can't save assessments go to the enrollment, as before.
+        $this->actingAs($this->teacherWithPages('registrar.enrollments'));
+        auth()->user()->givePermissionTo('registrar.enroll');
+        $other = Student::factory()->create();
+        Livewire::test(CreateEnrollment::class)
+            ->fillForm(['student_id' => $other->id, 'term_id' => $this->fullYear->id, 'grade_level_id' => $g8->id])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect(EnrollmentResource::getUrl('view', ['record' => Enrollment::query()->where('student_id', $other->id)->sole()]));
     }
 
     public function test_enrollment_pages_open_and_teacher_cannot_enroll(): void

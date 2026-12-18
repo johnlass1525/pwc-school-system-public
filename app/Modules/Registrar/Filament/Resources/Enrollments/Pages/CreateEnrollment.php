@@ -2,6 +2,7 @@
 
 namespace App\Modules\Registrar\Filament\Resources\Enrollments\Pages;
 
+use App\Modules\Accounting\Filament\Pages\Assessment;
 use App\Modules\Registrar\Enums\LoadType;
 use App\Modules\Registrar\Filament\Resources\Enrollments\EnrollmentResource;
 use App\Modules\Registrar\Models\Curriculum;
@@ -163,8 +164,14 @@ class CreateEnrollment extends CreateRecord
             + ChangeOfSubjectsService::describeChoice($c, $service->clashesWith($termId, $chosen, $subjectId, $c['section']->id)));
     }
 
+    /**
+     * After advising, the Assessment page opens on this enrollment so the assessment can be saved (user request
+     * 2026-12-18); staff who can't assess go to the enrollment as before.
+     */
     protected function getRedirectUrl(): string
     {
-        return $this->getResource()::getUrl('view', ['record' => $this->record]);
+        return Assessment::canAccess() && Assessment::canAssess()
+            ? Assessment::getUrl(['enrollment' => $this->record->getKey()])
+            : $this->getResource()::getUrl('view', ['record' => $this->record]);
     }
 }
