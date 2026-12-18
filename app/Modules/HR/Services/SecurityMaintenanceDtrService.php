@@ -3,10 +3,10 @@
 namespace App\Modules\HR\Services;
 
 use App\Modules\HR\Enums\SecurityMaintenanceType;
-use App\Modules\HR\Models\BiometricEnrollment;
 use App\Modules\HR\Models\BiometricPunch;
 use App\Modules\HR\Models\Employee;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 class SecurityMaintenanceDtrService
 {
@@ -19,41 +19,45 @@ class SecurityMaintenanceDtrService
             ->orderBy('last_name')->orderBy('first_name')->orderBy('id');
 
         foreach ($employees->lazy() as $employee) {
-            $enrollment = BiometricEnrollment::query()->where('employee_id', $employee->id)->first(['id']);
-            $punches = $enrollment?->punches()
-                ->whereBetween('punched_at', [$from->subHours(self::MAX_SHIFT_HOURS), $through->addHours(self::MAX_SHIFT_HOURS)])
-                ->orderBy('punched_at')->orderBy('id')->get() ?? collect();
+            $window = [$from->subHours(self::MAX_SHIFT_HOURS), $through->addHours(self::MAX_SHIFT_HOURS)];
+            $live = BiometricPunch::query()->select('punched_at', 'direction')
+                ->whereHas('enrollment', fn ($query) => $query->where('employee_id', $employee->id))
+                ->whereBetween('punched_at', $window)->toBase();
+            $punches = DB::table(SecurityMaintenanceImportService::PUNCH_TABLE)->select('punched_at', 'direction')
+                ->where('employee_id', $employee->id)->whereBetween('punched_at', $window)
+                ->union($live)->orderBy('punched_at')->orderBy('direction')->get();
 
             $sessions = [];
             $totalMinutes = 0;
             $start = null;
             foreach ($punches as $punch) {
+                $time = CarbonImmutable::parse($punch->punched_at);
                 if ($punch->direction === 'in') {
-                    if ($start !== null && $start->punched_at->betweenIncluded($from, $through)) {
+                    if ($start !== null && $start->betweenIncluded($from, $through)) {
                         $sessions[] = $this->session($start, null);
                     }
-                    $start = $punch;
+                    $start = $time;
 
                     continue;
                 }
 
-                if ($start !== null && $start->punched_at->diffInMinutes($punch->punched_at) <= self::MAX_SHIFT_HOURS * 60) {
-                    if ($start->punched_at->betweenIncluded($from, $through)) {
-                        $session = $this->session($start, $punch);
+                if ($start !== null && $start->diffInMinutes($time) <= self::MAX_SHIFT_HOURS * 60) {
+                    if ($start->betweenIncluded($from, $through)) {
+                        $session = $this->session($start, $time);
                         $sessions[] = $session;
                         $totalMinutes += $session['minutes'];
                     }
                 } else {
-                    if ($start !== null && $start->punched_at->betweenIncluded($from, $through)) {
+                    if ($start !== null && $start->betweenIncluded($from, $through)) {
                         $sessions[] = $this->session($start, null);
                     }
-                    if ($punch->punched_at->betweenIncluded($from, $through)) {
-                        $sessions[] = $this->session(null, $punch);
+                    if ($time->betweenIncluded($from, $through)) {
+                        $sessions[] = $this->session(null, $time);
                     }
                 }
                 $start = null;
             }
-            if ($start !== null && $start->punched_at->betweenIncluded($from, $through)) {
+            if ($start !== null && $start->betweenIncluded($from, $through)) {
                 $sessions[] = $this->session($start, null);
             }
 
@@ -62,12 +66,12 @@ class SecurityMaintenanceDtrService
     }
 
     /** @return array{in: ?string, out: ?string, minutes: ?int} */
-    private function session(?BiometricPunch $in, ?BiometricPunch $out): array
+    private function session(?CarbonImmutable $in, ?CarbonImmutable $out): array
     {
         return [
-            'in' => $in?->punched_at->format('M j, Y g:i A'),
-            'out' => $out?->punched_at->format('M j, Y g:i A'),
-            'minutes' => $in && $out ? (int) $in->punched_at->diffInMinutes($out->punched_at) : null,
+            'in' => $in?->format('M j, Y g:i A'),
+            'out' => $out?->format('M j, Y g:i A'),
+            'minutes' => $in && $out ? (int) $in->diffInMinutes($out) : null,
         ];
     }
 }

@@ -399,7 +399,7 @@ class BiometricAttendanceTest extends HrTestCase
             ->assertSee(['Security Guard DTR', $guard->full_name, 'Dec 16, 2026 8:00 AM', '12.00', 'Duty Supervisor', 'Fixture Holiday'])
             ->assertDontSee($maintenance->full_name);
         $this->get(route('documents.security-maintenance-dtr', [...$filters, 'cutoff' => 2]))
-            ->assertOk()->assertSee('No kiosk punches in this period.');
+            ->assertOk()->assertSee('No attendance punches in this period.');
         $this->get(route('documents.security-maintenance-dtr', [...$filters, 'employee_id' => $staff->id]))->assertNotFound();
     }
 

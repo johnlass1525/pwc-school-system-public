@@ -53,7 +53,7 @@
                         <td>{{ $session['minutes'] === null ? '—' : number_format($session['minutes'] / 60, 2) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="3">No kiosk punches in this period.</td></tr>
+                    <tr><td colspan="3">No attendance punches in this period.</td></tr>
                 @endforelse
             </tbody>
             <tfoot><tr><th colspan="2">Total hours</th><td>{{ number_format($card['totalMinutes'] / 60, 2) }}</td></tr></tfoot>
