@@ -35,12 +35,14 @@ class SecurityDutyImportService
         $people = SecurityMaintenancePerson::withTrashed()->whereNotNull('legacy_guard_id')->pluck('id', 'legacy_guard_id');
         $counts = ['assignments' => 0, 'shifts' => 0, 'holidays' => 0, 'overtime' => 0, 'unmatched' => 0];
         foreach (['assignments', 'overtime'] as $kind) {
-            $counts['unmatched'] += count(array_filter($records[$kind], fn (array $record): bool => ! $people->has($record['gm_id'])));
+            $matched = array_filter($records[$kind], fn (array $record): bool => $people->has($record['gm_id']));
+            $counts['unmatched'] += count($records[$kind]) - count($matched);
+            $records[$kind] = $matched;
         }
         foreach ($records as $kind => $rows) {
             $counts[$kind] = count($rows);
         }
-        if ($dryRun || $counts['unmatched'] > 0) {
+        if ($dryRun) {
             return $counts;
         }
 

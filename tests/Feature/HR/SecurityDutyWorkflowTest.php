@@ -38,6 +38,10 @@ class SecurityDutyWorkflowTest extends HrTestCase
             ->assertSee('size: landscape', escape: false);
         $this->assertDatabaseHas(SecurityMaintenanceImportService::PUNCH_TABLE, ['legacy_id' => 17, 'punched_at' => '2026-11-10 08:15:00']);
         $this->assertDatabaseHas('security_punch_adjustments', ['personnel_id' => $person->id, 'updated_by' => $admin->id, 'reason' => 'Verified sign-in sheet']);
+        Livewire::test(SecurityMaintenanceOperations::class)->set('personnelId', $person->id)->set('date', '2026-11-10')
+            ->callAction('addPunch', data: ['punched_at' => '2026-11-10 19:00:00', 'direction' => 'in', 'reason' => 'Verified return'])
+            ->assertHasNoActionErrors();
+        $this->assertDatabaseHas('security_punch_adjustments', ['personnel_id' => $person->id, 'source' => null, 'reason' => 'Verified return']);
     }
 
     public function test_guard_computation_uses_effective_shifts_and_only_includes_approved_overtime(): void
@@ -64,6 +68,8 @@ class SecurityDutyWorkflowTest extends HrTestCase
             ->assertOk()->assertSee(['Regular duty', 'Approved OT pay 200.00', 'Total pay 975.00']);
         $this->get(route('documents.security-maintenance-dtr', ['report' => 'totals', ...$filters]))
             ->assertOk()->assertSee(['Guard Cutoff Totals', '975.00']);
+        $this->get(route('documents.security-maintenance-approved-overtime', ['from' => '2026-11-01', 'through' => '2026-11-15']))
+            ->assertOk()->assertSee(['Approved Guard Overtime', '200.00', 'Approved duty extension']);
         foreach (['schedules', 'holidays', 'overtime'] as $screen) {
             $this->get(SecurityMaintenanceOperations::getUrl(['screen' => $screen]))->assertOk();
         }

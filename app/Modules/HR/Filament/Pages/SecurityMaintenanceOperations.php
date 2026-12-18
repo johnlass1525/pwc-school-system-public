@@ -192,6 +192,15 @@ class SecurityMaintenanceOperations extends Page implements HasTable
                 TextColumn::make('is_active')->formatStateUsing(fn ($state): string => $state ? 'Active' : 'Inactive')->badge(),
             ])
             ->headerActions([
+                Action::make('unscheduled')->label('Unscheduled personnel')
+                    ->modalHeading('Active personnel without an individual schedule')
+                    ->modalContent(fn () => view('hr::documents.security-unscheduled', [
+                        'people' => SecurityMaintenancePerson::query()->active()
+                            ->whereNotIn('id', SecurityDutySchedule::query()->whereNotNull('personnel_id')->where('is_active', true)
+                                ->whereDate('effective_from', '<=', today())->where(fn (Builder $query) => $query
+                                ->whereNull('effective_through')->orWhereDate('effective_through', '>=', today()))->select('personnel_id'))
+                            ->orderBy('last_name')->orderBy('first_name')->get(),
+                    ]))->modalSubmitAction(false),
                 CreateAction::make('addShift')->label('Add shared guard shift')->model(SecurityDutySchedule::class)
                     ->schema($this->scheduleFields()),
                 Action::make('assignSchedule')->label('Set individual schedule')
@@ -259,6 +268,12 @@ class SecurityMaintenanceOperations extends Page implements HasTable
                         ->when($data['from'] ?? null, fn (Builder $rows, string $date): Builder => $rows->whereDate('time_in', '>=', $date))
                         ->when($data['through'] ?? null, fn (Builder $rows, string $date): Builder => $rows->whereDate('time_in', '<=', $date))),
             ])->headerActions([
+                Action::make('printApproved')->label('Print approved overtime')->schema([
+                    SecurityMaintenanceResource::personnelPicker('personnel_id', fn (Builder $query): Builder => $query->where('designation', SecurityMaintenanceType::Guard))
+                        ->label('Guard')->placeholder('All guards'),
+                    DatePicker::make('from')->label('From')->default(today()->startOfMonth())->required(),
+                    DatePicker::make('through')->label('To')->default(today())->required()->afterOrEqual('from'),
+                ])->action(fn (array $data) => $this->redirect(route('documents.security-maintenance-approved-overtime', array_filter($data)))),
                 Action::make('approve')->label('Approve overtime')->schema([
                     SecurityMaintenanceResource::personnelPicker('personnel_id', fn (Builder $query): Builder => $query->where('designation', SecurityMaintenanceType::Guard))
                         ->label('Guard')->required(),

@@ -7,6 +7,7 @@ use App\Modules\HR\Filament\Pages\SecurityMaintenanceDtr;
 use App\Modules\HR\Models\EdtrHoliday;
 use App\Modules\HR\Models\SecurityDutyHoliday;
 use App\Modules\HR\Models\SecurityMaintenancePerson;
+use App\Modules\HR\Models\SecurityOvertimeApproval;
 use App\Modules\HR\Services\SecurityDutyService;
 use App\Modules\HR\Services\SecurityMaintenanceDtrService;
 use Carbon\CarbonImmutable;
@@ -76,6 +77,25 @@ class SecurityMaintenanceDtrController
             'grandTotals' => $report === 'totals' ? $duty->combineTotals($cards->pluck('totals')) : [],
             'orientation' => $filters['orientation'] ?? ($computation ? 'landscape' : 'portrait'),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function approvedOvertime(Request $request): Response
+    {
+        abort_unless(SecurityMaintenanceDtr::canViewComputation(), 403);
+        $filters = $request->validate([
+            'personnel_id' => ['nullable', 'integer', 'min:1'],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'through' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $from = CarbonImmutable::parse($filters['from'])->startOfDay();
+        $through = CarbonImmutable::parse($filters['through'])->endOfDay();
+        $rows = SecurityOvertimeApproval::query()->with(['person', 'approver'])->where('status', 'approved')
+            ->whereBetween('time_in', [$from, $through])
+            ->when($filters['personnel_id'] ?? null, fn ($query, $id) => $query->where('personnel_id', $id))
+            ->orderBy('time_in')->orderBy('id')->get();
+
+        return response()->view('hr::documents.security-approved-overtime', compact('rows', 'from', 'through'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     /** @return array{CarbonImmutable, CarbonImmutable} */

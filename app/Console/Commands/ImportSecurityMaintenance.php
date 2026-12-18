@@ -48,7 +48,11 @@ class ImportSecurityMaintenance extends Command
             $this->info($this->option('apply') ? 'Duty import checked.' : 'Preview only. Add --apply to import.');
             $this->table(array_keys($totals), [array_values($totals)]);
 
-            return $totals['unmatched'] === 0 ? self::SUCCESS : self::FAILURE;
+            if ($totals['unmatched'] > 0) {
+                $this->warn('Rows for personnel absent from the imported roster were skipped.');
+            }
+
+            return self::SUCCESS;
         }
 
         $profiles = $conn->query(

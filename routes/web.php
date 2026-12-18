@@ -97,6 +97,7 @@ Route::middleware('auth')->prefix('admin/documents')->name('documents.')->group(
     Route::get('employee-201-batch', [EmployeeDocumentController::class, 'batch'])->name('employee-201-batch');
     Route::get('security-maintenance-201/{person}', SecurityMaintenance201Controller::class)->withTrashed()->name('security-maintenance-201');
     Route::get('security-maintenance-dtr', SecurityMaintenanceDtrController::class)->name('security-maintenance-dtr');
+    Route::get('security-maintenance-approved-overtime', [SecurityMaintenanceDtrController::class, 'approvedOvertime'])->name('security-maintenance-approved-overtime');
     Route::get('dtr/{employee}', [DtrDocumentController::class, 'show'])->withTrashed()->name('dtr');
     Route::get('dtr-print', [DtrDocumentController::class, 'print'])->middleware('signed')->name('dtr-print');
     Route::get('holidays/{year}', [HrReportController::class, 'holidays'])->where('year', '[0-9]{4}')->name('holidays');
