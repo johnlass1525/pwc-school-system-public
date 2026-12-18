@@ -67,7 +67,7 @@ class UserAccountsTest extends TestCase
         $this->actingAs($this->admin);
 
         Livewire::test(CreateUser::class)
-            ->assertFormFieldIsHidden('name')
+            ->assertFormFieldDoesNotExist('name')
             ->fillForm([
                 'username' => 'mreyes', 'email' => '',
                 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1',
@@ -152,6 +152,27 @@ class UserAccountsTest extends TestCase
             ->fillForm(['username' => 'nobody', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'roles' => []])
             ->call('create')
             ->assertHasFormErrors(['roles']);
+    }
+
+    public function test_edit_relinks_the_employee_and_updates_the_displayed_name(): void
+    {
+        $user = $this->account('teacher', ['username' => 'linked-staff', 'name' => 'Account name']);
+        $previousEmployee = Employee::factory()->create(['user_id' => $user->id, 'last_name' => 'Reyes']);
+        $newEmployee = Employee::factory()->create(['last_name' => 'Santos']);
+        $this->actingAs($this->admin);
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->assertFormFieldDoesNotExist('name')
+            ->assertSchemaStateSet(['employee_id' => $previousEmployee->id])
+            ->fillForm(['employee_id' => $newEmployee->id])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertRedirect(UserResource::getUrl('index'));
+
+        $this->assertNull($previousEmployee->fresh()->user_id);
+        $this->assertTrue($user->fresh()->employee->is($newEmployee));
+        Livewire::test(ListUsers::class)
+            ->assertTableColumnStateSet('name', $newEmployee->full_name, $user);
     }
 
     public function test_edit_changes_roles_and_deactivated_accounts_cannot_sign_in(): void

@@ -77,7 +77,7 @@ class AccountService
     }
 
     /**
-     * @param  array{username: string, name: string, email?: ?string, is_active?: bool}  $data
+     * @param  array{username: string, name?: string, email?: ?string, is_active?: bool}  $data
      * @param  array<int, string>  $roles
      * @param  array<int, string>|null  $pages  page keys given to this user directly; null = unchanged
      */
@@ -93,7 +93,7 @@ class AccountService
         return DB::transaction(function () use ($user, $data, $roles, $employeeId, $pages) {
             $user->fill([
                 'username' => trim($data['username']),
-                'name' => $data['name'],
+                ...(array_key_exists('name', $data) ? ['name' => $data['name']] : []),
                 'email' => ($data['email'] ?? null) ?: null,
                 ...(array_key_exists('is_active', $data) ? ['is_active' => (bool) $data['is_active']] : []),
             ])->save();

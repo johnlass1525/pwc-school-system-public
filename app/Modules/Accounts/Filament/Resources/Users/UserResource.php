@@ -95,7 +95,6 @@ class UserResource extends Resource
                         ->maxLength(50)
                         ->unique(ignoreRecord: true)
                         ->helperText('Used to sign in. Letters, numbers, dashes and underscores.'),
-                    TextInput::make('name')->label('Full name')->required()->maxLength(255)->hiddenOn('create'),
                     TextInput::make('email')->email()->maxLength(255)->unique(ignoreRecord: true)->placeholder('Optional'),
                     Select::make('employee_id')
                         ->label('HR employee record')
